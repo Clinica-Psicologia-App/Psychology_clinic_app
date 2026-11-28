@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
@@ -275,12 +276,11 @@ class _PersonDetailBodyState extends ConsumerState<_PersonDetailBody> {
                 Expanded(
                   child: CustomScrollView(
                     slivers: [
-                      SliverToBoxAdapter(
-                        child: PatientContextHeader(
+                      SliverAppHeader(
+                        header: PatientContextHeader(
                           patientId: patientId,
-                          pageTitle: 'GENOGRAMA',
+                          pageTitle: 'Genograma',
                           role: role,
-                          accentColor: AppColors.cyan,
                           actions: [
                             PatientHeaderActionBtn(
                               icon: Icons.edit_outlined,

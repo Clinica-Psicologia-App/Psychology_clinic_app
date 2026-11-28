@@ -2,6 +2,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../core/theme/app_colors.dart';
@@ -84,27 +85,28 @@ class DailyMonitorDetailPage extends ConsumerWidget {
     );
 
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(
+      loading: () => const PatientHeaderState(
+        title: 'Monitor diário',
+        wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
         body: Center(child: BrandLoader()),
       ),
-      error: (_, __) => AppScaffold(
-        title: 'Monitor Diário',
-        accent: AppColors.cyan,
-        body: const Center(child: Text('Erro ao identificar paciente.')),
+      error: (_, __) => const PatientHeaderState(
+        title: 'Monitor diário',
+        wide: AppScaffold(
+          title: 'Monitor Diário',
+          accent: AppColors.cyan,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
+        body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (patientId) => AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: patientId,
-                pageTitle: 'MONITOR DIÁRIO',
-                role: ProfileRole.patient,
-                accentColor: AppColors.cyan,
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: body),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId,
+            pageTitle: 'Monitor diário',
+            role: ProfileRole.patient,
+          ),
+          body: body,
         ),
       ),
     );

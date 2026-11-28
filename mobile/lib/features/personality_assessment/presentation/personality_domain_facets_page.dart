@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
@@ -36,43 +37,36 @@ class PersonalityDomainFacetsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(personalityAssessmentByIdProvider(assessmentId));
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'FACETAS DO DOMÍNIO',
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: 'Facetas do domínio',
+          role: role,
+        ),
+        body: AsyncStateBody<PersonalityAssessment?>(
+          asyncValue: async,
+          onRetry: () =>
+              ref.invalidate(personalityAssessmentByIdProvider(assessmentId)),
+          emptyMessage: 'Avaliação não encontrada.',
+          dataBuilder: (a) {
+            if (a == null) {
+              return const Center(child: Text('Avaliação não encontrada.'));
+            }
+            final domainIndex = a.instrumentDef.domains.indexWhere(
+              (d) => d.code == domainCode,
+            );
+            if (domainIndex < 0) {
+              return const Center(child: Text('Domínio não encontrado.'));
+            }
+            return PersonalityDomainFacetsBody(
               role: role,
-              accentColor: AppColors.blue,
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: AsyncStateBody<PersonalityAssessment?>(
-              asyncValue: async,
-              onRetry: () =>
-                  ref.invalidate(personalityAssessmentByIdProvider(assessmentId)),
-              emptyMessage: 'Avaliação não encontrada.',
-              dataBuilder: (a) {
-                if (a == null) {
-                  return const Center(child: Text('Avaliação não encontrada.'));
-                }
-                final domainIndex = a.instrumentDef.domains
-                    .indexWhere((d) => d.code == domainCode);
-                if (domainIndex < 0) {
-                  return const Center(child: Text('Domínio não encontrado.'));
-                }
-                return PersonalityDomainFacetsBody(
-                  role: role,
-                  patientId: patientId,
-                  domainIndex: domainIndex,
-                  domain: a.instrumentDef.domains[domainIndex],
-                  result: a.results.forDomain(domainCode),
-                );
-              },
-            ),
-          ),
-        ],
+              patientId: patientId,
+              domainIndex: domainIndex,
+              domain: a.instrumentDef.domains[domainIndex],
+              result: a.results.forDomain(domainCode),
+            );
+          },
+        ),
       ),
     );
   }

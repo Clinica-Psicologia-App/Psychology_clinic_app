@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:terapia_esquema/shared/widgets/app_header/app_header.dart';
 import 'package:terapia_esquema/features/patients/presentation/patient_routes.dart';
 import 'package:terapia_esquema/features/questionnaires/domain/questionnaire.dart';
 import 'package:terapia_esquema/features/questionnaires/presentation/widgets/desktop_psychologist_catalog.dart';
@@ -116,13 +117,13 @@ void main() {
     for (final w in [390.0, 767.0]) {
       await _pump(tester, Size(w, 2400));
       expect(_view, findsNothing);
-      expect(find.text('INSTRUMENTOS CLÍNICOS'), findsOneWidget);
+      expect(find.byType(AppHeader), findsOneWidget);
       expect(find.byType(QuestionnaireListTile), findsWidgets);
     }
     for (final size in const [Size(768, 1024), tablet, desk, wide]) {
       await _pump(tester, size);
       expect(_view, findsOneWidget);
-      expect(find.text('INSTRUMENTOS CLÍNICOS'), findsNothing);
+      expect(find.byType(AppHeader), findsNothing);
       expect(find.byType(QuestionnaireListTile), findsNothing);
       expect(tester.takeException(), isNull, reason: '$size');
     }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/config/env_config.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
@@ -96,13 +97,24 @@ class _QuestionnairesPageState extends ConsumerState<QuestionnairesPage> {
     // header teal imersivo.
     if (widget.role == ProfileRole.patient) {
       return patientIdAsync.when(
-        loading: () => const AppCanopyScaffold(
+        loading: () => const PatientHeaderState(
+          title: 'Questionários',
+          wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
           body: Center(child: BrandLoader()),
         ),
-        error: (e, _) => AppScaffold(
+        error: (e, _) => const PatientHeaderState(
           title: 'Questionários',
-          accent: AppColors.blue,
-          body: const Center(
+          wide: AppScaffold(
+            title: 'Questionários',
+            accent: AppColors.blue,
+            body: Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Não foi possível identificar o paciente.'),
+              ),
+            ),
+          ),
+          body: Center(
             child: Padding(
               padding: EdgeInsets.all(24),
               child: Text('Não foi possível identificar o paciente.'),
@@ -112,65 +124,60 @@ class _QuestionnairesPageState extends ConsumerState<QuestionnairesPage> {
         data: (patientId) {
           _resolvedPatientId = patientId;
           return AppCanopyScaffold(
-            body: CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(
-                  child: PatientContextHeader(
-                    patientId: patientId,
-                    pageTitle: 'QUESTIONÁRIOS',
-                    role: ProfileRole.patient,
-                    accentColor: AppColors.blue,
-                  ),
-                ),
-                SliverFillRemaining(
-                  hasScrollBody: true,
-                  child: _buildInstrumentsList(patientId, includeHeader: true),
-                ),
-              ],
+            body: AppHeaderScroll(
+              header: PatientContextHeader(
+                patientId: patientId,
+                pageTitle: 'Questionários',
+                role: ProfileRole.patient,
+              ),
+              body: _buildInstrumentsList(patientId, includeHeader: true),
             ),
           );
         },
       );
     }
 
-    return AppCanopyScaffold(
-      body: patientIdAsync.when(
-        loading: () => const BrandLoader(),
-        error: (e, _) => const Center(
+    // Carregando e erro mantêm o cabeçalho.
+    Widget state(Widget child) => PatientHeaderState(
+      title: widget.attachmentOnly ? 'Apego' : 'Esquemas',
+      role: widget.role,
+      wide: AppCanopyScaffold(body: child),
+      body: child,
+    );
+    return patientIdAsync.when(
+      loading: () => state(const BrandLoader()),
+      error: (e, _) => state(
+        const Center(
           child: Padding(
             padding: EdgeInsets.all(24),
             child: Text('Não foi possível identificar o paciente.'),
           ),
         ),
-        data: (patientId) {
-          _resolvedPatientId = patientId;
-          if (!_tourRequested) {
-            _tourRequested = true;
-            WidgetsBinding.instance
-                .addPostFrameCallback((_) => _startTour());
-          }
-          return widget.attachmentOnly
-              ? _buildAttachmentView(patientId)
-              : _buildStaffTabs(patientId);
-        },
       ),
+      data: (patientId) {
+        _resolvedPatientId = patientId;
+        if (!_tourRequested) {
+          _tourRequested = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) => _startTour());
+        }
+        return AppCanopyScaffold(
+          body: widget.attachmentOnly
+              ? _buildAttachmentView(patientId)
+              : _buildStaffTabs(patientId),
+        );
+      },
     );
   }
 
   // ── Visão do psicólogo: modo Apego (sem abas, só lista filtrada) ─────────
   Widget _buildAttachmentView(String patientId) {
-    return Column(
-      children: [
-        PatientContextHeader(
-          patientId: patientId,
-          pageTitle: 'APEGO',
-          role: widget.role,
-          accentColor: AppColors.blue,
-        ),
-        Expanded(
-          child: _buildInstrumentsList(patientId, includeHeader: false),
-        ),
-      ],
+    return AppHeaderScroll(
+      header: PatientContextHeader(
+        patientId: patientId,
+        pageTitle: 'Apego',
+        role: widget.role,
+      ),
+      body: _buildInstrumentsList(patientId, includeHeader: false),
     );
   }
 
@@ -178,42 +185,43 @@ class _QuestionnairesPageState extends ConsumerState<QuestionnairesPage> {
   Widget _buildStaffTabs(String patientId) {
     return DefaultTabController(
       length: 3,
-      child: Column(
-        children: [
-          PatientContextHeader(
-            patientId: patientId,
-            pageTitle: 'ESQUEMAS',
-            role: widget.role,
-            accentColor: AppColors.blue,
-            actions: [
-              PatientHeaderActionBtn(
-                icon: Icons.help_outline_rounded,
-                label: 'Tour',
-                onTap: () => _startTour(force: true),
+      child: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: 'Esquemas',
+          role: widget.role,
+          actions: [
+            PatientHeaderActionBtn(
+              icon: Icons.help_outline_rounded,
+              label: 'Tour',
+              onTap: () => _startTour(force: true),
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            Material(
+              key: _tabBarKey,
+              color: Theme.of(context).colorScheme.surface,
+              child: const TabBar(
+                tabs: [
+                  Tab(text: 'Panorama'),
+                  Tab(text: 'Esquemas'),
+                  Tab(text: 'Histórico'),
+                ],
               ),
-            ],
-          ),
-          Material(
-            key: _tabBarKey,
-            color: Theme.of(context).colorScheme.surface,
-            child: const TabBar(
-              tabs: [
-                Tab(text: 'Panorama'),
-                Tab(text: 'Esquemas'),
-                Tab(text: 'Histórico'),
-              ],
             ),
-          ),
-          Expanded(
-            child: TabBarView(
-              children: [
-                _buildPanorama(patientId),
-                _buildInstrumentsList(patientId, includeHeader: false),
-                _buildHistorico(patientId),
-              ],
+            Expanded(
+              child: TabBarView(
+                children: [
+                  _buildPanorama(patientId),
+                  _buildInstrumentsList(patientId, includeHeader: false),
+                  _buildHistorico(patientId),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -552,6 +560,7 @@ class _QuestionnairesHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     if (role == ProfileRole.patient) {
       return AppPageHeader(
+        titleInHeader: true,
         title: 'Questionários',
         subtitle:
             'Aqui você encontra os questionários disponibilizados pelo seu psicólogo. Suas respostas ajudam a compreender melhor suas experiências e contribuem para o acompanhamento do seu processo terapêutico.',

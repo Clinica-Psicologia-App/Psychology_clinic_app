@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_animations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -71,106 +72,103 @@ class PatientInstrumentDashboardPage extends ConsumerWidget {
     );
 
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'INSTRUMENTOS',
-              role: role,
-              accentColor: AppColors.blue,
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: RefreshIndicator(
-              onRefresh: () async {
-                ref.invalidate(
-                  staffClinicalDashboardProvider(
-                    StaffClinicalDashboardContext(
-                        role: role, patientId: patientId),
-                  ),
-                );
-              },
-              child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.xxxl,
-          ),
-          children: [
-            // Ação principal: aplicar/preencher o instrumento.
-            FilledButton.icon(
-              onPressed: () => _apply(context),
-              icon: const Icon(Icons.edit_note_outlined),
-              label: const Text('Aplicar / Preencher'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: 'Instrumentos',
+          role: role,
+        ),
+        body: RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(
+              staffClinicalDashboardProvider(
+                StaffClinicalDashboardContext(role: role, patientId: patientId),
               ),
+            );
+          },
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.xxxl,
             ),
-            const SizedBox(height: AppSpacing.lg),
-
-            dashAsync.when(
-              loading: () => const Padding(
-                padding: EdgeInsets.only(top: 48),
-                child: BrandLoader(),
-              ),
-              error: (e, _) => _ErrorRetry(
-                onRetry: () => ref.invalidate(
-                  staffClinicalDashboardProvider(
-                    StaffClinicalDashboardContext(
-                        role: role, patientId: patientId),
-                  ),
+            children: [
+              // Ação principal: aplicar/preencher o instrumento.
+              FilledButton.icon(
+                onPressed: () => _apply(context),
+                icon: const Icon(Icons.edit_note_outlined),
+                label: const Text('Aplicar / Preencher'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
                 ),
               ),
-              data: (data) {
-                final panel = _panelFor(data);
-                if (panel != null) {
-                  return InstrumentDashboardCard(
-                    title: questionnaire.name,
-                    panel: panel,
-                    isStaff: role != ProfileRole.patient,
-                    patientId: patientId,
-                    role: role,
-                  );
-                }
+              const SizedBox(height: AppSpacing.lg),
 
-                // Sem dashboard estruturado (ainda não respondido, ou
-                // instrumento genérico). Se há resposta no histórico, oferece
-                // ver o resultado; senão, "aguardando dados".
-                final responded = data.history.any((h) =>
-                    h.questionnaireCode.trim().toUpperCase() ==
-                        questionnaire.code.trim().toUpperCase() &&
-                    h.hasResults);
-                final responseId = data.history
-                    .where((h) =>
-                        h.questionnaireCode.trim().toUpperCase() ==
-                        questionnaire.code.trim().toUpperCase())
-                    .map((h) => h.responseId)
-                    .cast<String?>()
-                    .firstWhere((id) => id != null, orElse: () => null);
-
-                if (responded && responseId != null) {
-                  return _GenericResultCard(
-                    onOpen: () => context.push(
-                      ResultRoutes.detail(
+              dashAsync.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.only(top: 48),
+                  child: BrandLoader(),
+                ),
+                error: (e, _) => _ErrorRetry(
+                  onRetry: () => ref.invalidate(
+                    staffClinicalDashboardProvider(
+                      StaffClinicalDashboardContext(
                         role: role,
                         patientId: patientId,
-                        responseId: responseId,
                       ),
                     ),
-                  );
-                }
+                  ),
+                ),
+                data: (data) {
+                  final panel = _panelFor(data);
+                  if (panel != null) {
+                    return InstrumentDashboardCard(
+                      title: questionnaire.name,
+                      panel: panel,
+                      isStaff: role != ProfileRole.patient,
+                      patientId: patientId,
+                      role: role,
+                    );
+                  }
 
-                return const _WaitingForData();
-              },
-            ),
-          ],
-        ),
-            ),
+                  // Sem dashboard estruturado (ainda não respondido, ou
+                  // instrumento genérico). Se há resposta no histórico, oferece
+                  // ver o resultado; senão, "aguardando dados".
+                  final responded = data.history.any(
+                    (h) =>
+                        h.questionnaireCode.trim().toUpperCase() ==
+                            questionnaire.code.trim().toUpperCase() &&
+                        h.hasResults,
+                  );
+                  final responseId = data.history
+                      .where(
+                        (h) =>
+                            h.questionnaireCode.trim().toUpperCase() ==
+                            questionnaire.code.trim().toUpperCase(),
+                      )
+                      .map((h) => h.responseId)
+                      .cast<String?>()
+                      .firstWhere((id) => id != null, orElse: () => null);
+
+                  if (responded && responseId != null) {
+                    return _GenericResultCard(
+                      onOpen: () => context.push(
+                        ResultRoutes.detail(
+                          role: role,
+                          patientId: patientId,
+                          responseId: responseId,
+                        ),
+                      ),
+                    );
+                  }
+
+                  return const _WaitingForData();
+                },
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

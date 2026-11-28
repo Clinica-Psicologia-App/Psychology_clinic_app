@@ -252,6 +252,10 @@ String completionTooltip(PatientDataCompletion completion) {
       : 'Falta: $missing';
 }
 
+/// O que o número do anel quer dizer (dica e leitor de tela).
+String completionPercentLabel(PatientDataCompletion completion) =>
+    'Avaliação inicial: ${completion.percent}% preenchida';
+
 /// Iniciais do paciente (primeiro e último nome).
 String patientInitials(String fullName) {
   final parts = fullName
@@ -400,25 +404,31 @@ class CompletionRing extends StatelessWidget {
     final theme = Theme.of(context);
     final color = completionColor(completion);
 
+    final label = completionPercentLabel(completion);
     return Tooltip(
-      message: completionTooltip(completion),
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: CustomPaint(
-          painter: _RingPainter(
-            done: completion.filledSections,
-            total: completion.totalSections,
-            color: color,
-            trackColor: theme.colorScheme.outline.withValues(alpha: 0.7),
-          ),
-          child: Center(
-            child: Text(
-              '${completion.percent}',
-              style: TextStyle(
-                fontSize: size * 0.31,
-                fontWeight: FontWeight.w800,
-                color: color,
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        label: label,
+        excludeSemantics: true,
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: CustomPaint(
+            painter: _RingPainter(
+              done: completion.filledSections,
+              total: completion.totalSections,
+              color: color,
+              trackColor: theme.colorScheme.outline.withValues(alpha: 0.7),
+            ),
+            child: Center(
+              child: Text(
+                '${completion.percent}',
+                style: TextStyle(
+                  fontSize: size * 0.31,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
               ),
             ),
           ),

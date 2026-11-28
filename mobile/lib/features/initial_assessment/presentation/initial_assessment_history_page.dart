@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
@@ -32,47 +33,39 @@ class InitialAssessmentHistoryPage extends ConsumerWidget {
     final async = ref.watch(patientHistoryProvider(ctx));
 
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'MINHA HISTÓRIA',
-              role: role,
-              accentColor: AppColors.cyan,
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: AsyncStateBody<PatientHistory>(
-              asyncValue: async,
-              onRetry: () => ref.invalidate(patientHistoryProvider(ctx)),
-              dataBuilder: (history) => ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-                children: [
-                  Text(
-                    'Nossa história é formada por experiências importantes. Vamos '
-                    'percorrer alguns momentos da sua vida para compreender como ela '
-                    'foi sendo construída.',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          height: 1.4,
-                        ),
-                  ),
-                  const SizedBox(height: 20),
-                  for (final chapter in kLifeChaptersInOrder)
-                    _ChapterSection(
-                      ctx: ctx,
-                      chapter: chapter,
-                      entries: history.entriesFor(chapter),
-                    ),
-                  if (history.unchaptered.isNotEmpty)
-                    _UnchapteredSection(ctx: ctx, entries: history.unchaptered),
-                ],
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: 'Minha História',
+          role: role,
+        ),
+        body: AsyncStateBody<PatientHistory>(
+          asyncValue: async,
+          onRetry: () => ref.invalidate(patientHistoryProvider(ctx)),
+          dataBuilder: (history) => ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+            children: [
+              Text(
+                'Nossa história é formada por experiências importantes. Vamos '
+                'percorrer alguns momentos da sua vida para compreender como ela '
+                'foi sendo construída.',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  height: 1.4,
+                ),
               ),
-            ),
+              const SizedBox(height: 20),
+              for (final chapter in kLifeChaptersInOrder)
+                _ChapterSection(
+                  ctx: ctx,
+                  chapter: chapter,
+                  entries: history.entriesFor(chapter),
+                ),
+              if (history.unchaptered.isNotEmpty)
+                _UnchapteredSection(ctx: ctx, entries: history.unchaptered),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/brand_loading.dart';
@@ -29,46 +30,33 @@ class PersonalitySynthesisPage extends ConsumerWidget {
     final async = ref.watch(personalityAssessmentByIdProvider(assessmentId));
     final header = PatientContextHeader(
       patientId: patientId,
-      pageTitle: 'SÍNTESE DE PERSONALIDADE',
+      pageTitle: 'Síntese de personalidade',
       role: role,
-      accentColor: AppColors.blue,
     );
 
     return async.when(
       loading: () => AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(child: header),
-            const SliverFillRemaining(child: BrandLoader()),
-          ],
-        ),
+        body: AppHeaderScroll(header: header, body: const BrandLoader()),
       ),
       error: (_, __) => AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(child: header),
-            SliverFillRemaining(
-              child: Center(
-                child: FilledButton(
-                  onPressed: () => ref
-                      .invalidate(personalityAssessmentByIdProvider(assessmentId)),
-                  child: const Text('Tentar novamente'),
-                ),
+        body: AppHeaderScroll(
+          header: header,
+          body: Center(
+            child: FilledButton(
+              onPressed: () => ref.invalidate(
+                personalityAssessmentByIdProvider(assessmentId),
               ),
+              child: const Text('Tentar novamente'),
             ),
-          ],
+          ),
         ),
       ),
       data: (a) {
         if (a == null) {
           return AppCanopyScaffold(
-            body: CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(child: header),
-                const SliverFillRemaining(
-                  child: Center(child: Text('Avaliação não encontrada.')),
-                ),
-              ],
+            body: AppHeaderScroll(
+              header: header,
+              body: const Center(child: Text('Avaliação não encontrada.')),
             ),
           );
         }
@@ -175,117 +163,123 @@ class _FormState extends ConsumerState<_Form> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: widget.patientId,
-              pageTitle: 'SÍNTESE DE PERSONALIDADE',
-              role: widget.role,
-              accentColor: AppColors.blue,
-            ),
-          ),
-          SliverFillRemaining(
-            child: Column(
-              children: [
-                Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-              children: [
-                _card(
-                  icon: Icons.psychology_outlined,
-                  title: 'Síntese clínica do terapeuta',
-                  children: [
-                    _field(_understanding,
-                        'O que este perfil ajuda a compreender sobre o paciente?'),
-                    _field(_relevant, 'Aspectos clinicamente relevantes'),
-                    _field(_resources, 'Recursos identificados'),
-                    _field(_vulnerabilities, 'Vulnerabilidades identificadas'),
-                    _field(_hypotheses, 'Hipóteses a explorar em sessão'),
-                  ],
-                ),
-                _card(
-                  icon: Icons.hub_outlined,
-                  title: 'Integração à conceitualização',
-                  children: [
-                    Text(
-                      'Esses resultados ajudam a compreender algum aspecto da '
-                      'conceitualização deste paciente?',
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: AppColors.textSecondary, height: 1.4),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        for (final s in IntegrationStatus.values)
-                          ChoiceChip(
-                            label: Text(s.label),
-                            selected: _status == s,
-                            onSelected: (sel) =>
-                                setState(() => _status = sel ? s : null),
-                          ),
-                      ],
-                    ),
-                    if (_status == IntegrationStatus.yes) ...[
-                      const SizedBox(height: 8),
-                      Text('Relacionar a:',
-                          style: theme.textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w700)),
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: widget.patientId,
+          pageTitle: 'Síntese de personalidade',
+          role: widget.role,
+        ),
+        body: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                children: [
+                  _card(
+                    icon: Icons.psychology_outlined,
+                    title: 'Síntese clínica do terapeuta',
+                    children: [
+                      _field(
+                        _understanding,
+                        'O que este perfil ajuda a compreender sobre o paciente?',
+                      ),
+                      _field(_relevant, 'Aspectos clinicamente relevantes'),
+                      _field(_resources, 'Recursos identificados'),
+                      _field(
+                        _vulnerabilities,
+                        'Vulnerabilidades identificadas',
+                      ),
+                      _field(_hypotheses, 'Hipóteses a explorar em sessão'),
+                    ],
+                  ),
+                  _card(
+                    icon: Icons.hub_outlined,
+                    title: 'Integração à conceitualização',
+                    children: [
+                      Text(
+                        'Esses resultados ajudam a compreender algum aspecto da '
+                        'conceitualização deste paciente?',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.textSecondary,
+                          height: 1.4,
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 8,
-                        runSpacing: 8,
+                        runSpacing: 4,
                         children: [
-                          for (final l in IntegrationLink.values)
-                            FilterChip(
-                              label: Text(l.label),
-                              selected: _links.contains(l),
-                              onSelected: (sel) => setState(() {
-                                if (sel) {
-                                  _links.add(l);
-                                } else {
-                                  _links.remove(l);
-                                }
-                              }),
+                          for (final s in IntegrationStatus.values)
+                            ChoiceChip(
+                              label: Text(s.label),
+                              selected: _status == s,
+                              onSelected: (sel) =>
+                                  setState(() => _status = sel ? s : null),
                             ),
                         ],
                       ),
+                      if (_status == IntegrationStatus.yes) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Relacionar a:',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final l in IntegrationLink.values)
+                              FilterChip(
+                                label: Text(l.label),
+                                selected: _links.contains(l),
+                                onSelected: (sel) => setState(() {
+                                  if (sel) {
+                                    _links.add(l);
+                                  } else {
+                                    _links.remove(l);
+                                  }
+                                }),
+                              ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      _field(_note, 'Observação clínica'),
                     ],
-                    const SizedBox(height: 8),
-                    _field(_note, 'Observação clínica'),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  style:
-                      FilledButton.styleFrom(backgroundColor: AppColors.purple),
-                  onPressed: _saving ? null : _save,
-                  child: _saving
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white),
-                        )
-                      : const Text('Salvar síntese'),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.purple,
+                    ),
+                    onPressed: _saving ? null : _save,
+                    child: _saving
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text('Salvar síntese'),
+                  ),
                 ),
               ),
             ),
-          ),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

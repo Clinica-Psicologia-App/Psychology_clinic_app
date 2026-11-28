@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_page_header.dart';
@@ -31,12 +32,11 @@ class StaffPatientHealthyResourcesPage extends ConsumerWidget {
       loading: () => AppCanopyScaffold(
         body: CustomScrollView(
           slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
+            SliverAppHeader(
+              header: PatientContextHeader(
                 patientId: patientId,
-                pageTitle: 'RECURSOS SAUDÁVEIS',
+                pageTitle: 'Recursos saudáveis',
                 role: role,
-                accentColor: AppColors.cyan,
               ),
             ),
             const SliverFillRemaining(
@@ -46,26 +46,19 @@ class StaffPatientHealthyResourcesPage extends ConsumerWidget {
         ),
       ),
       error: (e, _) => AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: patientId,
-                pageTitle: 'RECURSOS SAUDÁVEIS',
-                role: role,
-                accentColor: AppColors.cyan,
-              ),
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId,
+            pageTitle: 'Recursos saudáveis',
+            role: role,
+          ),
+          body: Center(
+            child: FilledButton(
+              onPressed: () =>
+                  ref.invalidate(healthyResourcesProvider(patientId)),
+              child: const Text('Tentar novamente'),
             ),
-            SliverFillRemaining(
-              child: Center(
-                child: FilledButton(
-                  onPressed: () =>
-                      ref.invalidate(healthyResourcesProvider(patientId)),
-                  child: const Text('Tentar novamente'),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
       data: (initial) => _ResourcesForm(
@@ -200,12 +193,11 @@ class _ResourcesFormState extends ConsumerState<_ResourcesForm> {
           : null,
       body: CustomScrollView(
         slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
+          SliverAppHeader(
+            header: PatientContextHeader(
               patientId: widget.patientId,
-              pageTitle: 'RECURSOS SAUDÁVEIS',
+              pageTitle: 'Recursos saudáveis',
               role: widget.role,
-              accentColor: AppColors.cyan,
             ),
           ),
           SliverToBoxAdapter(
@@ -217,6 +209,7 @@ class _ResourcesFormState extends ConsumerState<_ResourcesForm> {
                 0,
               ),
               child: AppPageHeader(
+                titleInHeader: true,
                 title: 'Recursos Saudáveis',
                 subtitle:
                     'Selecione os recursos positivos já presentes na vida do paciente.',

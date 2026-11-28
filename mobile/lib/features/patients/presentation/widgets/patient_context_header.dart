@@ -5,32 +5,36 @@ import '../../../../core/theme/app_breakpoints.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../features/profile/domain/profile_role.dart';
 import '../../../../features/profile/presentation/widgets/user_avatar.dart';
+import '../../../../shared/widgets/app_header/app_header_scroll.dart';
+import '../../../../shared/widgets/app_scaffold.dart';
 import '../../domain/patient.dart';
+import '../../domain/patient_data_completion.dart';
 import '../../providers/patients_providers.dart';
+import 'patient_list_tile.dart' show completionPercentLabel;
 
-/// Cabeçalho padronizado para todas as telas de detalhe de paciente
-/// (lado do psicólogo/admin). Carrega o paciente via [patientId] e aproveita
-/// o cache do Riverpod — sem requisição extra quando vindo da ficha.
+/// Cabeçalho padronizado para todas as telas de um paciente. Carrega o
+/// paciente via [patientId] e aproveita o cache do Riverpod — sem requisição
+/// extra quando vindo da ficha.
+///
+/// No celular é o [AppHeader] de nível paciente; para encolher com a rolagem,
+/// use-o dentro de `SliverAppHeader` ou `AppHeaderScroll`. Em telas largas é a
+/// barra compacta.
 ///
 /// Uso:
 /// ```dart
 /// PatientContextHeader(
 ///   patientId: patientId,
-///   pageTitle: 'LINHA DO TEMPO',
+///   pageTitle: 'Linha do Tempo',
 ///   role: role,
 /// )
 /// ```
-///
-/// Para botões de ação opcionais, passe [actions] como lista de widgets
-/// expandidos numa Row (ex.: "Editar", "Histórico").
-class PatientContextHeader extends ConsumerWidget {
+class PatientContextHeader extends ConsumerWidget implements AppHeaderSource {
   const PatientContextHeader({
     super.key,
     required this.patientId,
     required this.pageTitle,
     required this.role,
     this.actions,
-    this.accentColor,
     this.onBack,
   });
 
@@ -39,309 +43,148 @@ class PatientContextHeader extends ConsumerWidget {
 
   final String patientId;
 
-  /// Rótulo da breadcrumb acima do nome (ex.: 'LINHA DO TEMPO').
+  /// Nome da tela, no topo do cabeçalho.
   final String pageTitle;
 
+  /// Papel de quem está logado (define a cor e o que aparece).
   final ProfileRole role;
 
-  /// Botões de ação opcionais — exibidos como Row expandida abaixo das chips.
-  /// Se null ou vazio, a barra de ações é omitida.
-  final List<Widget>? actions;
+  /// Ações da tela: as duas primeiras viram ícones, as demais vão ao menu.
+  final List<PatientHeaderActionBtn>? actions;
 
-  /// Quando fornecida, substitui a cor baseada no gênero do paciente.
-  /// Use para módulos com identidade própria (ex.: roxo para Intervir).
-  final Color? accentColor;
+  @override
+  AppHeader resolve(BuildContext context, WidgetRef ref) {
+    final patient = ref.watch(patientDetailProvider(patientId)).valueOrNull;
+    // O mesmo número do anel "Adesão" da lista de pacientes, só para a
+    // psicóloga (como na lista).
+    final showRing =
+        role == ProfileRole.psychologist && (patient?.isActive ?? false);
+    final all =
+        showRing ? ref.watch(patientsDataCompletionProvider).valueOrNull : null;
+    final completion = all == null ? null : all[patientId];
+    return AppHeader(
+      level: AppHeaderLevel.patient,
+      role: role,
+      title: pageTitle,
+      subtitle: patient?.fullName,
+      onBack: onBack,
+      actions: [
+        for (final action in actions ?? const <PatientHeaderActionBtn>[])
+          AppHeaderAction(
+            label: action.label,
+            icon: action.icon,
+            onPressed: action.onTap,
+            inMenu: action.inMenu,
+          ),
+      ],
+      content: patient == null
+          ? const AppHeaderPersonPlaceholder()
+          : _person(patient, completion),
+    );
+  }
+
+  AppHeaderPerson _person(Patient patient, PatientDataCompletion? completion) {
+    final access = patient.accessStatus?.label.trim() ?? '';
+    final psychologist = patient.responsiblePsychologistName?.trim() ?? '';
+    const size = AppHeaderPerson.avatarSize;
+    return AppHeaderPerson(
+      name: patient.fullName,
+      avatar: UserAvatar.parts(
+        fullName: patient.fullName,
+        initials: _initialsOf(patient.fullName),
+        role: ProfileRole.patient,
+        avatarType: patient.avatarType,
+        photoUrl: patient.photoUrl,
+        avatarConfig: patient.avatarConfig,
+        size: size,
+        borderRadius: BorderRadius.circular(size * 0.32),
+      ),
+      progress: completion?.fraction,
+      badge: completion == null ? null : '${completion.percent}',
+      progressLabel:
+          completion == null ? null : completionPercentLabel(completion),
+      chips: [
+        if (!patient.isActive) const AppHeaderChip('Paciente inativo'),
+        if (access.isNotEmpty)
+          AppHeaderChip(
+            access,
+            positive: patient.accessStatus == PatientAccessStatus.active,
+          ),
+        if (psychologist.isNotEmpty) AppHeaderChip(psychologist),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final patientAsync = ref.watch(patientDetailProvider(patientId));
+    if (!AppBreakpoints.isWide(context)) return resolve(context, ref);
 
-    return patientAsync.when(
-      loading: () => _PatientHeaderSkeleton(
-          pageTitle: pageTitle, accentColor: accentColor, onBack: onBack),
-      error: (_, __) => _PatientHeaderSkeleton(
-          pageTitle: pageTitle, accentColor: accentColor, onBack: onBack),
-      data: (patient) => patient == null
-          ? _PatientHeaderSkeleton(
-              pageTitle: pageTitle, accentColor: accentColor, onBack: onBack)
-          : _PatientHeaderContent(
-              patient: patient,
-              pageTitle: pageTitle,
-              actions: actions,
-              accentColor: accentColor,
-              onBack: onBack,
-            ),
+    final patient = ref.watch(patientDetailProvider(patientId)).valueOrNull;
+    final back = AppBackButton(role: role, onPressed: onBack);
+    return patient == null
+        ? _PatientHeaderSkeleton(pageTitle: pageTitle, role: role, back: back)
+        : _CompactPatientHeader(patient: patient, role: role, back: back);
+  }
+}
+
+String _initialsOf(String fullName) {
+  final parts =
+      fullName.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+  return (parts.first.substring(0, 1) + parts.last.substring(0, 1))
+      .toUpperCase();
+}
+
+/// Carregando ou erro nas telas de um paciente: o cabeçalho continua, com o
+/// voltar. Em telas largas vale a tela [wide] de antes.
+class PatientHeaderState extends StatelessWidget {
+  const PatientHeaderState({
+    super.key,
+    required this.title,
+    required this.body,
+    required this.wide,
+    this.role = ProfileRole.patient,
+  });
+
+  final String title;
+  final Widget body;
+  final Widget wide;
+  final ProfileRole role;
+
+  @override
+  Widget build(BuildContext context) {
+    if (AppBreakpoints.isWide(context)) return wide;
+    return AppCanopyScaffold(
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppHeader(level: AppHeaderLevel.patient, role: role, title: title),
+          Expanded(child: body),
+        ],
+      ),
     );
   }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Conteúdo completo do header
+// Telas largas: barra compacta
 
-class _PatientHeaderContent extends StatelessWidget {
-  const _PatientHeaderContent({
+class _CompactPatientHeader extends StatelessWidget {
+  const _CompactPatientHeader({
     required this.patient,
-    required this.pageTitle,
-    this.actions,
-    this.accentColor,
-    this.onBack,
+    required this.role,
+    required this.back,
   });
 
-  final VoidCallback? onBack;
   final Patient patient;
-  final String pageTitle;
-  final List<Widget>? actions;
-  final Color? accentColor;
-
-  static String _initialsOf(String fullName) {
-    final parts = fullName
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) return '?';
-    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return (parts.first.substring(0, 1) + parts.last.substring(0, 1))
-        .toUpperCase();
-  }
-
-  static bool _isMale(String? gender) {
-    final g = gender?.toLowerCase();
-    return g == 'masculino' || g == 'male';
-  }
+  final ProfileRole role;
+  final Widget back;
 
   @override
   Widget build(BuildContext context) {
-    if (AppBreakpoints.isWide(context)) return _buildCompact(context);
-
     final theme = Theme.of(context);
-    final topInset = MediaQuery.paddingOf(context).top;
-    final accessLabel = patient.accessStatus?.label;
-    final male = _isMale(patient.gender);
-    final headerColor = accentColor != null
-        ? Color.lerp(accentColor, Colors.black, 0.55)!
-        : (male ? const Color(0xFF0A3A5E) : const Color(0xFF4A1528));
-    final blobColor1 = accentColor != null
-        ? Color.lerp(accentColor, Colors.white, 0.15)!
-        : (male ? const Color(0xFF00B2A9) : const Color(0xFFDB2777));
-    final blobColor2 = accentColor != null
-        ? Color.lerp(accentColor, Colors.blue.shade900, 0.4)!
-        : (male ? const Color(0xFF3D3F8F) : const Color(0xFF9D174D));
-    final hasActions = actions != null && actions!.isNotEmpty;
-
-    return Container(
-      width: double.infinity,
-      color: headerColor,
-      child: Stack(
-        children: [
-          // Blobs de luz ambiente
-          Positioned(
-            right: -30,
-            top: -20,
-            child: _blob(200, blobColor1.withValues(alpha: 0.33)),
-          ),
-          Positioned(
-            left: -40,
-            bottom: 30,
-            child: _blob(160, blobColor2.withValues(alpha: 0.27)),
-          ),
-          // Anel geométrico decorativo
-          Positioned(
-            right: -18,
-            top: topInset + 30,
-            child: Container(
-              width: 110,
-              height: 110,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.05),
-                  width: 24,
-                ),
-              ),
-            ),
-          ),
-
-          // Conteúdo principal
-          Padding(
-            padding: EdgeInsets.fromLTRB(0, topInset, 0, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Nav row
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.sm, AppSpacing.xs, AppSpacing.sm, 0),
-                  child: Row(
-                    children: [
-                      _NavBtn(
-                        icon: Icons.arrow_back_ios_new_rounded,
-                        onTap: onBack ?? () => Navigator.of(context).pop(),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Expanded(
-                        child: Text(
-                          pageTitle,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.6),
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.0,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: AppSpacing.md),
-
-                // Avatar + info
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.3),
-                            width: 2.5,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.3),
-                              blurRadius: 16,
-                              offset: const Offset(0, 6),
-                            ),
-                          ],
-                        ),
-                        child: UserAvatar.parts(
-                          fullName: patient.fullName,
-                          initials: _initialsOf(patient.fullName),
-                          role: ProfileRole.patient,
-                          avatarType: patient.avatarType,
-                          photoUrl: patient.photoUrl,
-                          avatarConfig: patient.avatarConfig,
-                          size: 72,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              patient.isActive
-                                  ? 'PACIENTE ATIVO'
-                                  : 'PACIENTE INATIVO',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: patient.isActive
-                                    ? const Color(0xFF00D4C9)
-                                    : Colors.white.withValues(alpha: 0.5),
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.0,
-                                fontSize: 9,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              patient.fullName,
-                              style: theme.textTheme.headlineSmall?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w900,
-                                height: 1.1,
-                                letterSpacing: -0.3,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            Wrap(
-                              spacing: 5,
-                              runSpacing: 4,
-                              children: [
-                                if (accessLabel != null &&
-                                    accessLabel.trim().isNotEmpty)
-                                  _HeroChip(
-                                    label: accessLabel,
-                                    isGreen: patient.accessStatus ==
-                                        PatientAccessStatus.active,
-                                  ),
-                                if (patient.responsiblePsychologistName !=
-                                        null &&
-                                    patient.responsiblePsychologistName!
-                                        .trim()
-                                        .isNotEmpty)
-                                  _HeroChip(
-                                    label:
-                                        patient.responsiblePsychologistName!,
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: AppSpacing.md),
-
-                // Action bar (opcional)
-                if (hasActions) ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.lg),
-                    child: Row(
-                      children: [
-                        for (int i = 0; i < actions!.length; i++) ...[
-                          if (i > 0) const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            flex: actions![i] is PatientHeaderActionBtn
-                                ? (actions![i] as PatientHeaderActionBtn).flex
-                                : 1,
-                            child: actions![i],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ] else
-                  const SizedBox(height: AppSpacing.xs),
-
-                // Cantos arredondados na base
-                Container(
-                  height: 20,
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surfaceContainerLow,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(20),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _blob(double size, Color color) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      );
-
-  Widget _buildCompact(BuildContext context) {
-    final theme = Theme.of(context);
-    final male = _isMale(patient.gender);
-    final headerColor =
-        male ? const Color(0xFF0A3A5E) : const Color(0xFF4A1528);
-    final accentColor =
-        male ? const Color(0xFF00D4C9) : const Color(0xFFDB2777);
+    final ambient = AppHeaderTheme.of(context, role);
 
     return Container(
       width: double.infinity,
@@ -349,14 +192,11 @@ class _PatientHeaderContent extends StatelessWidget {
         horizontal: AppSpacing.xl,
         vertical: AppSpacing.md,
       ),
-      color: headerColor,
+      color: ambient.start,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          _NavBtn(
-            icon: Icons.arrow_back_ios_new_rounded,
-            onTap: onBack ?? () => Navigator.of(context).pop(),
-          ),
+          back,
           const SizedBox(width: AppSpacing.md),
           Container(
             decoration: BoxDecoration(
@@ -387,8 +227,8 @@ class _PatientHeaderContent extends StatelessWidget {
                   patient.isActive ? 'PACIENTE ATIVO' : 'PACIENTE INATIVO',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: patient.isActive
-                        ? accentColor
-                        : Colors.white.withValues(alpha: 0.5),
+                        ? appHeaderHighlight
+                        : Colors.white.withValues(alpha: 0.7),
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1.0,
                     fontSize: 9,
@@ -410,7 +250,7 @@ class _PatientHeaderContent extends StatelessWidget {
                   Text(
                     patient.responsiblePsychologistName!,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.65),
+                      color: Colors.white.withValues(alpha: 0.75),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -424,50 +264,51 @@ class _PatientHeaderContent extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Skeleton de carregamento
-
 class _PatientHeaderSkeleton extends StatelessWidget {
-  const _PatientHeaderSkeleton(
-      {required this.pageTitle, this.accentColor, this.onBack});
+  const _PatientHeaderSkeleton({
+    required this.pageTitle,
+    required this.role,
+    required this.back,
+  });
 
-  final VoidCallback? onBack;
   final String pageTitle;
-  final Color? accentColor;
+  final ProfileRole role;
+  final Widget back;
 
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
     final theme = Theme.of(context);
-    final bgColor = accentColor != null
-        ? Color.lerp(accentColor, Colors.black, 0.55)!
-        : const Color(0xFF0A3A5E);
+    Widget bar(double width, double height, double alpha) => Container(
+          height: height,
+          width: width,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: alpha),
+            borderRadius: BorderRadius.circular(6),
+          ),
+        );
 
     return Container(
       width: double.infinity,
-      color: bgColor,
+      color: AppHeaderTheme.of(context, role).start,
       padding: EdgeInsets.fromLTRB(
         AppSpacing.sm,
         topInset + AppSpacing.xs,
         AppSpacing.sm,
-        0,
+        AppSpacing.md,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              _NavBtn(
-                icon: Icons.arrow_back_ios_new_rounded,
-                onTap: onBack ?? () => Navigator.of(context).pop(),
-              ),
+              back,
               const SizedBox(width: AppSpacing.xs),
               Text(
                 pageTitle,
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.5),
+                  color: Colors.white.withValues(alpha: 0.7),
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 1.0,
                 ),
               ),
             ],
@@ -477,59 +318,17 @@ class _PatientHeaderSkeleton extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
             child: Row(
               children: [
-                // Avatar placeholder
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                ),
+                bar(48, 48, 0.12),
                 const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        height: 8,
-                        width: 80,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Container(
-                        height: 20,
-                        width: 150,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.3),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Container(
-                        height: 20,
-                        width: 80,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                    ],
-                  ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    bar(150, 18, 0.3),
+                    const SizedBox(height: 8),
+                    bar(80, 14, 0.12)
+                  ],
                 ),
               ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Container(
-            height: 20,
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerLow,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(20)),
             ),
           ),
         ],
@@ -538,126 +337,23 @@ class _PatientHeaderSkeleton extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Sub-widgets reutilizáveis
-
-class _NavBtn extends StatelessWidget {
-  const _NavBtn({required this.icon, required this.onTap});
-  final IconData icon;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(9),
-          ),
-          child: Icon(icon, color: Colors.white, size: 16),
-        ),
-      );
-}
-
-class _HeroChip extends StatelessWidget {
-  const _HeroChip({required this.label, this.isGreen = false});
-  final String label;
-  final bool isGreen;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: isGreen
-              ? const Color(0x401A9B6C)
-              : Colors.white.withValues(alpha: 0.13),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-            color: isGreen
-                ? const Color(0x601A9B6C)
-                : Colors.white.withValues(alpha: 0.15),
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: isGreen
-                ? const Color(0xFF4DEBB5)
-                : Colors.white.withValues(alpha: 0.9),
-          ),
-        ),
-      );
-}
-
-/// Botão de ação padrão para usar dentro de [PatientContextHeader.actions].
-class PatientHeaderActionBtn extends StatelessWidget {
+/// Uma ação de [PatientContextHeader.actions].
+@immutable
+class PatientHeaderActionBtn {
   const PatientHeaderActionBtn({
-    super.key,
     required this.label,
     required this.icon,
     required this.onTap,
-    this.solid = false,
-    this.flex = 1,
+    this.inMenu = false,
   });
 
+  /// Dica do ícone e texto do item de menu.
   final String label;
   final IconData icon;
+
+  /// Nulo = desabilitada.
   final VoidCallback? onTap;
 
-  /// Largura relativa na linha de ações (rótulos longos pedem mais).
-  final int flex;
-
-  /// Quando true, botão fica preenchido de branco (destaque principal).
-  final bool solid;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: solid
-                ? Colors.white
-                : Colors.white.withValues(alpha: 0.13),
-            borderRadius: BorderRadius.circular(11),
-            border: solid
-                ? null
-                : Border.all(
-                    color: Colors.white.withValues(alpha: 0.22)),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 14,
-                color: solid
-                    ? const Color(0xFF0A3A5E)
-                    : Colors.white,
-              ),
-              const SizedBox(width: 5),
-              Flexible(
-                child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: solid
-                      ? const Color(0xFF0A3A5E)
-                      : Colors.white,
-                  letterSpacing: 0.2,
-                ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
+  /// Sempre no menu "Mais opções".
+  final bool inMenu;
 }

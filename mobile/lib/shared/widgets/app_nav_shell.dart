@@ -8,6 +8,7 @@ import '../../core/theme/app_spacing.dart';
 import 'desktop_admin/desktop_admin_kit.dart';
 import 'desktop_admin/desktop_admin_shell.dart';
 import 'desktop_psychologist/desktop_psychologist_shell.dart';
+import 'psychologist_mobile/psychologist_mobile_shell.dart';
 
 /// Destino de navegação do shell lateral.
 class AppNavDestination {
@@ -36,8 +37,9 @@ class AppNavDestination {
 
 /// Shell persistente de navegação por papel.
 ///
-/// Em telas largas exibe uma NavigationRail fixa à esquerda do conteúdo;
-/// em telas compactas renderiza apenas o conteúdo (a navegação continua
+/// Em telas largas exibe uma NavigationRail fixa à esquerda do conteúdo; a
+/// psicóloga no celular tem a barra de baixo (`PsychologistMobileShell`); nos
+/// demais casos compactos renderiza apenas o conteúdo (a navegação continua
 /// pelos fluxos das próprias telas). Os paths das rotas não mudam — o
 /// shell apenas envolve a subárvore no go_router.
 class AppNavShell extends StatelessWidget {
@@ -58,6 +60,11 @@ class AppNavShell extends StatelessWidget {
       if (isPsychologistLocation(location)) {
         return DesktopPsychologistShell(location: location, child: child);
       }
+    }
+    // Psicóloga no celular: barra de baixo nas telas de primeiro nível.
+    if (!isDesktopAdminWidth(context) &&
+        isPsychologistLocation(GoRouterState.of(context).matchedLocation)) {
+      return PsychologistMobileShell(child: child);
     }
     if (!AppBreakpoints.isWide(context)) return child;
 

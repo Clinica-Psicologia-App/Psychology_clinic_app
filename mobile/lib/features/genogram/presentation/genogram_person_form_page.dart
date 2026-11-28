@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/errors/error_mapper.dart';
 import '../../../core/theme/app_colors.dart';
@@ -211,6 +212,7 @@ class _GenogramPersonFormPageState
           children: [
               AppPageHeader(
                 icon: Icons.person_outline,
+                titleInHeader: true,
                 title: widget.isEdit ? 'Editar pessoa' : 'Nova pessoa',
                 subtitle:
                     'Registre membros e figuras significativas para compor o mapa familiar.',
@@ -414,18 +416,13 @@ class _GenogramPersonFormPageState
 
     if (widget.patientId != null) {
       return AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: widget.patientId!,
-                pageTitle: pageTitle.toUpperCase(),
-                role: widget.role,
-                accentColor: AppColors.cyan,
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: formBody),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: widget.patientId!,
+            pageTitle: pageTitle,
+            role: widget.role,
+          ),
+          body: formBody,
         ),
       );
     }

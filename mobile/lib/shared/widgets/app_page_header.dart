@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_breakpoints.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_shadows.dart';
@@ -17,7 +18,12 @@ class AppPageHeader extends StatelessWidget {
     this.secondaryAction,
     this.trailing,
     this.metadata = const [],
+    this.titleInHeader = false,
   });
+
+  /// O título já está no cabeçalho da tela: no celular sai o cartão e ficam
+  /// só a introdução, as etiquetas e os botões.
+  final bool titleInHeader;
 
   final String title;
   final String? subtitle;
@@ -34,6 +40,10 @@ class AppPageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
+    if (titleInHeader && !AppBreakpoints.isWide(context)) {
+      return _intro(theme);
+    }
 
     return MotionReveal(
       child: Container(
@@ -128,6 +138,50 @@ class AppPageHeader extends StatelessWidget {
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+
+  Widget _intro(ThemeData theme) {
+    final actions = [
+      if (secondaryAction != null) secondaryAction!,
+      if (primaryAction != null) primaryAction!,
+      if (trailing != null) trailing!,
+    ];
+    final blocks = [
+      if (subtitle != null && subtitle!.isNotEmpty)
+        Text(
+          subtitle!,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            height: 1.45,
+          ),
+        ),
+      if (metadata.isNotEmpty)
+        Wrap(
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
+          children: metadata,
+        ),
+      if (actions.isNotEmpty)
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: actions,
+        ),
+    ];
+    return MotionReveal(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, block) in blocks.indexed) ...[
+              if (index > 0) const SizedBox(height: AppSpacing.md),
+              block,
+            ],
+          ],
         ),
       ),
     );

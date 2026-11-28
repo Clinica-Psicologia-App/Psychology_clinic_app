@@ -2,6 +2,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
@@ -61,27 +62,28 @@ class PatientTimelinePage extends ConsumerWidget {
     );
 
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(
+      loading: () => const PatientHeaderState(
+        title: 'Linha do Tempo',
+        wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
         body: Center(child: BrandLoader()),
       ),
-      error: (_, __) => AppScaffold(
+      error: (_, __) => const PatientHeaderState(
         title: 'Linha do Tempo',
-        accent: AppColors.cyan,
-        body: const Center(child: Text('Erro ao identificar paciente.')),
+        wide: AppScaffold(
+          title: 'Linha do Tempo',
+          accent: AppColors.cyan,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
+        body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (patientId) => AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: patientId,
-                pageTitle: 'LINHA DO TEMPO',
-                role: ProfileRole.patient,
-                accentColor: AppColors.cyan,
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: body),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId,
+            pageTitle: 'Linha do Tempo',
+            role: ProfileRole.patient,
+          ),
+          body: body,
         ),
       ),
     );
@@ -104,60 +106,52 @@ class StaffPatientTimelinePage extends ConsumerWidget {
     final listAsync = ref.watch(staffPatientTimelineProvider(ctx));
 
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'LINHA DO TEMPO',
-              role: role,
-              accentColor: AppColors.cyan,
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: AsyncStateBody<(List<PatientTimelineEvent>,)>(
-              asyncValue: listAsync.whenData((e) => (e,)),
-              onRetry: () => ref.invalidate(staffPatientTimelineProvider(ctx)),
-              emptyMessage: '',
-              emptyIcon: Icons.timeline_outlined,
-              dataBuilder: (data) => RefreshIndicator(
-                onRefresh: () async {
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: 'Linha do Tempo',
+          role: role,
+        ),
+        body: AsyncStateBody<(List<PatientTimelineEvent>,)>(
+          asyncValue: listAsync.whenData((e) => (e,)),
+          onRetry: () => ref.invalidate(staffPatientTimelineProvider(ctx)),
+          emptyMessage: '',
+          emptyIcon: Icons.timeline_outlined,
+          dataBuilder: (data) => RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(staffPatientTimelineProvider(ctx));
+              await ref.read(staffPatientTimelineProvider(ctx).future);
+            },
+            child: _TimelineList(
+              events: data.$1,
+              emptyMessage: 'Nenhum evento registrado para este paciente.',
+              title: 'Linha do tempo clínica',
+              subtitle:
+                  'Visualize eventos-chave, etapas da vida e pontes com o presente.',
+              onCreate: () async {
+                final created = await context.push<bool>(
+                  PatientTimelineRoutes.staffCreate(
+                    role: role,
+                    patientId: patientId,
+                  ),
+                );
+                if (created == true) {
                   ref.invalidate(staffPatientTimelineProvider(ctx));
-                  await ref.read(staffPatientTimelineProvider(ctx).future);
-                },
-                child: _TimelineList(
-                  events: data.$1,
-                  emptyMessage: 'Nenhum evento registrado para este paciente.',
-                  title: 'Linha do tempo clínica',
-                  subtitle:
-                      'Visualize eventos-chave, etapas da vida e pontes com o presente.',
-                  onCreate: () async {
-                    final created = await context.push<bool>(
-                      PatientTimelineRoutes.staffCreate(
-                        role: role,
-                        patientId: patientId,
-                      ),
-                    );
-                    if (created == true) {
-                      ref.invalidate(staffPatientTimelineProvider(ctx));
-                    }
-                  },
-                  onTap: (event) async {
-                    await context.push(
-                      PatientTimelineRoutes.staffDetail(
-                        role: role,
-                        patientId: patientId,
-                        eventId: event.id,
-                      ),
-                    );
-                    ref.invalidate(staffPatientTimelineProvider(ctx));
-                  },
-                ),
-              ),
+                }
+              },
+              onTap: (event) async {
+                await context.push(
+                  PatientTimelineRoutes.staffDetail(
+                    role: role,
+                    patientId: patientId,
+                    eventId: event.id,
+                  ),
+                );
+                ref.invalidate(staffPatientTimelineProvider(ctx));
+              },
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -200,6 +194,7 @@ class _TimelineList extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: AppSpacing.lg),
             child: AppPageHeader(
               icon: Icons.timeline_outlined,
+              titleInHeader: true,
               title: title,
               subtitle: subtitle,
               metadata: [

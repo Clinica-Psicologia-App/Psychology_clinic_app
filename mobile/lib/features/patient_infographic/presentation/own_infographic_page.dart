@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/brand_loading.dart';
@@ -20,42 +21,42 @@ class OwnInfographicPage extends ConsumerWidget {
     final patientIdAsync = ref.watch(myPatientIdProvider);
 
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(body: Center(child: BrandLoader())),
-      error: (_, __) => const AppScaffold(
+      loading: () => const PatientHeaderState(
         title: 'Meu infográfico',
-        accent: AppColors.cyan,
+        wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
+        body: Center(child: BrandLoader()),
+      ),
+      error: (_, __) => const PatientHeaderState(
+        title: 'Meu infográfico',
+        wide: AppScaffold(
+          title: 'Meu infográfico',
+          accent: AppColors.cyan,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
         body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (patientId) {
         final timeline = ref.watch(ownInfographicTimelineProvider(patientId));
         return AppCanopyScaffold(
-          body: CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: PatientContextHeader(
-                  patientId: patientId,
-                  pageTitle: 'MEU INFOGRÁFICO',
-                  role: ProfileRole.patient,
-                  accentColor: AppColors.cyan,
+          body: AppHeaderScroll(
+            header: PatientContextHeader(
+              patientId: patientId,
+              pageTitle: 'Meu infográfico',
+              role: ProfileRole.patient,
+            ),
+            body: timeline.when(
+              loading: () => const BrandLoader(),
+              error: (_, __) => Center(
+                child: OutlinedButton(
+                  onPressed: () =>
+                      ref.invalidate(ownInfographicTimelineProvider),
+                  child: const Text('Tentar de novo'),
                 ),
               ),
-              SliverFillRemaining(
-                hasScrollBody: true,
-                child: timeline.when(
-                  loading: () => const BrandLoader(),
-                  error: (_, __) => Center(
-                    child: OutlinedButton(
-                      onPressed: () =>
-                          ref.invalidate(ownInfographicTimelineProvider),
-                      child: const Text('Tentar de novo'),
-                    ),
-                  ),
-                  data: (entries) => entries.isEmpty
-                      ? const _EmptyTimeline()
-                      : _TimelineList(entries: entries),
-                ),
-              ),
-            ],
+              data: (entries) => entries.isEmpty
+                  ? const _EmptyTimeline()
+                  : _TimelineList(entries: entries),
+            ),
           ),
         );
       },

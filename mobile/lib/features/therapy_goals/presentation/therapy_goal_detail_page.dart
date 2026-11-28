@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
@@ -80,43 +81,39 @@ class TherapyGoalDetailPage extends ConsumerWidget {
 
     if (patientId != null) {
       return AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: patientId!,
-                pageTitle: 'META TERAPÊUTICA',
-                role: role,
-                accentColor: AppColors.purple,
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: body),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId!,
+            pageTitle: 'Meta terapêutica',
+            role: role,
+          ),
+          body: body,
         ),
       );
     }
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(
+      loading: () => const PatientHeaderState(
+        title: 'Meta terapêutica',
+        wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
         body: Center(child: BrandLoader()),
       ),
-      error: (_, __) => AppScaffold(
-        title: 'Meta Terapêutica',
-        accent: AppColors.purple,
-        body: const Center(child: Text('Erro ao identificar paciente.')),
+      error: (_, __) => const PatientHeaderState(
+        title: 'Meta terapêutica',
+        wide: AppScaffold(
+          title: 'Meta Terapêutica',
+          accent: AppColors.purple,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
+        body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (myPatientId) => AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: myPatientId,
-                pageTitle: 'META TERAPÊUTICA',
-                role: ProfileRole.patient,
-                accentColor: AppColors.purple,
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: body),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: myPatientId,
+            pageTitle: 'Meta terapêutica',
+            role: ProfileRole.patient,
+          ),
+          body: body,
         ),
       ),
     );

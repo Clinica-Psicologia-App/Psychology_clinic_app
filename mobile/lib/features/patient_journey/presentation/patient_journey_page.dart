@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_scaffold.dart';
@@ -32,50 +33,51 @@ class PatientJourneyPage extends ConsumerWidget {
         error: (_, __) => const Center(
           child: Text('Erro ao identificar paciente.'),
         ),
-        data: (patientId) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'MEU PLANO',
-              role: ProfileRole.patient,
-              accentColor: AppColors.cyan,
-            ),
-            _JourneyProgressStrip(
-              steps: stepsAsync.valueOrNull,
-              onLegend: () => _showLegend(context),
-            ),
-            Expanded(
-              // A atmosfera fica fixa no viewport, atrás do scroll da trilha:
-              // as auras respiram no lugar em vez de acompanhar o conteúdo.
-              child: Stack(
-                children: [
-                  const Positioned.fill(child: JourneyAmbience()),
-                  AsyncStateBody<List<JourneyStep>>(
-                    asyncValue: stepsAsync,
-                    onRetry: () {
-                      ref.invalidate(patientJourneyProgressProvider);
-                      ref.invalidate(patientJourneyStepsProvider);
-                    },
-                    emptyMessage: 'Nenhum passo configurado na trilha.',
-                    emptyIcon: Icons.route_outlined,
-                    dataBuilder: (steps) => RefreshIndicator(
-                      onRefresh: () async {
+        data: (patientId) => AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId,
+            pageTitle: 'Meu plano',
+            role: ProfileRole.patient,
+          ),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _JourneyProgressStrip(
+                steps: stepsAsync.valueOrNull,
+                onLegend: () => _showLegend(context),
+              ),
+              Expanded(
+                // A atmosfera fica fixa no viewport, atrás do scroll da trilha:
+                // as auras respiram no lugar em vez de acompanhar o conteúdo.
+                child: Stack(
+                  children: [
+                    const Positioned.fill(child: JourneyAmbience()),
+                    AsyncStateBody<List<JourneyStep>>(
+                      asyncValue: stepsAsync,
+                      onRetry: () {
                         ref.invalidate(patientJourneyProgressProvider);
                         ref.invalidate(patientJourneyStepsProvider);
-                        await ref.read(patientJourneyStepsProvider.future);
                       },
-                      child: JourneyTrail(
-                        steps: steps,
-                        onStepTap: (step) =>
-                            navigateFromJourneyStep(context, ref, step),
+                      emptyMessage: 'Nenhum passo configurado na trilha.',
+                      emptyIcon: Icons.route_outlined,
+                      dataBuilder: (steps) => RefreshIndicator(
+                        onRefresh: () async {
+                          ref.invalidate(patientJourneyProgressProvider);
+                          ref.invalidate(patientJourneyStepsProvider);
+                          await ref.read(patientJourneyStepsProvider.future);
+                        },
+                        child: JourneyTrail(
+                          steps: steps,
+                          onStepTap: (step) =>
+                              navigateFromJourneyStep(context, ref, step),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

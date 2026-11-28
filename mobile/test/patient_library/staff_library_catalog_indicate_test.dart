@@ -87,7 +87,7 @@ void main() {
     // O sheet fechou e o mesmo catálogo continua aberto no cabeçalho atual.
     expect(find.text('Indicar “A viagem de Chihiro”'), findsNothing);
     expect(tester.state(find.byType(StaffLibraryCatalogPage)), same(catalogState));
-    expect(find.text('BIBLIOTECA CLÍNICA'), findsOneWidget);
+    expect(find.text('Biblioteca clínica'), findsOneWidget);
     expect(find.text('A viagem de Chihiro'), findsOneWidget);
     expect(find.text('Obra indicada ao paciente.'), findsOneWidget);
   });

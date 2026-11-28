@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
@@ -409,275 +410,283 @@ class _InitialAssessmentPatientPageState
           _onPopBlocked();
         },
         child: AppCanopyScaffold(
-          body: CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: PatientContextHeader(
-                  patientId: widget.patientId,
-                  pageTitle: 'CONHECENDO VOCÊ',
-                  role: widget.role,
-                  accentColor: AppColors.cyan,
-                  onBack: () => Navigator.of(context).maybePop(),
-                ),
-              ),
-              SliverFillRemaining(
-                hasScrollBody: true,
-                child: AsyncStateBody<InitialAssessment>(
-                  asyncValue: async,
-                  onRetry: () =>
-                      ref.invalidate(initialAssessmentProvider(_ctx)),
-                  dataBuilder: (data) {
-                    _initFromData(data);
-                    return Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                          child: _stepsIndicator(context),
-                        ),
-                        Expanded(
-                          child: Stack(
-                            children: [
-                              // Enquanto grava, o formulário inteiro fica travado (toque e foco).
-                              ExcludeFocus(
-                                  excluding: saving,
-                                  child: IgnorePointer(
-                                      ignoring: saving,
-                                      child: ListView(
-                                        key: _listKey,
-                                        controller: _scroll,
-                                        padding: const EdgeInsets.fromLTRB(
-                                            16, 14, 16, 96),
-                                        children: [
-                                          _section(
-                                            context,
-                                            key: _stepKeys[0],
-                                            icon: Icons.waving_hand_outlined,
-                                            accent: AppColors.turquoise,
-                                            title: 'Conhecendo você',
-                                            subtitle:
-                                                'Antes de começarmos, queremos conhecer um pouco sobre você.',
-                                            children: [
-                                              if ((_fullName ?? '').isNotEmpty)
-                                                Padding(
-                                                  padding:
-                                                      const EdgeInsets.only(
-                                                          bottom: 12),
-                                                  child: InputDecorator(
-                                                    decoration:
-                                                        const InputDecoration(
-                                                      labelText: 'Nome',
-                                                      helperText:
-                                                          'Para alterar, fale com seu psicólogo.',
-                                                      prefixIcon: Icon(
-                                                          Icons.lock_outline,
-                                                          size: 18),
-                                                    ),
-                                                    child: Text(_fullName!),
-                                                  ),
-                                                ),
-                                              _field(_preferredName,
-                                                  'Como prefere ser chamado(a)?'),
-                                              _birthDateField(context),
-                                              _field(_occupation, 'Profissão'),
-                                              _field(
-                                                _livesWith,
-                                                'Com quem você mora?',
-                                                helper:
-                                                    'Você pode mencionar familiares, companheiro(a), '
-                                                    'amigos ou se mora sozinho(a).',
-                                              ),
-                                              _switchTile(
-                                                'Tem filhos?',
-                                                _hasChildren,
-                                                (v) => setState(() {
-                                                  _hasChildren = v;
-                                                  if (!v) _childrenNotes.clear();
-                                                }),
-                                              ),
-                                              if (_hasChildren)
-                                                _field(
-                                                  _childrenNotes,
-                                                  'Conte sobre seus filhos (nomes e idades)',
-                                                  maxLength: 1000,
-                                                  fieldKey: const ValueKey(
-                                                      'children_notes_field'),
-                                                ),
-                                              _switchTile(
-                                                'Faz uso de algum medicamento?',
-                                                _usesMedication,
-                                                (v) => setState(
-                                                    () => _usesMedication = v),
-                                              ),
-                                              if (_usesMedication)
-                                                _field(
-                                                  _medicationNotes,
-                                                  'Qual medicação? (opcional)',
-                                                  helper:
-                                                      'Informar nome e, se desejar, dosagem.',
-                                                ),
-                                              _switchTile(
-                                                'Tem acompanhamento psiquiátrico?',
-                                                _psychiatricFollowup,
-                                                (v) => setState(() =>
-                                                    _psychiatricFollowup = v),
-                                              ),
-                                              if (_psychiatricFollowup)
-                                                _field(_psychiatristNotes,
-                                                    'Detalhes do acompanhamento (opcional)'),
-                                              _field(
-                                                _importantToKnow,
-                                                'Existe algo importante sobre você que gostaria que seu '
-                                                'terapeuta soubesse?',
-                                              ),
-                                            ],
+          body: AppHeaderScroll(
+            header: PatientContextHeader(
+              patientId: widget.patientId,
+              pageTitle: 'Conhecendo você',
+              role: widget.role,
+              onBack: () => Navigator.of(context).maybePop(),
+            ),
+            body: AsyncStateBody<InitialAssessment>(
+              asyncValue: async,
+              onRetry: () => ref.invalidate(initialAssessmentProvider(_ctx)),
+              dataBuilder: (data) {
+                _initFromData(data);
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: _stepsIndicator(context),
+                    ),
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          // Enquanto grava, o formulário inteiro fica travado (toque e foco).
+                          ExcludeFocus(
+                            excluding: saving,
+                            child: IgnorePointer(
+                              ignoring: saving,
+                              child: ListView(
+                                key: _listKey,
+                                controller: _scroll,
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  14,
+                                  16,
+                                  96,
+                                ),
+                                children: [
+                                  _section(
+                                    context,
+                                    key: _stepKeys[0],
+                                    icon: Icons.waving_hand_outlined,
+                                    accent: AppColors.turquoise,
+                                    title: 'Conhecendo você',
+                                    subtitle:
+                                        'Antes de começarmos, queremos conhecer um pouco sobre você.',
+                                    children: [
+                                      if ((_fullName ?? '').isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            bottom: 12,
                                           ),
-                                          _section(
-                                            context,
-                                            key: _stepKeys[1],
-                                            icon: Icons.chat_bubble_outline,
-                                            accent: AppColors.blue,
-                                            title: 'O que está acontecendo?',
-                                            subtitle:
-                                                'Conte um pouco sobre o que está acontecendo na sua vida '
-                                                'e o que fez você procurar terapia neste momento.',
-                                            children: [
-                                              _field(_reason,
-                                                  'O que fez você procurar terapia agora?'),
-                                              _field(_duration,
-                                                  'Há quanto tempo isso acontece?'),
-                                              _field(_discomfort,
-                                                  'O que mais incomoda hoje?'),
-                                              _field(_expectations,
-                                                  'O que espera que seja diferente após a terapia?'),
-                                              _field(_relatedEvent,
-                                                  'Existe algum acontecimento importante relacionado a isso?'),
-                                            ],
-                                          ),
-                                          KeyedSubtree(
-                                              key: _stepKeys[2],
-                                              child: _sectionHeader(
-                                                context,
-                                                icon: Icons.spa_outlined,
-                                                accent: AppColors.purple,
-                                                title:
-                                                    'Como está sua vida hoje?',
-                                                subtitle:
-                                                    'Cada área da nossa vida pode estar em um momento '
-                                                    'diferente. Pense em como você se sente em relação a '
-                                                    'cada uma delas e indique sua percepção neste momento.',
-                                              )),
-                                          const SizedBox(height: 14),
-                                          Padding(
-                                            padding: const EdgeInsets.only(
-                                                bottom: 16),
-                                            child: DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                color:
-                                                    Theme.of(context).cardColor,
-                                                borderRadius:
-                                                    BorderRadius.circular(16),
-                                                boxShadow: [
-                                                  BoxShadow(
-                                                    color: AppColors.navy
-                                                        .withValues(
-                                                            alpha: 0.07),
-                                                    blurRadius: 10,
-                                                    offset: const Offset(0, 2),
-                                                  ),
-                                                ],
-                                              ),
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.all(16),
-                                                child: LifeAreaWheelChart(
-                                                    scores: _scores),
+                                          child: InputDecorator(
+                                            decoration: const InputDecoration(
+                                              labelText: 'Nome',
+                                              helperText:
+                                                  'Para alterar, fale com seu psicólogo.',
+                                              prefixIcon: Icon(
+                                                Icons.lock_outline,
+                                                size: 18,
                                               ),
                                             ),
+                                            child: Text(_fullName!),
                                           ),
-                                          for (final area in kLifeAreasInOrder)
-                                            LifeAreaCard(
-                                              area: area,
-                                              score: _scores[area],
-                                              suffering: _sufferings[area],
-                                              guidedController: _guided[area]!,
-                                              onScoreChanged: (v) => setState(
-                                                  () => _scores[area] = v),
-                                              onSufferingChanged: (v) =>
-                                                  setState(() =>
-                                                      _sufferings[area] = v),
-                                            ),
-                                          const SizedBox(height: 12),
-                                          ClayCard(
-                                            margin: const EdgeInsets.only(
-                                                bottom: 10),
-                                            child: ListTile(
-                                              leading: const Icon(
-                                                  Icons.history_edu_outlined),
-                                              title:
-                                                  const Text('Minha História'),
-                                              subtitle: const Text(
-                                                  'Conte os momentos marcantes da sua vida.'),
-                                              trailing: const Icon(
-                                                  Icons.chevron_right),
-                                              onTap: () => _pushSaving(
-                                                  InitialAssessmentRoutes
-                                                      .patientHistory),
-                                            ),
+                                        ),
+                                      _field(
+                                        _preferredName,
+                                        'Como prefere ser chamado(a)?',
+                                      ),
+                                      _birthDateField(context),
+                                      _field(_occupation, 'Profissão'),
+                                      _field(
+                                        _livesWith,
+                                        'Com quem você mora?',
+                                        helper:
+                                            'Você pode mencionar familiares, companheiro(a), '
+                                            'amigos ou se mora sozinho(a).',
+                                      ),
+                                      _switchTile(
+                                        'Tem filhos?',
+                                        _hasChildren,
+                                        (v) => setState(() {
+                                          _hasChildren = v;
+                                          if (!v) _childrenNotes.clear();
+                                        }),
+                                      ),
+                                      if (_hasChildren)
+                                        _field(
+                                          _childrenNotes,
+                                          'Conte sobre seus filhos (nomes e idades)',
+                                          maxLength: 1000,
+                                          fieldKey: const ValueKey(
+                                            'children_notes_field',
                                           ),
-                                          ClayCard(
-                                            margin: const EdgeInsets.only(
-                                                bottom: 10),
-                                            child: ListTile(
-                                              leading: const Icon(Icons
-                                                  .family_restroom_outlined),
-                                              title:
-                                                  const Text('Minha Família'),
-                                              subtitle: const Text(
-                                                  'As pessoas da sua história e como eram essas relações.'),
-                                              trailing: const Icon(
-                                                  Icons.chevron_right),
-                                              onTap: () => _pushSaving(
-                                                  InitialAssessmentRoutes
-                                                      .patientFamily),
+                                        ),
+                                      _switchTile(
+                                        'Faz uso de algum medicamento?',
+                                        _usesMedication,
+                                        (v) =>
+                                            setState(() => _usesMedication = v),
+                                      ),
+                                      if (_usesMedication)
+                                        _field(
+                                          _medicationNotes,
+                                          'Qual medicação? (opcional)',
+                                          helper:
+                                              'Informar nome e, se desejar, dosagem.',
+                                        ),
+                                      _switchTile(
+                                        'Tem acompanhamento psiquiátrico?',
+                                        _psychiatricFollowup,
+                                        (v) => setState(
+                                          () => _psychiatricFollowup = v,
+                                        ),
+                                      ),
+                                      if (_psychiatricFollowup)
+                                        _field(
+                                          _psychiatristNotes,
+                                          'Detalhes do acompanhamento (opcional)',
+                                        ),
+                                      _field(
+                                        _importantToKnow,
+                                        'Existe algo importante sobre você que gostaria que seu '
+                                        'terapeuta soubesse?',
+                                      ),
+                                    ],
+                                  ),
+                                  _section(
+                                    context,
+                                    key: _stepKeys[1],
+                                    icon: Icons.chat_bubble_outline,
+                                    accent: AppColors.blue,
+                                    title: 'O que está acontecendo?',
+                                    subtitle:
+                                        'Conte um pouco sobre o que está acontecendo na sua vida '
+                                        'e o que fez você procurar terapia neste momento.',
+                                    children: [
+                                      _field(
+                                        _reason,
+                                        'O que fez você procurar terapia agora?',
+                                      ),
+                                      _field(
+                                        _duration,
+                                        'Há quanto tempo isso acontece?',
+                                      ),
+                                      _field(
+                                        _discomfort,
+                                        'O que mais incomoda hoje?',
+                                      ),
+                                      _field(
+                                        _expectations,
+                                        'O que espera que seja diferente após a terapia?',
+                                      ),
+                                      _field(
+                                        _relatedEvent,
+                                        'Existe algum acontecimento importante relacionado a isso?',
+                                      ),
+                                    ],
+                                  ),
+                                  KeyedSubtree(
+                                    key: _stepKeys[2],
+                                    child: _sectionHeader(
+                                      context,
+                                      icon: Icons.spa_outlined,
+                                      accent: AppColors.purple,
+                                      title: 'Como está sua vida hoje?',
+                                      subtitle:
+                                          'Cada área da nossa vida pode estar em um momento '
+                                          'diferente. Pense em como você se sente em relação a '
+                                          'cada uma delas e indique sua percepção neste momento.',
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 16),
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: Theme.of(context).cardColor,
+                                        borderRadius: BorderRadius.circular(16),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: AppColors.navy.withValues(
+                                              alpha: 0.07,
                                             ),
+                                            blurRadius: 10,
+                                            offset: const Offset(0, 2),
                                           ),
                                         ],
-                                      ))),
-                              if (saving)
-                                const Positioned(
-                                  left: 0,
-                                  right: 0,
-                                  top: 0,
-                                  child: LinearProgressIndicator(minHeight: 3),
-                                ),
-                              Positioned(
-                                left: 16,
-                                right: 16,
-                                bottom: 16,
-                                child: FilledButton.icon(
-                                  onPressed: saving ? null : _save,
-                                  icon: saving
-                                      ? const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                              strokeWidth: 2),
-                                        )
-                                      : const Icon(Icons.check),
-                                  label: Text(saving
-                                      ? 'Salvando...'
-                                      : 'Salvar informações'),
-                                ),
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(16),
+                                        child: LifeAreaWheelChart(
+                                          scores: _scores,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  for (final area in kLifeAreasInOrder)
+                                    LifeAreaCard(
+                                      area: area,
+                                      score: _scores[area],
+                                      suffering: _sufferings[area],
+                                      guidedController: _guided[area]!,
+                                      onScoreChanged: (v) =>
+                                          setState(() => _scores[area] = v),
+                                      onSufferingChanged: (v) =>
+                                          setState(() => _sufferings[area] = v),
+                                    ),
+                                  const SizedBox(height: 12),
+                                  ClayCard(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    child: ListTile(
+                                      leading: const Icon(
+                                        Icons.history_edu_outlined,
+                                      ),
+                                      title: const Text('Minha História'),
+                                      subtitle: const Text(
+                                        'Conte os momentos marcantes da sua vida.',
+                                      ),
+                                      trailing: const Icon(Icons.chevron_right),
+                                      onTap: () => _pushSaving(
+                                        InitialAssessmentRoutes.patientHistory,
+                                      ),
+                                    ),
+                                  ),
+                                  ClayCard(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    child: ListTile(
+                                      leading: const Icon(
+                                        Icons.family_restroom_outlined,
+                                      ),
+                                      title: const Text('Minha Família'),
+                                      subtitle: const Text(
+                                        'As pessoas da sua história e como eram essas relações.',
+                                      ),
+                                      trailing: const Icon(Icons.chevron_right),
+                                      onTap: () => _pushSaving(
+                                        InitialAssessmentRoutes.patientFamily,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ],
+                          if (saving)
+                            const Positioned(
+                              left: 0,
+                              right: 0,
+                              top: 0,
+                              child: LinearProgressIndicator(minHeight: 3),
+                            ),
+                          Positioned(
+                            left: 16,
+                            right: 16,
+                            bottom: 16,
+                            child: FilledButton.icon(
+                              onPressed: saving ? null : _save,
+                              icon: saving
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.check),
+                              label: Text(
+                                saving ? 'Salvando...' : 'Salvar informações',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
         ));
   }

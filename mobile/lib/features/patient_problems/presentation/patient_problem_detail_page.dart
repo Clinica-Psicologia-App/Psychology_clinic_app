@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
@@ -81,43 +82,39 @@ class PatientProblemDetailPage extends ConsumerWidget {
 
     if (patientId != null) {
       return AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: patientId!,
-                pageTitle: 'PROBLEMA CLÍNICO',
-                role: role,
-                accentColor: AppColors.cyan,
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: body),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId!,
+            pageTitle: 'Problema clínico',
+            role: role,
+          ),
+          body: body,
         ),
       );
     }
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(
+      loading: () => const PatientHeaderState(
+        title: 'Problema',
+        wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
         body: Center(child: BrandLoader()),
       ),
-      error: (_, __) => AppScaffold(
+      error: (_, __) => const PatientHeaderState(
         title: 'Problema',
-        accent: AppColors.purple,
-        body: const Center(child: Text('Erro ao identificar paciente.')),
+        wide: AppScaffold(
+          title: 'Problema',
+          accent: AppColors.purple,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
+        body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (myPatientId) => AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: myPatientId,
-                pageTitle: 'PROBLEMA',
-                role: ProfileRole.patient,
-                accentColor: AppColors.purple,
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: body),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: myPatientId,
+            pageTitle: 'Problema',
+            role: ProfileRole.patient,
+          ),
+          body: body,
         ),
       ),
     );

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:terapia_esquema/shared/widgets/app_header/app_header.dart';
 import 'package:terapia_esquema/features/clinic_entitlements/domain/clinic_feature_entitlement.dart';
 import 'package:terapia_esquema/features/patient_invitations/domain/patient_invitation_draft.dart';
 import 'package:terapia_esquema/features/patients/domain/patient.dart';
@@ -478,7 +479,12 @@ void main() {
     await _pump(tester, phone, patient: patient);
     final mobile = <String, String?>{
       for (final label in common)
-        label: await _open(tester, find.text(label)),
+        label: await _open(
+            tester,
+            // No celular é um ícone do cabeçalho.
+            label == 'Dados cadastrais'
+                ? find.byTooltip(label)
+                : find.text(label)),
       'Resumo: Questionários':
           await _open(tester, find.text('Questionários')),
       'Convidar paciente':
@@ -706,7 +712,7 @@ void main() {
       (tester) async {
     await _pump(tester, phone);
     expect(_view, findsNothing);
-    expect(find.byType(PatientContextHeader), findsOneWidget);
+    expect(find.byType(AppHeader), findsOneWidget);
     expect(find.byType(ModuleGridCard), findsNWidgets(19));
     // No celular a etiqueta continua como era.
     expect(find.text('Ativo'), findsOneWidget);

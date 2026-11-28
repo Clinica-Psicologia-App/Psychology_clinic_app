@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
@@ -50,43 +51,35 @@ class PatientResultsPage extends ConsumerWidget {
     }
 
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'RESULTADOS',
-              role: role,
-              accentColor: AppColors.blue,
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: AsyncStateBody<ClinicalDashboardData>(
-              asyncValue: dashboardAsync,
-              onRetry: refreshDashboard,
-              emptyIcon: Icons.analytics_outlined,
-              dataBuilder: (data) {
-                final patientName = ref
-                    .watch(patientDetailProvider(patientId))
-                    .valueOrNull
-                    ?.fullName;
-                return RefreshIndicator(
-                  onRefresh: () async {
-                    refreshDashboard();
-                  },
-                  child: _ConsolidatedResultsView(
-                    data: data,
-                    role: role,
-                    patientId: patientId,
-                    patientName: isPatient ? null : patientName,
-                    onActivationChanged: refreshDashboard,
-                  ),
-                );
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: 'Resultados',
+          role: role,
+        ),
+        body: AsyncStateBody<ClinicalDashboardData>(
+          asyncValue: dashboardAsync,
+          onRetry: refreshDashboard,
+          emptyIcon: Icons.analytics_outlined,
+          dataBuilder: (data) {
+            final patientName = ref
+                .watch(patientDetailProvider(patientId))
+                .valueOrNull
+                ?.fullName;
+            return RefreshIndicator(
+              onRefresh: () async {
+                refreshDashboard();
               },
-            ),
-          ),
-        ],
+              child: _ConsolidatedResultsView(
+                data: data,
+                role: role,
+                patientId: patientId,
+                patientName: isPatient ? null : patientName,
+                onActivationChanged: refreshDashboard,
+              ),
+            );
+          },
+        ),
       ),
     );
   }

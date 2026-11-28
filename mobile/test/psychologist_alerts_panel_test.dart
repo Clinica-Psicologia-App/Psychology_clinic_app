@@ -97,6 +97,14 @@ void main() {
   });
 }
 
+/// O início tem movimento contínuo no cabeçalho: `pumpAndSettle` não
+/// terminaria. Avança o bastante para as animações de entrada.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 Future<void> _pumpHomeWithAlerts(
   WidgetTester tester,
   List<PsychologistAlert> alerts,
@@ -143,7 +151,7 @@ Future<void> _pumpHomeWithAlerts(
   );
   // Dá tempo para as animações com atraso (MotionReveal) terminarem.
   await tester.pump(const Duration(seconds: 1));
-  await tester.pumpAndSettle();
+  await _settle(tester);
 }
 
 class _FakePatientsNotifier extends PatientsListNotifier {

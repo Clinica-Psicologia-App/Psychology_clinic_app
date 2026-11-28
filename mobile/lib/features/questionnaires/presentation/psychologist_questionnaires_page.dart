@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/config/env_config.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -34,7 +35,6 @@ class PsychologistQuestionnairesPage extends ConsumerWidget {
             StaffSectionStat(
               value: '${items.length}',
               label: 'Instrumentos',
-              accent: const Color(0xFF00D4C9),
             ),
           ]
         : null;
@@ -73,32 +73,13 @@ class PsychologistQuestionnairesPage extends ConsumerWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             // ── Header ───────────────────────────────────────────────────
-            SliverToBoxAdapter(
-              child: StaffSectionHeader(
+            SliverAppHeader(
+              header: StaffSectionHeader(
+                role: ProfileRole.psychologist,
                 navTitle: 'Questionários',
                 eyebrow: 'INSTRUMENTOS CLÍNICOS',
-                headline: Builder(
-                  builder: (ctx) {
-                    final theme = Theme.of(ctx);
-                    return RichText(
-                      text: TextSpan(
-                        style: theme.textTheme.headlineLarge?.copyWith(
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                          height: 1.1,
-                        ),
-                        children: const [
-                          TextSpan(
-                            text: 'Meus',
-                            style: TextStyle(color: Color(0xFF00D4C9)),
-                          ),
-                          TextSpan(text: '\nquestionários'),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-                onBack: () => context.pop(),
+                highlight: 'Meus',
+                headline: ' questionários',
                 onRefresh: () =>
                     ref.invalidate(psychologistQuestionnairesProvider),
                 stats: stats,

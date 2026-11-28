@@ -185,8 +185,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Dados do paciente'), findsOneWidget);
-    expect(find.text('Editar paciente'), findsOneWidget);
-    expect(find.text('Dados cadastrais'), findsNothing);
+    expect(find.byTooltip('Editar paciente'), findsOneWidget);
+    expect(find.byTooltip('Dados cadastrais'), findsNothing);
     await tester.scrollUntilVisible(
       find.text('Excluir paciente definitivamente'),
       300,

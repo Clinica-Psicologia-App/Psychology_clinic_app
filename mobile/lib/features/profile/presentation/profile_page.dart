@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/config/env_config.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_breakpoints.dart';
@@ -159,177 +160,171 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
 
   Widget _buildBody(UserProfile p) {
     final isWide = AppBreakpoints.isWide(context);
-    return ListView(
-      padding: EdgeInsets.zero,
-      children: [
-        StaffSectionHeader(
-          navTitle: 'Meu perfil',
-          eyebrow: 'CONTA',
-          headline: Text(
-            p.fullName,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              height: 1.2,
-            ),
+    return CustomScrollView(
+      slivers: [
+        SliverAppHeader(
+          header: StaffSectionHeader(
+            role: p.role,
+            navTitle: 'Meu perfil',
+            eyebrow: 'CONTA',
+            headline: p.fullName,
           ),
-          onBack: () => Navigator.of(context).maybePop(),
-          extraBottomPadding: 32,
         ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            isWide ? AppSpacing.xxxl : 16,
-            16,
-            isWide ? AppSpacing.xxxl : 16,
-            28,
-          ),
-          child: MotionReveal(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _ProfileAvatarCard(
-                  profile: p,
-                  busy: _busyAvatar,
-                  onEditPhoto: _busyAvatar ? null : _openPhotoSheet,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                _SectionCard(
-                  title: 'Dados pessoais',
-                  icon: Icons.badge_outlined,
-                  children: [
-                    TextField(
-                      controller: _name,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: const InputDecoration(
-                        labelText: 'Nome completo',
-                        prefixIcon: Icon(Icons.person_outline),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              isWide ? AppSpacing.xxxl : 16,
+              16,
+              isWide ? AppSpacing.xxxl : 16,
+              28,
+            ),
+            child: MotionReveal(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _ProfileAvatarCard(
+                    profile: p,
+                    busy: _busyAvatar,
+                    onEditPhoto: _busyAvatar ? null : _openPhotoSheet,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  _SectionCard(
+                    title: 'Dados pessoais',
+                    icon: Icons.badge_outlined,
+                    children: [
+                      TextField(
+                        controller: _name,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: const InputDecoration(
+                          labelText: 'Nome completo',
+                          prefixIcon: Icon(Icons.person_outline),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _phone,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Telefone',
-                        hintText: 'Opcional',
-                        prefixIcon: Icon(Icons.phone_outlined),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _phone,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'Telefone',
+                          hintText: 'Opcional',
+                          prefixIcon: Icon(Icons.phone_outlined),
+                        ),
                       ),
-                    ),
-                    if (_dirty) ...[
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: _savingDetails ? null : _saveDetails,
-                              icon: _savingDetails
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.check, size: 18),
-                              label: Text(
-                                _savingDetails
-                                    ? 'Salvando...'
-                                    : 'Salvar alterações',
+                      if (_dirty) ...[
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: _savingDetails ? null : _saveDetails,
+                                icon: _savingDetails
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.check, size: 18),
+                                label: Text(
+                                  _savingDetails
+                                      ? 'Salvando...'
+                                      : 'Salvar alterações',
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          TextButton(
-                            onPressed: _savingDetails ? null : _discard,
-                            child: const Text('Descartar'),
-                          ),
-                        ],
-                      ),
+                            const SizedBox(width: 8),
+                            TextButton(
+                              onPressed: _savingDetails ? null : _discard,
+                              child: const Text('Descartar'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
+                  ),
+                  if (p.role != ProfileRole.patient) ...[
+                    const SizedBox(height: 12),
+                    const DocumentLogoCard(),
                   ],
-                ),
-                if (p.role != ProfileRole.patient) ...[
                   const SizedBox(height: 12),
-                  const DocumentLogoCard(),
-                ],
-                const SizedBox(height: 12),
-                _SectionCard(
-                  title: 'Conta e acessos',
-                  icon: Icons.shield_outlined,
-                  children: [
-                    _ReadOnlyRow(
-                      icon: Icons.alternate_email_rounded,
-                      label: 'E-mail',
-                      value: p.email,
-                      hint: 'Somente o administrador pode alterar.',
-                      accent: AppColors.blue,
-                    ),
-                    const Divider(height: 22),
-                    _ReadOnlyRow(
-                      icon: Icons.workspace_premium_outlined,
-                      label: 'Perfil de acesso',
-                      value: p.role.label,
-                      accent: AppColors.purple,
-                    ),
-                    const Divider(height: 22),
-                    _ReadOnlyRow(
-                      icon: p.isActive
-                          ? Icons.check_circle_outline
-                          : Icons.cancel_outlined,
-                      label: 'Situação',
-                      value: p.isActive ? 'Ativo' : 'Inativo',
-                      valueColor:
-                          p.isActive ? AppColors.success : AppColors.error,
-                      accent: p.isActive ? AppColors.success : AppColors.error,
-                    ),
-                    if (p.createdAt != null) ...[
+                  _SectionCard(
+                    title: 'Conta e acessos',
+                    icon: Icons.shield_outlined,
+                    children: [
+                      _ReadOnlyRow(
+                        icon: Icons.alternate_email_rounded,
+                        label: 'E-mail',
+                        value: p.email,
+                        hint: 'Somente o administrador pode alterar.',
+                        accent: AppColors.blue,
+                      ),
                       const Divider(height: 22),
                       _ReadOnlyRow(
-                        icon: Icons.event_outlined,
-                        label: 'Membro desde',
-                        value: _formatDate(context, p.createdAt!),
-                        accent: AppColors.cyan,
+                        icon: Icons.workspace_premium_outlined,
+                        label: 'Perfil de acesso',
+                        value: p.role.label,
+                        accent: AppColors.purple,
                       ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 12),
-                const _AppearanceCard(),
-                const SizedBox(height: 12),
-                ClayCard(
-                  child: ListTile(
-                    leading: const Icon(Icons.lock_outline),
-                    title: const Text('Alterar senha'),
-                    subtitle: const Text(
-                      'Você será desconectado após definir a nova senha.',
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => context.push(AppRoutes.updatePassword),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.error,
-                    side: const BorderSide(color: AppColors.error),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  onPressed: _confirmSignOut,
-                  icon: const Icon(Icons.logout, size: 18),
-                  label: const Text('Sair da conta'),
-                ),
-                const SizedBox(height: 16),
-                Center(
-                  child: SelectableText(
-                    EnvConfig.versionLabel,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.textMuted,
+                      const Divider(height: 22),
+                      _ReadOnlyRow(
+                        icon: p.isActive
+                            ? Icons.check_circle_outline
+                            : Icons.cancel_outlined,
+                        label: 'Situação',
+                        value: p.isActive ? 'Ativo' : 'Inativo',
+                        valueColor:
+                            p.isActive ? AppColors.success : AppColors.error,
+                        accent: p.isActive ? AppColors.success : AppColors.error,
+                      ),
+                      if (p.createdAt != null) ...[
+                        const Divider(height: 22),
+                        _ReadOnlyRow(
+                          icon: Icons.event_outlined,
+                          label: 'Membro desde',
+                          value: _formatDate(context, p.createdAt!),
+                          accent: AppColors.cyan,
                         ),
+                      ],
+                    ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  const _AppearanceCard(),
+                  const SizedBox(height: 12),
+                  ClayCard(
+                    child: ListTile(
+                      leading: const Icon(Icons.lock_outline),
+                      title: const Text('Alterar senha'),
+                      subtitle: const Text(
+                        'Você será desconectado após definir a nova senha.',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push(AppRoutes.updatePassword),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.error,
+                      side: const BorderSide(color: AppColors.error),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    onPressed: _confirmSignOut,
+                    icon: const Icon(Icons.logout, size: 18),
+                    label: const Text('Sair da conta'),
+                  ),
+                  const SizedBox(height: 16),
+                  Center(
+                    child: SelectableText(
+                      EnvConfig.versionLabel,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppColors.textMuted,
+                          ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

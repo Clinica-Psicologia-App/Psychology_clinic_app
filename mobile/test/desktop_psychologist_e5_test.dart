@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:terapia_esquema/shared/widgets/app_header/app_header.dart';
 import 'package:terapia_esquema/core/errors/app_exception.dart';
 import 'package:terapia_esquema/features/patient_invitations/data/patient_invitations_repository.dart';
 import 'package:terapia_esquema/features/patient_invitations/domain/create_patient_invitation_request.dart';
@@ -152,8 +153,12 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
   await _settle(tester);
 }
 
-Future<void> _open(WidgetTester tester) =>
-    _tap(tester, find.text('Novo convite'));
+/// No celular é um ícone do cabeçalho; no desktop, o botão da barra.
+Future<void> _open(WidgetTester tester) {
+  final icon = find.byTooltip('Novo convite');
+  return _tap(tester,
+      icon.evaluate().isEmpty ? find.text('Novo convite') : icon);
+}
 
 Future<void> _fill(WidgetTester tester,
     {String name = '', String email = '', String phoneNumber = ''}) async {
@@ -162,6 +167,11 @@ Future<void> _fill(WidgetTester tester,
   await tester.enterText(_field('Telefone'), phoneNumber);
   await tester.pump();
 }
+
+/// "Convidar" de Pacientes: ícone no celular, botão no desktop.
+final _invite = find.byWidgetPredicate((w) =>
+    (w is IconButton && w.tooltip == 'Convidar') ||
+    (w is Text && w.data == 'Convidar'));
 
 const _messages = ['Informe o e-mail', 'E-mail inválido', 'Telefone inválido'];
 
@@ -185,12 +195,12 @@ void main() {
     for (final w in [390.0, 767.0]) {
       await _pump(tester, Size(w, 1400));
       expect(find.byType(DesktopInvitationsView), findsNothing);
-      expect(find.text('CONVITES DE PACIENTES'), findsOneWidget);
+      expect(find.byType(AppHeader), findsOneWidget);
     }
     for (final size in const [Size(768, 1024), tablet, desk, wide]) {
       await _pump(tester, size);
       expect(find.byType(DesktopInvitationsView), findsOneWidget);
-      expect(find.text('CONVITES DE PACIENTES'), findsNothing);
+      expect(find.byType(AppHeader), findsNothing);
       expect(tester.takeException(), isNull, reason: '$size');
     }
   });
@@ -558,7 +568,7 @@ void main() {
 
   group('convite aberto por Pacientes e pela ficha', () {
     for (final (origin, location, button) in <(String, String, Finder)>[
-      ('Pacientes', patients, find.text('Convidar')),
+      ('Pacientes', patients, _invite),
       ('ficha', file, find.byTooltip('Convidar paciente')),
     ]) {
       for (final size in const [Size(390, 1400), desk]) {
@@ -625,7 +635,7 @@ void main() {
       await _pump(tester, const Size(360, 1400), location: patients);
       _repo.link =
           'https://exemplo.invalid/accept-invitation?token=${'a' * 400}';
-      await _tap(tester, find.text('Convidar'));
+      await _tap(tester, _invite);
       await tester.enterText(_field('E-mail *'), 'lucia@example.com');
       await _tap(tester, _generate);
       // Tela baixa, como com o teclado aberto.

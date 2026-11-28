@@ -15,8 +15,6 @@ import 'package:terapia_esquema/features/profile/domain/avatar_type.dart';
 import 'package:terapia_esquema/features/profile/domain/profile_role.dart';
 import 'package:terapia_esquema/features/profile/domain/user_profile.dart';
 import 'package:terapia_esquema/features/profile/presentation/widgets/avatar_artwork.dart';
-import 'package:terapia_esquema/features/questionnaires/domain/questionnaire.dart';
-import 'package:terapia_esquema/features/questionnaires/providers/questionnaires_providers.dart';
 
 /// A home do profissional já quebrou por inteiro por um erro de layout
 /// (`CrossAxisAlignment.stretch` num Row de altura ilimitada dentro do
@@ -28,54 +26,27 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Meus pacientes'), findsOneWidget);
-    expect(find.text('Avaliação e recursos'), findsOneWidget);
-    expect(find.text('Carteira de pacientes'), findsNothing);
+    expect(find.text('Avaliação e recursos'), findsNothing);
+    expect(find.textContaining('Carteira'), findsNothing);
   });
 
-  testWidgets('os dois menus começam fechados, só com o resumo', (tester) async {
+  testWidgets('pacientes já aparecem, com resumo e "Ver todos"',
+      (tester) async {
     await _pumpHome(tester);
 
     expect(find.text('2 pacientes · 1 convite'), findsOneWidget);
-    expect(find.text('0 questionários liberados'), findsOneWidget);
-    // Nenhuma opção aparece antes de abrir um menu.
-    expect(find.text('Pacientes'), findsNothing);
-    expect(find.text('Convites'), findsNothing);
-    expect(find.text('Novo paciente'), findsNothing);
-    expect(find.text('Questionários'), findsNothing);
-    expect(find.text('Resultados'), findsNothing);
-    expect(find.text('Recursos terapêuticos'), findsNothing);
-  });
-
-  testWidgets('abrir um menu mostra as opções e fecha o outro', (tester) async {
-    await _pumpHome(tester);
-
-    await tester.tap(find.text('Meus pacientes'));
-    await tester.pumpAndSettle();
-    expect(find.text('Pacientes'), findsOneWidget);
-    expect(find.text('Convites'), findsOneWidget);
-    expect(find.text('Novo paciente'), findsOneWidget);
-    expect(find.text('Questionários'), findsNothing);
-
-    await tester.tap(find.text('Avaliação e recursos'));
-    await tester.pumpAndSettle();
-    expect(find.text('Questionários'), findsOneWidget);
-    expect(find.text('Resultados'), findsOneWidget);
-    expect(find.text('Recursos terapêuticos'), findsOneWidget);
-    // O primeiro fechou.
-    expect(find.text('Pacientes'), findsNothing);
-    expect(find.text('Novo paciente'), findsNothing);
-
-    // Tocar de novo no mesmo menu fecha.
-    await tester.tap(find.text('Avaliação e recursos'));
-    await tester.pumpAndSettle();
-    expect(find.text('Questionários'), findsNothing);
+    expect(find.text('Ver todos'), findsOneWidget);
+    expect(find.text('Roberto Paciente'), findsOneWidget);
+    expect(find.text('Maria Paciente'), findsOneWidget);
+    // Os destinos antigos foram para a barra de baixo e a Biblioteca.
+    for (final text in ['Resultados', 'Recursos terapêuticos']) {
+      expect(find.text(text), findsNothing);
+    }
   });
 
   testWidgets('"Liberar para paciente" não está mais na tela inicial',
       (tester) async {
     await _pumpHome(tester);
-    await tester.tap(find.text('Avaliação e recursos'));
-    await tester.pumpAndSettle();
 
     expect(find.text('Liberar para paciente'), findsNothing);
     expect(find.text('Meus questionários'), findsNothing);
@@ -109,6 +80,14 @@ void main() {
   });
 }
 
+/// O início tem movimento contínuo no cabeçalho: `pumpAndSettle` não
+/// terminaria. Avança o bastante para as animações de entrada.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 Future<void> _pumpHome(
   WidgetTester tester, {
   AvatarConfig? avatarConfig,
@@ -140,9 +119,10 @@ Future<void> _pumpHome(
         patientInvitationsListProvider.overrideWith(
           _FakeInvitationsNotifier.new,
         ),
-        psychologistQuestionnairesProvider.overrideWith(
-          (ref) async => const <Questionnaire>[],
-        ),
+        psychologistAlertsProvider.overrideWith((ref) async => const []),
+        patientsPendingResultsReleaseProvider
+            .overrideWith((ref) async => <String>{}),
+        patientsDataCompletionProvider.overrideWith((ref) async => const {}),
         currentClinicEntitlementsProvider.overrideWith(
           (ref) async => ClinicFeatureEntitlements.empty,
         ),
@@ -158,7 +138,7 @@ Future<void> _pumpHome(
   );
   // Dá tempo para as animações com atraso (MotionReveal) terminarem.
   await tester.pump(const Duration(seconds: 1));
-  await tester.pumpAndSettle();
+  await _settle(tester);
 }
 
 class _FakePatientsNotifier extends PatientsListNotifier {

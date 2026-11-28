@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../daily_monitors/providers/daily_monitors_providers.dart';
@@ -11,7 +12,6 @@ import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
-import '../../patients/presentation/widgets/staff_section_header.dart';
 import '../../../shared/widgets/status_chip.dart';
 import '../domain/genogram_family_patterns.dart';
 import '../../profile/domain/profile_role.dart';
@@ -29,13 +29,19 @@ class PatientGenogramPage extends ConsumerWidget {
     final patientIdAsync = ref.watch(myPatientIdProvider);
 
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(
+      loading: () => const PatientHeaderState(
+        title: 'Mapa familiar',
+        wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
         body: Center(child: BrandLoader()),
       ),
-      error: (_, __) => AppScaffold(
-        title: 'Mapa Familiar',
-        accent: AppColors.cyan,
-        body: const Center(child: Text('Erro ao identificar paciente.')),
+      error: (_, __) => const PatientHeaderState(
+        title: 'Mapa familiar',
+        wide: AppScaffold(
+          title: 'Mapa Familiar',
+          accent: AppColors.cyan,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
+        body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (patientId) => _GenogramPageBody(
         listAsync: ref.watch(myGenogramProvider),
@@ -49,9 +55,8 @@ class PatientGenogramPage extends ConsumerWidget {
         familyPatternsPatientId: null,
         staffHeader: PatientContextHeader(
           patientId: patientId,
-          pageTitle: 'MAPA FAMILIAR',
+          pageTitle: 'Mapa familiar',
           role: ProfileRole.patient,
-          accentColor: AppColors.cyan,
         ),
       ),
     );
@@ -113,9 +118,8 @@ class StaffPatientGenogramPage extends ConsumerWidget {
           role == ProfileRole.psychologist ? patientId : null,
       staffHeader: PatientContextHeader(
         patientId: patientId,
-        pageTitle: 'GENOGRAMA',
+        pageTitle: 'Genograma',
         role: role,
-        accentColor: AppColors.cyan,
       ),
     );
   }
@@ -132,7 +136,7 @@ class _GenogramPageBody extends StatelessWidget {
     required this.relationshipDetailRoute,
     required this.onDataChanged,
     required this.familyPatternsPatientId,
-    this.staffHeader,
+    required this.staffHeader,
   });
 
   final AsyncValue<GenogramData> listAsync;
@@ -145,9 +149,8 @@ class _GenogramPageBody extends StatelessWidget {
   final VoidCallback onDataChanged;
   final String? familyPatternsPatientId;
 
-  /// When provided, wraps the page in [AppCanopyScaffold] with this header
-  /// sliver instead of the standard [AppScaffold] with an AppBar.
-  final Widget? staffHeader;
+  /// Cabeçalho da tela.
+  final Widget staffHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -172,34 +175,8 @@ class _GenogramPageBody extends StatelessWidget {
       ),
     );
 
-    if (staffHeader != null) {
-      return AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(child: staffHeader!),
-            SliverFillRemaining(hasScrollBody: true, child: body),
-          ],
-        ),
-      );
-    }
-
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: StaffSectionHeader(
-              navTitle: 'Mapa familiar',
-              eyebrow: 'CONHECER',
-              headline: const Text(
-                'Mapa familiar',
-                style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800, height: 1.2),
-              ),
-              onBack: () => Navigator.of(context).maybePop(),
-            ),
-          ),
-          SliverFillRemaining(hasScrollBody: true, child: body),
-        ],
-      ),
+      body: AppHeaderScroll(header: staffHeader, body: body),
     );
   }
 }
@@ -258,6 +235,7 @@ class _GenogramContentState extends State<_GenogramContent> {
       children: [
         AppPageHeader(
           icon: Icons.family_restroom_outlined,
+          titleInHeader: true,
           title: 'Genograma',
           subtitle:
               'Mapeie pessoas, relações e padrões familiares relevantes para a formulação clínica.',

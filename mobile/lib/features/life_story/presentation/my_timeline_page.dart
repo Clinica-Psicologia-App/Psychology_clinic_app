@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/brand_loading.dart';
@@ -124,11 +125,19 @@ class _MyTimelinePageState extends ConsumerState<MyTimelinePage> {
     );
 
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(body: Center(child: BrandLoader())),
-      error: (_, __) => const AppScaffold(
-        title: 'Minha História',
-        accent: AppColors.cyan,
-        body: Center(child: Text('Erro ao identificar paciente.')),
+      loading: () => PatientHeaderState(
+        title: pageTitle,
+        wide: const AppCanopyScaffold(body: Center(child: BrandLoader())),
+        body: const Center(child: BrandLoader()),
+      ),
+      error: (_, __) => PatientHeaderState(
+        title: pageTitle,
+        wide: const AppScaffold(
+          title: 'Minha História',
+          accent: AppColors.cyan,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
+        body: const Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (patientId) => AppCanopyScaffold(
         floatingActionButton: _filtered
@@ -140,33 +149,27 @@ class _MyTimelinePageState extends ConsumerState<MyTimelinePage> {
                 icon: const Icon(Icons.add),
                 label: const Text('Adicionar acontecimento'),
               ),
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: patientId,
-                pageTitle: pageTitle,
-                role: ProfileRole.patient,
-                accentColor: AppColors.cyan,
-                actions: _filtered
-                    ? null
-                    : [
-                        PatientHeaderActionBtn(
-                          icon: Icons.insights_outlined,
-                          label: 'Infográfico',
-                          onTap: () =>
-                              context.push(LifeStoryRoutes.myInfographic),
-                        ),
-                        PatientHeaderActionBtn(
-                          icon: Icons.help_outline_rounded,
-                          label: 'Tutorial',
-                          onTap: () => _startTour(force: true),
-                        ),
-                      ],
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: body),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId,
+            pageTitle: pageTitle,
+            role: ProfileRole.patient,
+            actions: _filtered
+                ? null
+                : [
+                    PatientHeaderActionBtn(
+                      icon: Icons.insights_outlined,
+                      label: 'Infográfico',
+                      onTap: () => context.push(LifeStoryRoutes.myInfographic),
+                    ),
+                    PatientHeaderActionBtn(
+                      icon: Icons.help_outline_rounded,
+                      label: 'Tutorial',
+                      onTap: () => _startTour(force: true),
+                    ),
+                  ],
+          ),
+          body: body,
         ),
       ),
     );

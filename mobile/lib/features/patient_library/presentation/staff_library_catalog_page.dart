@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_scaffold.dart';
@@ -46,12 +47,11 @@ class _StaffLibraryCatalogPageState
     return AppCanopyScaffold(
       body: CustomScrollView(
         slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
+          SliverAppHeader(
+            header: PatientContextHeader(
               patientId: widget.patientId,
-              pageTitle: 'BIBLIOTECA CLÍNICA',
+              pageTitle: 'Biblioteca clínica',
               role: widget.role,
-              accentColor: AppColors.purple,
             ),
           ),
           SliverToBoxAdapter(

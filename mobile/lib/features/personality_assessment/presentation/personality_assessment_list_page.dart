@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../patients/presentation/widgets/patient_context_header.dart';
@@ -42,60 +43,52 @@ class PersonalityAssessmentListPage extends ConsumerWidget {
         icon: const Icon(Icons.add),
         label: const Text('Registrar avaliação'),
       ),
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'AVALIAÇÃO DE PERSONALIDADE',
-              role: role,
-              accentColor: AppColors.blue,
-              actions: [
-                PatientHeaderActionBtn(
-                  label: 'Referência',
-                  icon: Icons.menu_book_outlined,
-                  onTap: () => context.push(
-                    PersonalityReferenceRoutes.staffList(
-                      role: role,
-                      patientId: patientId,
-                    ),
-                  ),
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: 'Avaliação de personalidade',
+          role: role,
+          actions: [
+            PatientHeaderActionBtn(
+              label: 'Referência',
+              icon: Icons.menu_book_outlined,
+              onTap: () => context.push(
+                PersonalityReferenceRoutes.staffList(
+                  role: role,
+                  patientId: patientId,
                 ),
-              ],
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: AsyncStateBody<List<PersonalityAssessment>>(
-              asyncValue: async,
-              onRetry: () =>
-                  ref.invalidate(personalityAssessmentsProvider(patientId)),
-              emptyIcon: Icons.psychology_alt_outlined,
-              emptyMessage: 'Nenhuma avaliação de personalidade registrada.',
-              dataBuilder: (list) => ListView(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 96),
-                children: [
-                  _intro(context),
-                  const SizedBox(height: 12),
-                  for (final a in list)
-                    _AssessmentTile(
-                      assessment: a,
-                      onTap: () async {
-                        await context.push(
-                          PersonalityAssessmentRoutes.staffDetail(
-                            role: role,
-                            patientId: patientId,
-                            assessmentId: a.id,
-                          ),
-                        );
-                        ref.invalidate(personalityAssessmentsProvider(patientId));
-                      },
-                    ),
-                ],
               ),
             ),
+          ],
+        ),
+        body: AsyncStateBody<List<PersonalityAssessment>>(
+          asyncValue: async,
+          onRetry: () =>
+              ref.invalidate(personalityAssessmentsProvider(patientId)),
+          emptyIcon: Icons.psychology_alt_outlined,
+          emptyMessage: 'Nenhuma avaliação de personalidade registrada.',
+          dataBuilder: (list) => ListView(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 96),
+            children: [
+              _intro(context),
+              const SizedBox(height: 12),
+              for (final a in list)
+                _AssessmentTile(
+                  assessment: a,
+                  onTap: () async {
+                    await context.push(
+                      PersonalityAssessmentRoutes.staffDetail(
+                        role: role,
+                        patientId: patientId,
+                        assessmentId: a.id,
+                      ),
+                    );
+                    ref.invalidate(personalityAssessmentsProvider(patientId));
+                  },
+                ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

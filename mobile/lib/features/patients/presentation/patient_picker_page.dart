@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_shadows.dart';
@@ -85,27 +86,13 @@ class _PatientPickerPageState extends ConsumerState<PatientPickerPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           // ── Header ──────────────────────────────────────────────────────────
-          SliverToBoxAdapter(
-            child: StaffSectionHeader(
+          SliverAppHeader(
+            header: StaffSectionHeader(
+              role: widget.role,
               navTitle: style.title,
               eyebrow: style.eyebrow,
-              headline: RichText(
-                text: TextSpan(
-                  style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
-                        height: 1.1,
-                      ),
-                  children: [
-                    TextSpan(
-                      text: style.headlineAccent,
-                      style: const TextStyle(color: Color(0xFF00D4C9)),
-                    ),
-                    TextSpan(text: style.headlineRest),
-                  ],
-                ),
-              ),
-              onBack: () => context.pop(),
+              highlight: style.headlineAccent,
+              headline: style.headlineRest.replaceAll('\n', ' '),
               onRefresh: () =>
                   ref.read(patientsListProvider.notifier).refresh(),
               stats: listState.hasValue
@@ -113,7 +100,6 @@ class _PatientPickerPageState extends ConsumerState<PatientPickerPage> {
                       StaffSectionStat(
                         value: '$totalActive',
                         label: 'Pacientes ativos',
-                        accent: const Color(0xFF00D4C9),
                       ),
                     ]
                   : null,

@@ -269,7 +269,7 @@ void main() {
     // A aba com alterações é sinalizada.
     expect(find.byIcon(Icons.circle), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    await tester.tap(find.byTooltip('Voltar'));
     await tester.pumpAndSettle();
     expect(find.text('Sair sem salvar?'), findsOneWidget);
 
@@ -279,7 +279,7 @@ void main() {
     expect(_ctrl(tester, const Key('demands_reasons_initial')).text,
         'texto novo');
 
-    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    await tester.tap(find.byTooltip('Voltar'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('demands_discard')));
     await tester.pumpAndSettle();
@@ -289,7 +289,7 @@ void main() {
 
   testWidgets('sem alterações volta direto, sem diálogo', (tester) async {
     await _pump(tester, _FakeRepo(_doc()));
-    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    await tester.tap(find.byTooltip('Voltar'));
     await tester.pumpAndSettle();
     expect(find.text('Sair sem salvar?'), findsNothing);
     expect(find.text('HOME'), findsOneWidget);

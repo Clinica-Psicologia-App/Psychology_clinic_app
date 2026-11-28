@@ -2,6 +2,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
@@ -43,6 +44,7 @@ class PatientResourcesPage extends ConsumerWidget {
           ),
           children: [
             AppPageHeader(
+              titleInHeader: true,
               title: 'Meus recursos',
               subtitle:
                   'Materiais compartilhados pelo seu psicólogo para apoiar sua prática entre as sessões.',
@@ -74,27 +76,28 @@ class PatientResourcesPage extends ConsumerWidget {
     );
 
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(
+      loading: () => const PatientHeaderState(
+        title: 'Recursos',
+        wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
         body: Center(child: BrandLoader()),
       ),
-      error: (_, __) => AppScaffold(
+      error: (_, __) => const PatientHeaderState(
         title: 'Recursos',
-        accent: AppColors.purple,
-        body: const Center(child: Text('Erro ao identificar paciente.')),
+        wide: AppScaffold(
+          title: 'Recursos',
+          accent: AppColors.purple,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
+        body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (patientId) => AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: patientId,
-                pageTitle: 'RECURSOS',
-                role: ProfileRole.patient,
-                accentColor: AppColors.purple,
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: body),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId,
+            pageTitle: 'Recursos',
+            role: ProfileRole.patient,
+          ),
+          body: body,
         ),
       ),
     );

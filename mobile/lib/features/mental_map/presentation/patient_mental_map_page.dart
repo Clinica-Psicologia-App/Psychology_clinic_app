@@ -2,6 +2,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_severity.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_page_header.dart';
@@ -54,27 +55,28 @@ class PatientMentalMapPage extends ConsumerWidget {
     );
 
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(
+      loading: () => const PatientHeaderState(
+        title: 'Mapa Mental',
+        wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
         body: Center(child: BrandLoader()),
       ),
-      error: (_, __) => AppScaffold(
+      error: (_, __) => const PatientHeaderState(
         title: 'Mapa Mental',
-        accent: AppColors.purple,
-        body: const Center(child: Text('Erro ao identificar paciente.')),
+        wide: AppScaffold(
+          title: 'Mapa Mental',
+          accent: AppColors.purple,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
+        body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (patientId) => AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: patientId,
-                pageTitle: 'MAPA MENTAL',
-                role: ProfileRole.patient,
-                accentColor: AppColors.purple,
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: body),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId,
+            pageTitle: 'Mapa Mental',
+            role: ProfileRole.patient,
+          ),
+          body: body,
         ),
       ),
     );
@@ -97,38 +99,26 @@ class StaffPatientMentalMapPage extends ConsumerWidget {
     final mapAsync = ref.watch(staffMentalMapProvider(ctx));
 
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'MAPA MENTAL',
-              role: role,
-              accentColor: AppColors.purple,
-            ),
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: 'Mapa Mental',
+          role: role,
+        ),
+        body: AsyncStateBody<MentalMapData>(
+          asyncValue: mapAsync,
+          onRetry: () => ref.invalidate(staffMentalMapProvider(ctx)),
+          emptyMessage:
+              'Ainda não há dados clínicos registrados para este paciente.',
+          emptyIcon: Icons.hub_outlined,
+          dataBuilder: (data) => RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(staffMentalMapProvider(ctx));
+              await ref.read(staffMentalMapProvider(ctx).future);
+            },
+            child: _MentalMapBody(data: data, role: role, patientId: patientId),
           ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: AsyncStateBody<MentalMapData>(
-              asyncValue: mapAsync,
-              onRetry: () => ref.invalidate(staffMentalMapProvider(ctx)),
-              emptyMessage:
-                  'Ainda não há dados clínicos registrados para este paciente.',
-              emptyIcon: Icons.hub_outlined,
-              dataBuilder: (data) => RefreshIndicator(
-                onRefresh: () async {
-                  ref.invalidate(staffMentalMapProvider(ctx));
-                  await ref.read(staffMentalMapProvider(ctx).future);
-                },
-                child: _MentalMapBody(
-                  data: data,
-                  role: role,
-                  patientId: patientId,
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -154,6 +144,7 @@ class _MentalMapBody extends StatelessWidget {
       children: [
         AppPageHeader(
           icon: Icons.hub_outlined,
+          titleInHeader: true,
           title: 'Mapa mental clínico',
           subtitle: role == ProfileRole.patient
               ? 'Visualize como seus registros começam a formar um panorama da jornada terapêutica.'

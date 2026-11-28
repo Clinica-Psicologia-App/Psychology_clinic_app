@@ -73,7 +73,7 @@ void main() {
   }
 
   Future<void> openPreview(WidgetTester tester) async {
-    await tester.tap(find.text('PDF'));
+    await tester.tap(find.byTooltip('PDF'));
     // gerar o PDF é assíncrono de verdade (fora do relógio falso do teste)
     for (var i = 0; i < 20 && find.byKey(const Key('pdf_preview_page')).evaluate().isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));

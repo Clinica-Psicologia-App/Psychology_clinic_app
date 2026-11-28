@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:terapia_esquema/shared/widgets/clay_card.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
@@ -362,30 +363,21 @@ class _TherapyDemandsPageState extends ConsumerState<TherapyDemandsPage>
         await _handleBack();
       },
       child: AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: _pid,
-                pageTitle: 'DEMANDAS TERAPÊUTICAS',
-                role: widget.role,
-                accentColor: AppColors.cyan,
-                onBack: _handleBack,
-              ),
-            ),
-            SliverFillRemaining(
-              hasScrollBody: true,
-              child: AsyncStateBody<CaseConceptualization>(
-                asyncValue: value,
-                onRetry: () =>
-                    ref.invalidate(caseConceptualizationProvider(_pid)),
-                dataBuilder: (data) {
-                  _initFrom(data);
-                  return _content(context);
-                },
-              ),
-            ),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: _pid,
+            pageTitle: 'Demandas Terapêuticas',
+            role: widget.role,
+            onBack: _handleBack,
+          ),
+          body: AsyncStateBody<CaseConceptualization>(
+            asyncValue: value,
+            onRetry: () => ref.invalidate(caseConceptualizationProvider(_pid)),
+            dataBuilder: (data) {
+              _initFrom(data);
+              return _content(context);
+            },
+          ),
         ),
       ),
     );

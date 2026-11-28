@@ -12,7 +12,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_canopy_header.dart';
-import '../../../shared/widgets/brand_brain_mark.dart';
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../profile/presentation/widgets/user_avatar.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
@@ -42,6 +42,7 @@ import '../../patients/domain/patient.dart';
 import '../../patients/domain/psychologist_alert.dart';
 import '../../patients/providers/patients_providers.dart';
 import '../../patients/presentation/patient_routes.dart';
+import '../../patients/presentation/widgets/home_patients_section.dart';
 import '../../profile/domain/profile_role.dart';
 import '../../profile/domain/user_profile.dart';
 import '../../profile/presentation/profile_routes.dart';
@@ -57,14 +58,8 @@ import '../../therapy_resources/presentation/therapy_resource_routes.dart';
 import '../providers/auth_providers.dart';
 import '../../../shared/widgets/brand_loading.dart';
 
-/// Acentos por finalidade no workspace (máximo três famílias de cor).
+/// Acentos por finalidade no workspace.
 abstract final class _WorkspaceAccents {
-  /// Gestão da carteira: pacientes, convites, cadastro.
-  static const Color management = AppColors.blue;
-
-  /// Instrumentos e avaliação: questionários, resultados.
-  static const Color assessment = AppColors.purple;
-
   /// Raciocínio clínico: formulação, recursos terapêuticos.
   static const Color clinical = AppColors.turquoise;
 }
@@ -89,7 +84,23 @@ class RoleHomeShell extends ConsumerWidget {
     // com a própria barra (sem o fundo do celular).
     final desktop =
         role == ProfileRole.psychologist && isDesktopAdminWidth(context);
-    Widget plain(Widget child) => desktop ? Scaffold(body: child) : child;
+    // Carregando e erro mantêm o cabeçalho (celular).
+    Widget plain(Widget child) {
+      if (desktop) return Scaffold(body: child);
+      if (AppBreakpoints.isWide(context)) return child;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppHeader(
+            level: AppHeaderLevel.home,
+            role: role,
+            pillLabel:
+                role == ProfileRole.patient ? 'Meu espaço' : 'Profissional',
+          ),
+          Expanded(child: child),
+        ],
+      );
+    }
 
     final body = authState.when(
       loading: () => plain(const BrandLoader()),
@@ -111,7 +122,23 @@ class RoleHomeShell extends ConsumerWidget {
       },
     );
 
-    return desktop ? body : AppCanopyScaffold(body: body);
+    if (desktop) return body;
+    return AppCanopyScaffold(
+      body: body,
+      // Psicóloga no celular: cadastrar fica sempre à mão no início.
+      floatingActionButton: role == ProfileRole.psychologist &&
+              !AppBreakpoints.isWide(context)
+          ? FloatingActionButton.extended(
+              backgroundColor: AppColors.turquoise,
+              foregroundColor: Colors.white,
+              onPressed: () => context.push(
+                PatientRoutes.create(ProfileRole.psychologist),
+              ),
+              icon: const Icon(Icons.person_add_alt_1_outlined),
+              label: const Text('Novo paciente'),
+            )
+          : null,
+    );
   }
 }
 
@@ -194,6 +221,9 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
   }
 
   CoachTour _psychologistHomeTour() {
+    // A partir de 768 px o início tem os dois menus; no celular, os pacientes
+    // em destaque e a barra de baixo.
+    final desktop = isDesktopAdminWidth(context);
     return CoachTour(
       id: 'tour_home_psicologo',
       steps: [
@@ -205,18 +235,27 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
         ),
         CoachStep(
           id: 'pacientes',
-          text:
-              'Em Meus pacientes ficam a carteira, os convites e o cadastro de novos pacientes, com detalhes clínicos e plano terapêutico.',
+          text: desktop
+              ? 'Em Meus pacientes ficam a lista, os convites e o cadastro de novos pacientes, com detalhes clínicos e plano terapêutico.'
+              : 'Em Meus pacientes aparecem até três, com quem precisa de atenção primeiro. Toque em um para abrir a ficha, ou em Ver todos para a lista completa.',
           pose: MascotPose.point,
           targetKey: _patientsCardKey,
         ),
-        CoachStep(
-          id: 'avaliacao-recursos',
-          text:
-              'Em Avaliação e recursos ficam os questionários (inclusive a liberação para o paciente), os resultados e os recursos terapêuticos.',
-          pose: MascotPose.celebrate,
-          targetKey: _assessmentSectionKey,
-        ),
+        if (desktop)
+          CoachStep(
+            id: 'avaliacao-recursos',
+            text:
+                'Em Avaliação e recursos ficam os questionários (inclusive a liberação para o paciente), os resultados e os recursos terapêuticos.',
+            pose: MascotPose.celebrate,
+            targetKey: _assessmentSectionKey,
+          )
+        else
+          const CoachStep(
+            id: 'barra',
+            text:
+                'Na barra de baixo ficam Pacientes, Convites e a Biblioteca, com os questionários e os recursos terapêuticos. Para cadastrar, toque em Novo paciente.',
+            pose: MascotPose.celebrate,
+          ),
       ],
     );
   }
@@ -264,7 +303,7 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
       );
     }
 
-    // Canopy full-bleed no topo (ele reserva o inset da status bar); o
+    // O cabeçalho vai no topo (ele reserva o inset da status bar); o
     // conteúdo flui abaixo, com a largura máxima responsiva de sempre.
     final header = widget.role == ProfileRole.patient
         ? _PatientGreetingHeader(
@@ -276,240 +315,204 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
             onHelpTap: _replayTour,
           );
 
-    return ListView(
-      padding: EdgeInsets.zero,
-      children: [
-        header,
-        ResponsiveContent(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              0,
-              AppSpacing.lg,
-              0,
-              AppSpacing.xl,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (widget.role == ProfileRole.psychologist)
-                  _PsychologistWorkspace(
-                    patientsCardKey: _patientsCardKey,
-                    assessmentSectionKey: _assessmentSectionKey,
-                  ),
-                if (widget.role == ProfileRole.patient) ...[
-                  const MotionReveal(
-                    delay: Duration(milliseconds: 40),
-                    child: _PatientMoodPulse(),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
+    final content = ResponsiveContent(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          0,
+          AppSpacing.lg,
+          0,
+          AppSpacing.xl,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.role == ProfileRole.psychologist)
+              _PsychologistWorkspace(
+                patientsSectionKey: _patientsCardKey,
+              ),
+            if (widget.role == ProfileRole.patient) ...[
+              const MotionReveal(
+                delay: Duration(milliseconds: 40),
+                child: _PatientMoodPulse(),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              MotionReveal(
+                delay: const Duration(milliseconds: 60),
+                child: KeyedSubtree(
+                  key: _patientNextStepKey,
+                  child: const _PatientNextStep(),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              const MotionReveal(
+                delay: Duration(milliseconds: 130),
+                child: AppSectionHeader(
+                  title: 'Seu acompanhamento',
+                  subtitle: 'Um resumo dos seus registros e acompanhamentos.',
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              const _PatientProgressSummary(),
+              const SizedBox(height: AppSpacing.xl),
+              MotionReveal(
+                delay: const Duration(milliseconds: 300),
+                child: AppSectionHeader(
+                  key: _patientSpacesKey,
+                  title: 'Seus espaços',
+                  subtitle: 'Escolha por onde continuar agora.',
+                  accentColor: _WorkspaceAccents.clinical,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              // Bento grid com gradiente animado:
+              // linha 1 — card destaque (largura total, gradiente animado)
+              // linha 2 — 2 tiles verticais
+              // linha 3 — card horizontal (Monitor diário)
+              Column(
+                children: [
                   MotionReveal(
-                    delay: const Duration(milliseconds: 60),
+                    delay: const Duration(milliseconds: 340),
                     child: KeyedSubtree(
-                      key: _patientNextStepKey,
-                      child: const _PatientNextStep(),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  const MotionReveal(
-                    delay: Duration(milliseconds: 130),
-                    child: AppSectionHeader(
-                      title: 'Seu acompanhamento',
-                      subtitle: 'Um resumo dos seus registros e acompanhamentos.',
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  const _PatientProgressSummary(),
-                  const SizedBox(height: AppSpacing.xl),
-                  MotionReveal(
-                    delay: const Duration(milliseconds: 300),
-                    child: AppSectionHeader(
-                      key: _patientSpacesKey,
-                      title: 'Seus espaços',
-                      subtitle: 'Escolha por onde continuar agora.',
-                      accentColor: _WorkspaceAccents.clinical,
+                      key: _patientPlanKey,
+                      child: _FeaturedExploreCard(
+                        icon: Icons.route_outlined,
+                        title: 'Meu plano terapêutico',
+                        subtitle:
+                            'Suas atividades e ferramentas de acompanhamento em um '
+                            'só lugar.',
+                        onTap: () =>
+                            context.push(PatientJourneyRoutes.journey),
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  // Bento grid com gradiente animado:
-                  // linha 1 — card destaque (largura total, gradiente animado)
-                  // linha 2 — 2 tiles verticais
-                  // linha 3 — card horizontal (Monitor diário)
-                  Column(
-                    children: [
-                      MotionReveal(
-                        delay: const Duration(milliseconds: 340),
-                        child: KeyedSubtree(
-                          key: _patientPlanKey,
-                          child: _FeaturedExploreCard(
-                            icon: Icons.route_outlined,
-                            title: 'Meu plano terapêutico',
-                            subtitle:
-                                'Suas atividades e ferramentas de acompanhamento em um '
-                                'só lugar.',
-                            onTap: () =>
-                                context.push(PatientJourneyRoutes.journey),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: MotionReveal(
+                            delay: const Duration(milliseconds: 400),
+                            child: _PatientExploreTile(
+                              icon: Icons.hub_outlined,
+                              title: 'Mapa mental',
+                              subtitle:
+                                  'Um espaço para visualizar e compreender as conexões '
+                                  'entre suas experiências, emoções e padrões.',
+                              accentColor: AppColors.purple,
+                              onTap: () => context
+                                  .push(MentalMapRoutes.patientList),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(
-                              child: MotionReveal(
-                                delay: const Duration(milliseconds: 400),
-                                child: _PatientExploreTile(
-                                  icon: Icons.hub_outlined,
-                                  title: 'Mapa mental',
-                                  subtitle:
-                                      'Um espaço para visualizar e compreender as conexões '
-                                      'entre suas experiências, emoções e padrões.',
-                                  accentColor: AppColors.purple,
-                                  onTap: () => context
-                                      .push(MentalMapRoutes.patientList),
-                                ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: MotionReveal(
+                            delay: const Duration(milliseconds: 460),
+                            child: _PatientExploreTile(
+                              icon: Icons.menu_book_outlined,
+                              title: 'Biblioteca',
+                              subtitle:
+                                  'Conteúdos e exercícios para apoiar suas descobertas '
+                                  'e seu processo terapêutico.',
+                              accentColor: const Color(0xFF1D9E75),
+                              onTap: () => context.push(
+                                TherapyResourceRoutes.patientList,
                               ),
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: MotionReveal(
-                                delay: const Duration(milliseconds: 460),
-                                child: _PatientExploreTile(
-                                  icon: Icons.menu_book_outlined,
-                                  title: 'Biblioteca',
-                                  subtitle:
-                                      'Conteúdos e exercícios para apoiar suas descobertas '
-                                      'e seu processo terapêutico.',
-                                  accentColor: const Color(0xFF1D9E75),
-                                  onTap: () => context.push(
-                                    TherapyResourceRoutes.patientList,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      MotionReveal(
-                        delay: const Duration(milliseconds: 520),
-                        child: _PatientExploreCard(
-                          icon: Icons.monitor_heart_outlined,
-                          title: 'Monitor diário',
-                          subtitle:
-                              'Registre como você está se sentindo e acompanhe suas '
-                              'experiências no dia a dia.',
-                          accentColor: AppColors.cyan,
-                          onTap: () =>
-                              context.push(DailyMonitorRoutes.patientList),
-                        ),
-                      ),
-                      if (hasSharedPersonality) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        MotionReveal(
-                          delay: const Duration(milliseconds: 580),
-                          child: _PatientExploreCard(
-                            icon: Icons.psychology_alt_outlined,
-                            title: 'Personalidade',
-                            subtitle:
-                                'Resultados que seu psicólogo compartilhou '
-                                'com você.',
-                            accentColor: AppColors.purple,
-                            onTap: () => context.push(
-                              PersonalityAssessmentRoutes.patientShared,
                             ),
                           ),
                         ),
                       ],
-                    ],
+                    ),
                   ),
+                  const SizedBox(height: AppSpacing.sm),
+                  MotionReveal(
+                    delay: const Duration(milliseconds: 520),
+                    child: _PatientExploreCard(
+                      icon: Icons.monitor_heart_outlined,
+                      title: 'Monitor diário',
+                      subtitle:
+                          'Registre como você está se sentindo e acompanhe suas '
+                          'experiências no dia a dia.',
+                      accentColor: AppColors.cyan,
+                      onTap: () =>
+                          context.push(DailyMonitorRoutes.patientList),
+                    ),
+                  ),
+                  if (hasSharedPersonality) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    MotionReveal(
+                      delay: const Duration(milliseconds: 580),
+                      child: _PatientExploreCard(
+                        icon: Icons.psychology_alt_outlined,
+                        title: 'Personalidade',
+                        subtitle:
+                            'Resultados que seu psicólogo compartilhou '
+                            'com você.',
+                        accentColor: AppColors.purple,
+                        onTap: () => context.push(
+                          PersonalityAssessmentRoutes.patientShared,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
-            ),
-          ),
+              ),
+            ],
+          ],
         ),
+      ),
+    );
+
+    if (AppBreakpoints.isWide(context)) {
+      return ListView(
+        padding: EdgeInsets.zero,
+        children: [header, content],
+      );
+    }
+    // No celular o cabeçalho fica preso no topo e encolhe com a rolagem.
+    return CustomScrollView(
+      slivers: [
+        SliverAppHeader(header: header),
+        SliverToBoxAdapter(child: content),
       ],
     );
   }
 }
 
-/// Os dois menus da home do psicólogo: Meus pacientes e Avaliação e recursos.
-/// Começam fechados; abrir um fecha o outro, para a tela caber sem rolar.
-class _PsychologistWorkspace extends ConsumerStatefulWidget {
-  const _PsychologistWorkspace({
-    required this.patientsCardKey,
-    required this.assessmentSectionKey,
-  });
+/// Corpo do início da psicóloga no celular: notificações e os pacientes em
+/// destaque (a navegação fica na barra de baixo).
+class _PsychologistWorkspace extends ConsumerWidget {
+  const _PsychologistWorkspace({required this.patientsSectionKey});
 
-  final GlobalKey patientsCardKey;
-  final GlobalKey assessmentSectionKey;
+  final GlobalKey patientsSectionKey;
 
   @override
-  ConsumerState<_PsychologistWorkspace> createState() =>
-      _PsychologistWorkspaceState();
-}
-
-enum _HomeMenu { patients, assessment }
-
-class _PsychologistWorkspaceState
-    extends ConsumerState<_PsychologistWorkspace> {
-  _HomeMenu? _open;
-
-  void _toggle(_HomeMenu menu) =>
-      setState(() => _open = _open == menu ? null : menu);
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final patients = ref.watch(patientsListProvider).valueOrNull;
     final invitations = ref.watch(patientInvitationsListProvider).valueOrNull;
-    final questionnaires =
-        ref.watch(psychologistQuestionnairesProvider).valueOrNull;
-
-    final patientsSubtitle = _patientsMenuSubtitle(patients, invitations);
-    final assessmentSubtitle = _assessmentMenuSubtitle(questionnaires);
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const _PsychologistAlertsCard(),
         KeyedSubtree(
-          key: widget.patientsCardKey,
+          key: patientsSectionKey,
           child: MotionReveal(
-            delay: const Duration(milliseconds: 120),
-            child: _HomeMenuCard(
-              icon: Icons.people_outline,
-              accent: _WorkspaceAccents.management,
-              title: 'Meus pacientes',
-              subtitle: patientsSubtitle,
-              expanded: _open == _HomeMenu.patients,
-              onToggle: () => _toggle(_HomeMenu.patients),
-              items: _patientsMenuItems(context),
+            delay: const Duration(milliseconds: 80),
+            child: HomePatientsSection(
+              summary: _patientsMenuSubtitle(patients, invitations),
             ),
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
-        KeyedSubtree(
-          key: widget.assessmentSectionKey,
-          child: MotionReveal(
-            delay: const Duration(milliseconds: 160),
-            child: _HomeMenuCard(
-              icon: Icons.assignment_outlined,
-              accent: _WorkspaceAccents.assessment,
-              title: 'Avaliação e recursos',
-              subtitle: assessmentSubtitle,
-              expanded: _open == _HomeMenu.assessment,
-              onToggle: () => _toggle(_HomeMenu.assessment),
-              items: _assessmentMenuItems(context),
-            ),
-          ),
-        ),
+        // Folga para o botão "Novo paciente" não cobrir o último cartão.
+        const SizedBox(height: 72),
       ],
     );
   }
 }
 
-// Textos e destinos dos dois menus da home do psicólogo (celular e desktop).
+// Textos e destinos dos dois menus da home de desktop da psicóloga.
 
 String _count(int n, String singular, String plural) =>
     n == 1 ? '1 $singular' : '$n $plural';
@@ -534,7 +537,7 @@ List<_HomeMenuItem> _patientsMenuItems(BuildContext context) => [
       _HomeMenuItem(
         icon: Icons.people_outline,
         title: 'Pacientes',
-        subtitle: 'Carteira e plano terapêutico',
+        subtitle: 'Lista e plano terapêutico',
         onTap: () => context.push(
           PatientRoutes.list(ProfileRole.psychologist),
         ),
@@ -727,193 +730,6 @@ class _HomeMenuItem {
   final VoidCallback onTap;
 }
 
-/// Botão grande da home que expande e mostra as opções dele.
-class _HomeMenuCard extends StatelessWidget {
-  const _HomeMenuCard({
-    required this.icon,
-    required this.accent,
-    required this.title,
-    required this.subtitle,
-    required this.expanded,
-    required this.onToggle,
-    required this.items,
-  });
-
-  final IconData icon;
-  final Color accent;
-  final String title;
-  final String subtitle;
-  final bool expanded;
-  final VoidCallback onToggle;
-  final List<_HomeMenuItem> items;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final duration =
-        AppAnimations.resolve(context, const Duration(milliseconds: 240));
-
-    return ClayCard(
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.xlAll),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            button: true,
-            expanded: expanded,
-            label: '$title, $subtitle',
-            excludeSemantics: true,
-            onTap: onToggle,
-            child: InkWell(
-              onTap: onToggle,
-              borderRadius: AppRadius.xlAll,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 46,
-                      height: 46,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: accent,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(icon, color: Colors.white, size: 24),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: theme.colorScheme.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            subtitle,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    AnimatedRotation(
-                      turns: expanded ? 0.5 : 0,
-                      duration: duration,
-                      child: Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          AnimatedSize(
-            duration: duration,
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: expanded
-                ? Column(
-                    children: [
-                      for (final item in items) ...[
-                        Divider(
-                          height: 1,
-                          thickness: 0.5,
-                          color: theme.colorScheme.outline,
-                        ),
-                        _HomeMenuRow(item: item, accent: accent),
-                      ],
-                    ],
-                  )
-                : const SizedBox(width: double.infinity),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HomeMenuRow extends StatelessWidget {
-  const _HomeMenuRow({required this.item, required this.accent});
-
-  final _HomeMenuItem item;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      button: true,
-      label: '${item.title}, ${item.subtitle}',
-      excludeSemantics: true,
-      onTap: item.onTap,
-      child: InkWell(
-        onTap: item.onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: 12,
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(item.icon, size: 18, color: accent),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.title,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                    Text(
-                      item.subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 13,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Alertas clínicos do psicólogo
-// ---------------------------------------------------------------------------
-
-/// Painel de atenções: convites expirando, check-ins em falta,
-/// questionários parados. Só aparece quando há ao menos um alerta.
 class _PsychologistAlertsCard extends ConsumerWidget {
   const _PsychologistAlertsCard();
 
@@ -1231,7 +1047,8 @@ void _openAlert(BuildContext context, PsychologistAlert alert) {
 
 /// Cabeçalho acolhedor da home do paciente: saudação pelo nome e
 /// período do dia, no lugar do cartão de perfil institucional.
-class _PatientGreetingHeader extends ConsumerWidget {
+class _PatientGreetingHeader extends ConsumerWidget
+    implements AppHeaderSource {
   const _PatientGreetingHeader({required this.profile, this.onHelpTap});
 
   final UserProfile profile;
@@ -1255,16 +1072,45 @@ class _PatientGreetingHeader extends ConsumerWidget {
     );
   }
 
+  static const _line =
+      'Que bom te ver por aqui. Este é o seu espaço de cuidado.';
+
+  String get _firstName => profile.fullName.trim().split(RegExp(r'\s+')).first;
+
+  @override
+  AppHeader resolve(BuildContext context, WidgetRef ref) => AppHeader(
+        level: AppHeaderLevel.home,
+        role: ProfileRole.patient,
+        pillLabel: 'Meu espaço',
+        onPillTap: () => _showAccountSheet(context, ref),
+        actions: [
+          if (onHelpTap != null)
+            AppHeaderAction(
+              label: 'Rever tutorial',
+              icon: Icons.help_outline_rounded,
+              onPressed: onHelpTap,
+            ),
+        ],
+        content: AppHeaderGreeting(
+          avatar: UserAvatar(
+            profile: profile,
+            size: AppHeaderGreeting.avatarSize,
+          ),
+          name: _firstName,
+          summary: _line,
+          onAvatarTap: () => context.push(ProfileRoutes.me),
+        ),
+      );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final firstName = profile.fullName.trim().split(RegExp(r'\s+')).first;
+    if (!AppBreakpoints.isWide(context)) return resolve(context, ref);
     return AppCanopyHeader(
       profile: profile,
       accent: AppColors.blue,
-      name: firstName,
+      name: _firstName,
       areaLabel: 'Meu espaço',
-      contextLine: 'Que bom te ver por aqui. Este é o seu espaço de cuidado.',
-      watermarkIcon: Icons.spa_outlined,
+      contextLine: _line,
       onAreaLabelTap: () => _showAccountSheet(context, ref),
       onProfileTap: () => context.push(ProfileRoutes.me),
       trailingAction: onHelpTap == null
@@ -2214,7 +2060,7 @@ class _WorkspaceMetric {
 /// Substitui o antigo cartão institucional (nome completo + papel + e-mail),
 /// que repetia o subtítulo da AppBar e gastava a área mais nobre da tela com
 /// informação que o profissional já sabe sobre si mesmo.
-class _ProfileHeader extends ConsumerWidget {
+class _ProfileHeader extends ConsumerWidget implements AppHeaderSource {
   const _ProfileHeader({
     required this.profile,
     required this.onHelpTap,
@@ -2223,23 +2069,50 @@ class _ProfileHeader extends ConsumerWidget {
   final UserProfile profile;
   final VoidCallback onHelpTap;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final firstName = profile.fullName.trim().split(RegExp(r'\s+')).first;
+  String get _firstName => profile.fullName.trim().split(RegExp(r'\s+')).first;
+
+  String _summary(WidgetRef ref) {
     final patients = ref.watch(patientsListProvider).valueOrNull;
     final invitations = ref.watch(patientInvitationsListProvider).valueOrNull;
-
     final activePatients =
         (patients ?? const []).where((patient) => patient.isActive).length;
+    return _contextLine(
+      patients == null ? null : activePatients,
+      invitations,
+    );
+  }
 
+  @override
+  AppHeader resolve(BuildContext context, WidgetRef ref) => AppHeader(
+        level: AppHeaderLevel.home,
+        role: profile.role,
+        pillLabel: 'Profissional',
+        actions: [
+          AppHeaderAction(
+            label: 'Rever tutorial',
+            icon: Icons.help_outline_rounded,
+            onPressed: onHelpTap,
+          ),
+        ],
+        content: AppHeaderGreeting(
+          avatar: UserAvatar(
+            profile: profile,
+            size: AppHeaderGreeting.avatarSize,
+          ),
+          name: _firstName,
+          summary: _summary(ref),
+          onAvatarTap: () => context.push(ProfileRoutes.me),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!AppBreakpoints.isWide(context)) return resolve(context, ref);
     return _CupolaHeader(
       profile: profile,
-      name: firstName,
+      name: _firstName,
       areaLabel: 'Profissional',
-      contextLine: _contextLine(
-        patients == null ? null : activePatients,
-        invitations,
-      ),
+      contextLine: _summary(ref),
       onProfileTap: () => context.push(ProfileRoutes.me),
       trailingAction: IconButton(
         tooltip: 'Rever tutorial',
@@ -2269,15 +2142,14 @@ class _ProfileHeader extends ConsumerWidget {
     if (patientCount == 0) {
       return 'Comece cadastrando ou convidando seu primeiro paciente.';
     }
-    final label = patientCount == 1
-        ? '1 paciente na sua carteira'
-        : '$patientCount pacientes na sua carteira';
+    final label =
+        patientCount == 1 ? '1 paciente' : '$patientCount pacientes';
     return '$label. Tudo em dia por aqui.';
   }
 }
 
 // ---------------------------------------------------------------------------
-// Header Cúpula — design com gradiente teal centrado e onda na base
+// Barra compacta do profissional (telas largas)
 // ---------------------------------------------------------------------------
 
 class _CupolaHeader extends StatelessWidget {
@@ -2307,194 +2179,6 @@ class _CupolaHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (AppBreakpoints.isWide(context)) return _buildCompact(context);
-
-    final theme = Theme.of(context);
-    final topInset = MediaQuery.paddingOf(context).top;
-    final hour = DateTime.now().hour;
-    final scaffoldBg = theme.colorScheme.surfaceContainerLow;
-
-    final gradientBody = Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF0A4A6E), Color(0xFF007A73), Color(0xFF00B2A9)],
-          stops: [0.0, 0.5, 1.0],
-        ),
-      ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          // Marca-d'água
-          Positioned(
-            right: -8,
-            top: topInset + 48,
-            child: Icon(
-              Icons.psychology_alt_outlined,
-              size: 110,
-              color: Colors.white.withValues(alpha: 0.07),
-            ),
-          ),
-
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.xl,
-              topInset + AppSpacing.xs,
-              AppSpacing.xl,
-              // Espaço para a onda da base: o texto de contexto não pode
-              // ficar por baixo dela.
-              68,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                // App bar row
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    // Marca à esquerda: flexível para ceder espaço ao grupo da
-                    // direita em telas estreitas, em vez de estourar a Row.
-                    Expanded(
-                      child: Row(
-                        children: [
-                          const BrandBrainMark(size: 20, color: Colors.white),
-                          const SizedBox(width: 7),
-                          Flexible(
-                            child: Text(
-                              'EsquemaCore',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            areaLabel,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: Colors.white.withValues(alpha: 0.95),
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.3,
-                            ),
-                          ),
-                        ),
-                        if (trailingAction != null) ...[
-                          const SizedBox(width: AppSpacing.xs),
-                          trailingAction!,
-                        ],
-                      ],
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: AppSpacing.md),
-
-                // Avatar centralizado com anel
-                MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    onTap: onProfileTap,
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.5),
-                          width: 2.5,
-                        ),
-                        color: Colors.white.withValues(alpha: 0.12),
-                      ),
-                      child: UserAvatar(profile: profile, size: 68),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: AppSpacing.sm),
-
-                // Saudação
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SvgPicture.asset(_timeAsset(hour), width: 16, height: 16),
-                    const SizedBox(width: 5),
-                    Text(
-                      _greeting(hour).toUpperCase(),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.92),
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 4),
-
-                // Nome
-                Text(
-                  name,
-                  style: theme.textTheme.headlineLarge?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    height: 1.05,
-                  ),
-                ),
-
-                const SizedBox(height: AppSpacing.xs),
-
-                // Linha de contexto
-                Text(
-                  contextLine,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.95),
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Onda na base — pinta a cor de fundo sobre o gradiente
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: SizedBox(
-              height: 64,
-              child: CustomPaint(
-                painter: _CupolaPainter(color: scaffoldBg),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    return gradientBody;
-  }
-
-  /// Variante compacta horizontal para web/desktop (tela larga).
-  Widget _buildCompact(BuildContext context) {
     final theme = Theme.of(context);
     final hour = DateTime.now().hour;
 
@@ -2601,32 +2285,5 @@ class _CupolaHeader extends StatelessWidget {
 
     return bar;
   }
-}
-
-class _CupolaPainter extends CustomPainter {
-  const _CupolaPainter({required this.color});
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    final path = Path()
-      ..moveTo(0, size.height)
-      ..lineTo(0, size.height * 0.46)
-      ..quadraticBezierTo(
-        size.width * 0.25, 0,
-        size.width * 0.5, size.height * 0.35,
-      )
-      ..quadraticBezierTo(
-        size.width * 0.75, size.height * 0.69,
-        size.width, size.height * 0.23,
-      )
-      ..lineTo(size.width, size.height)
-      ..close();
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(_CupolaPainter old) => old.color != color;
 }
 

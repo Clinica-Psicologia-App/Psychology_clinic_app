@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
@@ -124,151 +125,153 @@ class _InitialAssessmentTherapistPageState
     final async = ref.watch(initialAssessmentProvider(_ctx));
 
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: widget.patientId,
-              pageTitle: 'AVALIAÇÃO INICIAL',
-              role: widget.role,
-              accentColor: AppColors.cyan,
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: AsyncStateBody<InitialAssessment>(
-        asyncValue: async,
-        onRetry: () => ref.invalidate(initialAssessmentProvider(_ctx)),
-        dataBuilder: (data) {
-          _initFromData(data);
-          return Stack(
-            children: [
-              ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
-                children: [
-                  // ── Bloco 1 — Dados do Paciente (campo privado) ──────────
-                  _sectionHeader(
-                    context,
-                    step: 'Bloco 1',
-                    title: 'Dados do Paciente',
-                    icon: Icons.person_outline,
-                    accent: Theme.of(context).colorScheme.primary,
-                    subtitle:
-                        'Informações gerais preenchidas pelo paciente + sua nota clínica.',
-                  ),
-                  if (data.basics != null)
-                    _PatientBasicsCard(basics: data.basics!),
-                  _group(
-                    context,
-                    title: 'Nota clínica inicial',
-                    icon: Icons.lock_outline,
-                    children: [
-                      _field(context, _observations, 'Observações iniciais',
-                          hint: 'Visível apenas para você', privateNote: true),
-                    ],
-                  ),
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: widget.patientId,
+          pageTitle: 'Avaliação inicial',
+          role: widget.role,
+        ),
+        body: AsyncStateBody<InitialAssessment>(
+          asyncValue: async,
+          onRetry: () => ref.invalidate(initialAssessmentProvider(_ctx)),
+          dataBuilder: (data) {
+            _initFromData(data);
+            return Stack(
+              children: [
+                ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
+                  children: [
+                    // ── Bloco 1 — Dados do Paciente (campo privado) ──────────
+                    _sectionHeader(
+                      context,
+                      step: 'Bloco 1',
+                      title: 'Dados do Paciente',
+                      icon: Icons.person_outline,
+                      accent: Theme.of(context).colorScheme.primary,
+                      subtitle:
+                          'Informações gerais preenchidas pelo paciente + sua nota clínica.',
+                    ),
+                    if (data.basics != null)
+                      _PatientBasicsCard(basics: data.basics!),
+                    _group(
+                      context,
+                      title: 'Nota clínica inicial',
+                      icon: Icons.lock_outline,
+                      children: [
+                        _field(
+                          context,
+                          _observations,
+                          'Observações iniciais',
+                          hint: 'Visível apenas para você',
+                          privateNote: true,
+                        ),
+                      ],
+                    ),
 
-                  // ── Bloco 2 — Motivo da Procura ──────────────────────────
-                  _sectionHeader(
-                    context,
-                    step: 'Bloco 2',
-                    title: 'Motivo da Procura / Queixa Atual',
-                    icon: Icons.record_voice_over_outlined,
-                    accent: AppColors.blue,
-                    subtitle:
-                        'O que o paciente trouxe e a sua leitura clínica.',
-                  ),
-                  if (data.intake != null) _PatientIntakeCard(data: data),
-                  _group(
-                    context,
-                    title: 'Sua leitura clínica',
-                    icon: Icons.edit_note_outlined,
-                    children: [
-                      _field(context, _complaint, 'Queixa principal'),
-                      _field(context, _problem, 'Problema atual'),
-                      _field(context, _factors, 'Fatores precipitantes'),
-                      _field(context, _goals, 'Objetivos do paciente'),
-                      _field(context, _motivation, 'Motivação'),
-                      _field(context, _initialHypotheses, 'Hipóteses iniciais'),
-                    ],
-                  ),
+                    // ── Bloco 2 — Motivo da Procura ──────────────────────────
+                    _sectionHeader(
+                      context,
+                      step: 'Bloco 2',
+                      title: 'Motivo da Procura / Queixa Atual',
+                      icon: Icons.record_voice_over_outlined,
+                      accent: AppColors.blue,
+                      subtitle:
+                          'O que o paciente trouxe e a sua leitura clínica.',
+                    ),
+                    if (data.intake != null) _PatientIntakeCard(data: data),
+                    _group(
+                      context,
+                      title: 'Sua leitura clínica',
+                      icon: Icons.edit_note_outlined,
+                      children: [
+                        _field(context, _complaint, 'Queixa principal'),
+                        _field(context, _problem, 'Problema atual'),
+                        _field(context, _factors, 'Fatores precipitantes'),
+                        _field(context, _goals, 'Objetivos do paciente'),
+                        _field(context, _motivation, 'Motivação'),
+                        _field(
+                          context,
+                          _initialHypotheses,
+                          'Hipóteses iniciais',
+                        ),
+                      ],
+                    ),
 
-                  // ── Aprofundar ───────────────────────────────────────────
-                  _sectionHeader(
-                    context,
-                    step: 'Aprofundar',
-                    title: 'História e vínculos',
-                    icon: Icons.explore_outlined,
-                    accent: AppColors.cyan,
-                    subtitle: 'Linha do tempo e genograma emocional.',
-                  ),
-                  _navCard(
-                    context: context,
-                    icon: Icons.timeline_outlined,
-                    title: 'Linha do Tempo',
-                    subtitle: 'História de vida, eventos e crenças formadas.',
-                    onTap: () => context.push(
-                      InitialAssessmentRoutes.staffHistory(
-                        role: widget.role,
-                        patientId: widget.patientId,
+                    // ── Aprofundar ───────────────────────────────────────────
+                    _sectionHeader(
+                      context,
+                      step: 'Aprofundar',
+                      title: 'História e vínculos',
+                      icon: Icons.explore_outlined,
+                      accent: AppColors.cyan,
+                      subtitle: 'Linha do tempo e genograma emocional.',
+                    ),
+                    _navCard(
+                      context: context,
+                      icon: Icons.timeline_outlined,
+                      title: 'Linha do Tempo',
+                      subtitle: 'História de vida, eventos e crenças formadas.',
+                      onTap: () => context.push(
+                        InitialAssessmentRoutes.staffHistory(
+                          role: widget.role,
+                          patientId: widget.patientId,
+                        ),
+                      ),
+                    ),
+                    _navCard(
+                      context: context,
+                      icon: Icons.family_restroom_outlined,
+                      title: 'Genograma',
+                      subtitle:
+                          'Vínculos, figuras de apego, clima e padrões familiares.',
+                      onTap: () => context.push(
+                        LifeStoryRoutes.genogramPanelFor(widget.patientId),
+                      ),
+                    ),
+                  ],
+                ),
+                // Barra de salvar fixa, com leve degradê para o conteúdo não
+                // "grudar" no botão ao rolar.
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          AppColors.background.withValues(alpha: 0),
+                          AppColors.background,
+                          AppColors.background,
+                        ],
+                        stops: const [0, 0.4, 1],
+                      ),
+                    ),
+                    child: FilledButton.icon(
+                      onPressed: _saving ? null : _save,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                      ),
+                      icon: _saving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.check),
+                      label: Text(
+                        _saving ? 'Salvando...' : 'Salvar conceitualização',
                       ),
                     ),
                   ),
-                  _navCard(
-                    context: context,
-                    icon: Icons.family_restroom_outlined,
-                    title: 'Genograma',
-                    subtitle:
-                        'Vínculos, figuras de apego, clima e padrões familiares.',
-                    onTap: () => context.push(
-                      LifeStoryRoutes.genogramPanelFor(widget.patientId),
-                    ),
-                  ),
-                ],
-              ),
-              // Barra de salvar fixa, com leve degradê para o conteúdo não
-              // "grudar" no botão ao rolar.
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        AppColors.background.withValues(alpha: 0),
-                        AppColors.background,
-                        AppColors.background,
-                      ],
-                      stops: const [0, 0.4, 1],
-                    ),
-                  ),
-                  child: FilledButton.icon(
-                    onPressed: _saving ? null : _save,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
-                    ),
-                    icon: _saving
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.check),
-                    label: Text(
-                        _saving ? 'Salvando...' : 'Salvar conceitualização'),
-                  ),
                 ),
-              ),
-            ],
-          );
-        },
-      ),
-          ),
-        ],
+              ],
+            );
+          },
+        ),
       ),
     );
   }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
@@ -114,162 +115,182 @@ class CaseConceptualizationPage extends ConsumerWidget {
     final async = ref.watch(staffMentalMapProvider(ctx));
 
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'CONCEITUALIZAÇÃO',
-              role: role,
-              accentColor: AppColors.purple,
-              actions: [
-                PatientHeaderActionBtn(
-                  label: 'PDF',
-                  icon: Icons.picture_as_pdf_outlined,
-                  onTap: () async {
-                    final data =
-                        ref.read(staffMentalMapProvider(ctx)).valueOrNull;
-                    if (data == null) {
-                      showErrorBanner(
-                        context,
-                        'Aguarde os dados carregarem para exportar.',
-                      );
-                      return;
-                    }
-                    try {
-                      final logo = await ref
-                          .read(documentLogoRepositoryProvider)
-                          .downloadOwn();
-                      // Prévia primeiro: nada é baixado nem enviado até tocar
-                      // em "Compartilhar" na tela de prévia.
-                      final bytes = await CaseConceptualizationPdf.build(
-                        logoBytes: logo,
-                        data: data,
-                        concept: ref
-                            .read(caseConceptualizationProvider(patientId))
-                            .valueOrNull,
-                        assessment: ref
-                            .read(initialAssessmentProvider(
-                              InitialAssessmentContext(
-                                  role: role, patientId: patientId),
-                            ))
-                            .valueOrNull,
-                      );
-                      if (!context.mounted) return;
-                      await Navigator.of(context).push(MaterialPageRoute<void>(
-                        fullscreenDialog: true,
-                        builder: (_) => CaseConceptualizationPdfPreviewPage(
-                          bytes: bytes,
-                          fileName:
-                              CaseConceptualizationPdf.fileNameFor(data.patientName),
-                          onShare: onSharePdf,
-                          previewBuilder: pdfPreviewBuilder,
-                        ),
-                      ));
-                    } catch (e) {
-                      if (context.mounted) showErrorBanner(context, e);
-                    }
-                  },
-                ),
-                PatientHeaderActionBtn(
-                  label: 'Word',
-                  icon: Icons.description_outlined,
-                  onTap: () async {
-                    final data =
-                        ref.read(staffMentalMapProvider(ctx)).valueOrNull;
-                    if (data == null) {
-                      showErrorBanner(
-                        context,
-                        'Aguarde os dados carregarem para exportar.',
-                      );
-                      return;
-                    }
-                    try {
-                      final logo = await ref
-                          .read(documentLogoRepositoryProvider)
-                          .downloadOwn();
-                      await CaseConceptualizationWord.shareOrOpen(
-                        logoBytes: logo,
-                        data: data,
-                        concept: ref
-                            .read(caseConceptualizationProvider(patientId))
-                            .valueOrNull,
-                        assessment: ref
-                            .read(initialAssessmentProvider(
-                              InitialAssessmentContext(
-                                  role: role, patientId: patientId),
-                            ))
-                            .valueOrNull,
-                      );
-                    } catch (e) {
-                      if (context.mounted) showErrorBanner(context, e);
-                    }
-                  },
-                ),
-                PatientHeaderActionBtn(
-                  label: 'Editar',
-                  icon: Icons.edit_outlined,
-                  onTap: () async {
-                    await context.push(
-                      MentalMapRoutes.staffCaseConceptualizationEdit(
-                        role: role,
-                        patientId: patientId,
-                      ),
-                    );
-                    ref.invalidate(caseConceptualizationProvider(patientId));
-                  },
-                ),
-              ],
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: AsyncStateBody<MentalMapData>(
-        asyncValue: async,
-        onRetry: () => ref.invalidate(staffMentalMapProvider(ctx)),
-        emptyMessage:
-            'Ainda não há dados clínicos suficientes para montar a síntese.',
-        emptyIcon: Icons.summarize_outlined,
-        dataBuilder: (data) => _Body(
-          role: role,
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
           patientId: patientId,
-          data: data,
-          onFill: (section) async {
-            // Mesmos destinos dos botões "Abrir …" do editor: 2, 3 e 4 em
-            // Demandas Terapêuticas; 6 em Problemas; 8.2 e 9 em Questionários;
-            // 12 em Objetivos. Os demais, no editor, já rolado até o item.
-            final external = switch (section) {
-              '2' || '3' || '4' =>
-                TherapyDemandsRoutes.staff(role: role, patientId: patientId),
-              '6' => PatientProblemRoutes.staffList(
-                  role: role, patientId: patientId),
-              '8.2' || '9' =>
-                QuestionnaireRoutes.list(role: role, patientId: patientId),
-              '12' =>
-                TherapyGoalRoutes.staffList(role: role, patientId: patientId),
-              _ => null,
-            };
-            await context.push(external ??
-                MentalMapRoutes.staffCaseConceptualizationEdit(
-                    role: role, patientId: patientId, focus: section));
-            ref.invalidate(caseConceptualizationProvider(patientId));
-            if (external != null) ref.invalidate(staffMentalMapProvider(ctx));
-          },
-          concept:
-              ref.watch(caseConceptualizationProvider(patientId)).valueOrNull,
-          assessment: ref
-              .watch(initialAssessmentProvider(
-                InitialAssessmentContext(role: role, patientId: patientId),
-              ))
-              .valueOrNull,
-          personalityIntegrations:
-              ref.watch(personalityIntegrationsProvider(patientId)).valueOrNull ??
-                  const [],
-          logoBytes: ref.watch(documentLogoProvider).valueOrNull,
+          pageTitle: 'Conceitualização',
+          role: role,
+          actions: [
+            PatientHeaderActionBtn(
+              label: 'PDF',
+              icon: Icons.picture_as_pdf_outlined,
+              onTap: () async {
+                final data = ref.read(staffMentalMapProvider(ctx)).valueOrNull;
+                if (data == null) {
+                  showErrorBanner(
+                    context,
+                    'Aguarde os dados carregarem para exportar.',
+                  );
+                  return;
+                }
+                try {
+                  final logo = await ref
+                      .read(documentLogoRepositoryProvider)
+                      .downloadOwn();
+                  // Prévia primeiro: nada é baixado nem enviado até tocar
+                  // em "Compartilhar" na tela de prévia.
+                  final bytes = await CaseConceptualizationPdf.build(
+                    logoBytes: logo,
+                    data: data,
+                    concept: ref
+                        .read(caseConceptualizationProvider(patientId))
+                        .valueOrNull,
+                    assessment: ref
+                        .read(
+                          initialAssessmentProvider(
+                            InitialAssessmentContext(
+                              role: role,
+                              patientId: patientId,
+                            ),
+                          ),
+                        )
+                        .valueOrNull,
+                  );
+                  if (!context.mounted) return;
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      fullscreenDialog: true,
+                      builder: (_) => CaseConceptualizationPdfPreviewPage(
+                        bytes: bytes,
+                        fileName: CaseConceptualizationPdf.fileNameFor(
+                          data.patientName,
+                        ),
+                        onShare: onSharePdf,
+                        previewBuilder: pdfPreviewBuilder,
+                      ),
+                    ),
+                  );
+                } catch (e) {
+                  if (context.mounted) showErrorBanner(context, e);
+                }
+              },
+            ),
+            PatientHeaderActionBtn(
+              label: 'Word',
+              inMenu: true,
+              icon: Icons.description_outlined,
+              onTap: () async {
+                final data = ref.read(staffMentalMapProvider(ctx)).valueOrNull;
+                if (data == null) {
+                  showErrorBanner(
+                    context,
+                    'Aguarde os dados carregarem para exportar.',
+                  );
+                  return;
+                }
+                try {
+                  final logo = await ref
+                      .read(documentLogoRepositoryProvider)
+                      .downloadOwn();
+                  await CaseConceptualizationWord.shareOrOpen(
+                    logoBytes: logo,
+                    data: data,
+                    concept: ref
+                        .read(caseConceptualizationProvider(patientId))
+                        .valueOrNull,
+                    assessment: ref
+                        .read(
+                          initialAssessmentProvider(
+                            InitialAssessmentContext(
+                              role: role,
+                              patientId: patientId,
+                            ),
+                          ),
+                        )
+                        .valueOrNull,
+                  );
+                } catch (e) {
+                  if (context.mounted) showErrorBanner(context, e);
+                }
+              },
+            ),
+            PatientHeaderActionBtn(
+              label: 'Editar',
+              icon: Icons.edit_outlined,
+              onTap: () async {
+                await context.push(
+                  MentalMapRoutes.staffCaseConceptualizationEdit(
+                    role: role,
+                    patientId: patientId,
+                  ),
+                );
+                ref.invalidate(caseConceptualizationProvider(patientId));
+              },
+            ),
+          ],
         ),
-      ),
+        body: AsyncStateBody<MentalMapData>(
+          asyncValue: async,
+          onRetry: () => ref.invalidate(staffMentalMapProvider(ctx)),
+          emptyMessage:
+              'Ainda não há dados clínicos suficientes para montar a síntese.',
+          emptyIcon: Icons.summarize_outlined,
+          dataBuilder: (data) => _Body(
+            role: role,
+            patientId: patientId,
+            data: data,
+            onFill: (section) async {
+              // Mesmos destinos dos botões "Abrir …" do editor: 2, 3 e 4 em
+              // Demandas Terapêuticas; 6 em Problemas; 8.2 e 9 em Questionários;
+              // 12 em Objetivos. Os demais, no editor, já rolado até o item.
+              final external = switch (section) {
+                '2' || '3' || '4' => TherapyDemandsRoutes.staff(
+                  role: role,
+                  patientId: patientId,
+                ),
+                '6' => PatientProblemRoutes.staffList(
+                  role: role,
+                  patientId: patientId,
+                ),
+                '8.2' || '9' => QuestionnaireRoutes.list(
+                  role: role,
+                  patientId: patientId,
+                ),
+                '12' => TherapyGoalRoutes.staffList(
+                  role: role,
+                  patientId: patientId,
+                ),
+                _ => null,
+              };
+              await context.push(
+                external ??
+                    MentalMapRoutes.staffCaseConceptualizationEdit(
+                      role: role,
+                      patientId: patientId,
+                      focus: section,
+                    ),
+              );
+              ref.invalidate(caseConceptualizationProvider(patientId));
+              if (external != null) ref.invalidate(staffMentalMapProvider(ctx));
+            },
+            concept: ref
+                .watch(caseConceptualizationProvider(patientId))
+                .valueOrNull,
+            assessment: ref
+                .watch(
+                  initialAssessmentProvider(
+                    InitialAssessmentContext(role: role, patientId: patientId),
+                  ),
+                )
+                .valueOrNull,
+            personalityIntegrations:
+                ref
+                    .watch(personalityIntegrationsProvider(patientId))
+                    .valueOrNull ??
+                const [],
+            logoBytes: ref.watch(documentLogoProvider).valueOrNull,
           ),
-        ],
+        ),
       ),
     );
   }

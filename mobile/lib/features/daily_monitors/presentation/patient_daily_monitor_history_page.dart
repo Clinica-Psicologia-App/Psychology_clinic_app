@@ -2,7 +2,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
@@ -31,67 +31,58 @@ class PatientDailyMonitorHistoryPage extends ConsumerWidget {
     final listAsync = ref.watch(staffPatientMonitorsProvider(ctx));
 
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'MONITOR DIÁRIO',
-              role: role,
-              accentColor: AppColors.cyan,
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: AsyncStateBody<List<DailyMonitor>>(
-              asyncValue: listAsync,
-              onRetry: () => ref.invalidate(staffPatientMonitorsProvider(ctx)),
-              emptyMessage:
-                  'Este paciente ainda não registrou acompanhamentos.',
-              emptyIcon: Icons.monitor_heart_outlined,
-              dataBuilder: (items) => RefreshIndicator(
-                onRefresh: () async {
-                  ref.invalidate(staffPatientMonitorsProvider(ctx));
-                  await ref.read(staffPatientMonitorsProvider(ctx).future);
-                },
-                child: ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    AppSpacing.xl,
-                    AppSpacing.md,
-                    AppSpacing.xxxl,
-                  ),
-                  itemCount: items.length + 1,
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return const Padding(
-                        padding: EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: AppSectionHeader(
-                          title: 'Registros do paciente',
-                          subtitle: 'Visualização somente leitura.',
-                        ),
-                      );
-                    }
-                    final m = items[index - 1];
-                    return MotionReveal(
-                      delay: staggerDelay(index),
-                      child: DailyMonitorListTile(
-                        monitor: m,
-                        onTap: () => context.push(
-                          DailyMonitorRoutes.staffDetail(
-                            role: role,
-                            patientId: patientId,
-                            monitorId: m.id,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: 'Monitor diário',
+          role: role,
+        ),
+        body: AsyncStateBody<List<DailyMonitor>>(
+          asyncValue: listAsync,
+          onRetry: () => ref.invalidate(staffPatientMonitorsProvider(ctx)),
+          emptyMessage: 'Este paciente ainda não registrou acompanhamentos.',
+          emptyIcon: Icons.monitor_heart_outlined,
+          dataBuilder: (items) => RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(staffPatientMonitorsProvider(ctx));
+              await ref.read(staffPatientMonitorsProvider(ctx).future);
+            },
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.xl,
+                AppSpacing.md,
+                AppSpacing.xxxl,
               ),
+              itemCount: items.length + 1,
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return const Padding(
+                    padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: AppSectionHeader(
+                      title: 'Registros do paciente',
+                      subtitle: 'Visualização somente leitura.',
+                    ),
+                  );
+                }
+                final m = items[index - 1];
+                return MotionReveal(
+                  delay: staggerDelay(index),
+                  child: DailyMonitorListTile(
+                    monitor: m,
+                    onTap: () => context.push(
+                      DailyMonitorRoutes.staffDetail(
+                        role: role,
+                        patientId: patientId,
+                        monitorId: m.id,
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
-        ],
+        ),
       ),
     );
   }

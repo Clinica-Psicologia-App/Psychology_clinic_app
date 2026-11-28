@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
@@ -45,62 +46,55 @@ class PatientResultDetailsPage extends ConsumerWidget {
     final detailAsync = ref.watch(patientResultDetailProvider(detailContext));
 
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'RESULTADO',
-              role: role,
-              accentColor: AppColors.blue,
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: detailAsync.when(
-        loading: () => const BrandLoader(),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('Não foi possível carregar o resultado.'),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: () => ref
-                      .invalidate(patientResultDetailProvider(detailContext)),
-                  child: const Text('Tentar novamente'),
-                ),
-              ],
-            ),
-          ),
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: 'Resultado',
+          role: role,
         ),
-        data: (detail) {
-          if (detail == null) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  role == ProfileRole.patient
-                      ? 'Em análise com seu psicólogo. O resultado ficará '
-                          'disponível assim que a análise for concluída.'
-                      : 'Resposta não encontrada.',
-                  textAlign: TextAlign.center,
-                ),
+        body: detailAsync.when(
+          loading: () => const BrandLoader(),
+          error: (e, _) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Não foi possível carregar o resultado.'),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: () => ref.invalidate(
+                      patientResultDetailProvider(detailContext),
+                    ),
+                    child: const Text('Tentar novamente'),
+                  ),
+                ],
               ),
+            ),
+          ),
+          data: (detail) {
+            if (detail == null) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    role == ProfileRole.patient
+                        ? 'Em análise com seu psicólogo. O resultado ficará '
+                              'disponível assim que a análise for concluída.'
+                        : 'Resposta não encontrada.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              );
+            }
+            return _DetailBody(
+              detail: detail,
+              role: role,
+              patientId: patientId,
+              responseId: responseId,
             );
-          }
-          return _DetailBody(
-            detail: detail,
-            role: role,
-            patientId: patientId,
-            responseId: responseId,
-          );
-        },
-          ),
-          ),
-        ],
+          },
+        ),
       ),
     );
   }

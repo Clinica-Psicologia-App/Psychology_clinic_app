@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
@@ -33,12 +33,11 @@ class TherapyResourcesPage extends ConsumerWidget {
       body: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
+          SliverAppHeader(
+            header: PatientContextHeader(
               patientId: patientId,
-              pageTitle: 'RECURSOS TERAPÊUTICOS',
+              pageTitle: 'Recursos Terapêuticos',
               role: role,
-              accentColor: AppColors.purple,
               actions: [
                 PatientHeaderActionBtn(
                   icon: Icons.add,
@@ -53,6 +52,7 @@ class TherapyResourcesPage extends ConsumerWidget {
                 PatientHeaderActionBtn(
                   icon: Icons.refresh,
                   label: 'Atualizar',
+                  inMenu: true,
                   onTap: () => ref.invalidate(staffTherapyBundleProvider(ctx)),
                 ),
               ],

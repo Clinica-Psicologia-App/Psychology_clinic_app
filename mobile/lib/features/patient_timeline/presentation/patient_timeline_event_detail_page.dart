@@ -2,6 +2,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -126,43 +127,39 @@ class PatientTimelineEventDetailPage extends ConsumerWidget {
 
     if (patientId != null) {
       return AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: patientId!,
-                pageTitle: 'LINHA DO TEMPO',
-                role: role,
-                accentColor: AppColors.cyan,
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: asyncBody),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId!,
+            pageTitle: 'Linha do Tempo',
+            role: role,
+          ),
+          body: asyncBody,
         ),
       );
     }
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(
+      loading: () => const PatientHeaderState(
+        title: 'Linha do Tempo',
+        wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
         body: Center(child: BrandLoader()),
       ),
-      error: (_, __) => AppScaffold(
+      error: (_, __) => const PatientHeaderState(
         title: 'Linha do Tempo',
-        accent: AppColors.cyan,
-        body: const Center(child: Text('Erro ao identificar paciente.')),
+        wide: AppScaffold(
+          title: 'Linha do Tempo',
+          accent: AppColors.cyan,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
+        body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (myPatientId) => AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: myPatientId,
-                pageTitle: 'LINHA DO TEMPO',
-                role: ProfileRole.patient,
-                accentColor: AppColors.cyan,
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: asyncBody),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: myPatientId,
+            pageTitle: 'Linha do Tempo',
+            role: ProfileRole.patient,
+          ),
+          body: asyncBody,
         ),
       ),
     );

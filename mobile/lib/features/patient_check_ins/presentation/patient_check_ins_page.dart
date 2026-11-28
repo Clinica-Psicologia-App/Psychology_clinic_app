@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
@@ -54,13 +55,19 @@ class PatientCheckInsPage extends ConsumerWidget {
     );
 
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(
+      loading: () => const PatientHeaderState(
+        title: 'Check-ins',
+        wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
         body: Center(child: BrandLoader()),
       ),
-      error: (_, __) => AppScaffold(
+      error: (_, __) => const PatientHeaderState(
         title: 'Check-ins',
-        accent: AppColors.turquoise,
-        body: const Center(child: Text('Erro ao identificar paciente.')),
+        wide: AppScaffold(
+          title: 'Check-ins',
+          accent: AppColors.turquoise,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
+        body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (patientId) => AppCanopyScaffold(
         // Sem check-in hoje, quem convida é a "página em branco" no topo do
@@ -80,18 +87,13 @@ class PatientCheckInsPage extends ConsumerWidget {
                 icon: const Icon(Icons.edit),
                 label: const Text('Editar a página de hoje'),
               ),
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: patientId,
-                pageTitle: 'CHECK-INS',
-                role: ProfileRole.patient,
-                accentColor: AppColors.turquoise,
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: body),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId,
+            pageTitle: 'Check-ins',
+            role: ProfileRole.patient,
+          ),
+          body: body,
         ),
       ),
     );
@@ -123,43 +125,35 @@ class StaffPatientCheckInsPage extends ConsumerWidget {
     final listAsync = ref.watch(staffPatientCheckInsProvider(ctx));
 
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'CHECK-INS',
-              role: role,
-              accentColor: AppColors.turquoise,
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: AsyncStateBody<List<PatientCheckIn>>(
-              asyncValue: listAsync,
-              onRetry: () => ref.invalidate(staffPatientCheckInsProvider(ctx)),
-              emptyMessage: 'Nenhum check-in registrado pelo paciente.',
-              emptyIcon: Icons.menu_book_outlined,
-              dataBuilder: (items) => RefreshIndicator(
-                onRefresh: () async {
-                  ref.invalidate(staffPatientCheckInsProvider(ctx));
-                  await ref.read(staffPatientCheckInsProvider(ctx).future);
-                },
-                child: _CheckInsList(
-                  items: items,
-                  readOnly: true,
-                  onTap: (c) => context.push(
-                    PatientCheckInRoutes.staffDetail(
-                      role: role,
-                      patientId: patientId,
-                      checkInId: c.id,
-                    ),
-                  ),
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: 'Check-ins',
+          role: role,
+        ),
+        body: AsyncStateBody<List<PatientCheckIn>>(
+          asyncValue: listAsync,
+          onRetry: () => ref.invalidate(staffPatientCheckInsProvider(ctx)),
+          emptyMessage: 'Nenhum check-in registrado pelo paciente.',
+          emptyIcon: Icons.menu_book_outlined,
+          dataBuilder: (items) => RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(staffPatientCheckInsProvider(ctx));
+              await ref.read(staffPatientCheckInsProvider(ctx).future);
+            },
+            child: _CheckInsList(
+              items: items,
+              readOnly: true,
+              onTap: (c) => context.push(
+                PatientCheckInRoutes.staffDetail(
+                  role: role,
+                  patientId: patientId,
+                  checkInId: c.id,
                 ),
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

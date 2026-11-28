@@ -2,6 +2,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
@@ -47,13 +48,19 @@ class PatientTherapyGoalsPage extends ConsumerWidget {
     );
 
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(
+      loading: () => const PatientHeaderState(
+        title: 'Metas',
+        wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
         body: Center(child: BrandLoader()),
       ),
-      error: (_, __) => AppScaffold(
+      error: (_, __) => const PatientHeaderState(
         title: 'Metas',
-        accent: AppColors.purple,
-        body: const Center(child: Text('Erro ao identificar paciente.')),
+        wide: AppScaffold(
+          title: 'Metas',
+          accent: AppColors.purple,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
+        body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (patientId) => AppCanopyScaffold(
         floatingActionButton: FloatingActionButton.extended(
@@ -67,18 +74,13 @@ class PatientTherapyGoalsPage extends ConsumerWidget {
           icon: const Icon(Icons.add),
           label: const Text('Novo objetivo'),
         ),
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: patientId,
-                pageTitle: 'METAS',
-                role: ProfileRole.patient,
-                accentColor: AppColors.purple,
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: body),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId,
+            pageTitle: 'Metas',
+            role: ProfileRole.patient,
+          ),
+          body: body,
         ),
       ),
     );
@@ -113,46 +115,37 @@ class StaffPatientTherapyGoalsPage extends ConsumerWidget {
         icon: const Icon(Icons.add),
         label: const Text('Novo objetivo'),
       ),
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'METAS TERAPÊUTICAS',
-              role: role,
-              accentColor: AppColors.purple,
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: 'Metas terapêuticas',
+          role: role,
+        ),
+        body: AsyncStateBody<List<TherapyGoal>>(
+          asyncValue: listAsync,
+          onRetry: () => ref.invalidate(staffPatientTherapyGoalsProvider(ctx)),
+          emptyMessage: 'Nenhum objetivo registrado para este paciente.',
+          emptyIcon: Icons.flag_outlined,
+          dataBuilder: (items) => RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(staffPatientTherapyGoalsProvider(ctx));
+              await ref.read(staffPatientTherapyGoalsProvider(ctx).future);
+            },
+            child: _GoalsList(
+              goals: items,
+              onTap: (g) async {
+                await context.push(
+                  TherapyGoalRoutes.staffDetail(
+                    role: role,
+                    patientId: patientId,
+                    goalId: g.id,
+                  ),
+                );
+                ref.invalidate(staffPatientTherapyGoalsProvider(ctx));
+              },
             ),
           ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: AsyncStateBody<List<TherapyGoal>>(
-              asyncValue: listAsync,
-              onRetry: () =>
-                  ref.invalidate(staffPatientTherapyGoalsProvider(ctx)),
-              emptyMessage: 'Nenhum objetivo registrado para este paciente.',
-              emptyIcon: Icons.flag_outlined,
-              dataBuilder: (items) => RefreshIndicator(
-                onRefresh: () async {
-                  ref.invalidate(staffPatientTherapyGoalsProvider(ctx));
-                  await ref.read(staffPatientTherapyGoalsProvider(ctx).future);
-                },
-                child: _GoalsList(
-                  goals: items,
-                  onTap: (g) async {
-                    await context.push(
-                      TherapyGoalRoutes.staffDetail(
-                        role: role,
-                        patientId: patientId,
-                        goalId: g.id,
-                      ),
-                    );
-                    ref.invalidate(staffPatientTherapyGoalsProvider(ctx));
-                  },
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -184,6 +177,7 @@ class _GoalsList extends StatelessWidget {
       ),
       children: [
         AppPageHeader(
+          titleInHeader: true,
           title: 'Objetivos da terapia',
           subtitle:
               'Metas acordadas para acompanhar progresso, próximos passos e mudanças importantes ao longo do processo terapêutico.',

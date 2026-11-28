@@ -175,7 +175,7 @@ void main() {
     expect(_content('Avaliação e recursos'), findsOneWidget);
     expect(_content('6 questionários liberados'), findsOneWidget);
     for (final text in [
-      'Carteira e plano terapêutico',
+      'Lista e plano terapêutico',
       'Enviar e acompanhar o aceite',
       'Cadastrar um paciente',
       'Questionários',
@@ -238,7 +238,7 @@ void main() {
       (tester) async {
     await _pump(tester, desk);
     for (final (title, rota, item) in [
-      ('Carteira e plano terapêutico', '/psychologist/patients', 'Pacientes'),
+      ('Lista e plano terapêutico', '/psychologist/patients', 'Pacientes'),
       (
         'Enviar e acompanhar o aceite',
         '/psychologist/patient-invitations',
@@ -499,14 +499,14 @@ void main() {
     expect(find.byType(DesktopSideMenu), findsNothing);
     expect(find.byType(AppCanopyScaffold), findsOneWidget);
     expect(find.text('Meus pacientes'), findsOneWidget);
-    expect(find.text('Carteira e plano terapêutico'), findsNothing);
+    expect(find.text('Lista e plano terapêutico'), findsNothing);
     expect(find.byKey(daContentEntranceKey), findsNothing);
 
     // Redimensionar a janela (web): cruza os 768 px nos dois sentidos.
     tester.view.physicalSize = desk;
     await _settle(tester);
     expect(_menu, findsOneWidget);
-    expect(find.text('Carteira e plano terapêutico'), findsOneWidget);
+    expect(find.text('Lista e plano terapêutico'), findsOneWidget);
     tester.view.physicalSize = phone;
     await _settle(tester);
     expect(_menu, findsNothing);

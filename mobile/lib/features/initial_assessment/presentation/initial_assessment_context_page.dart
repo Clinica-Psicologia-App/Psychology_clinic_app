@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/async_state_body.dart';
 import '../../../shared/widgets/error_banner.dart';
@@ -86,108 +87,96 @@ class _InitialAssessmentContextPageState
     final async = ref.watch(initialAssessmentProvider(_ctx));
 
     return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: widget.patientId,
-              pageTitle: 'CONTEXTO DE VIDA',
-              role: widget.role,
-              accentColor: AppColors.cyan,
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: AsyncStateBody<InitialAssessment>(
-              asyncValue: async,
-              onRetry: () => ref.invalidate(initialAssessmentProvider(_ctx)),
-              dataBuilder: (data) {
-                _initFromData(data);
-                return Stack(
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: widget.patientId,
+          pageTitle: 'Contexto de Vida',
+          role: widget.role,
+        ),
+        body: AsyncStateBody<InitialAssessment>(
+          asyncValue: async,
+          onRetry: () => ref.invalidate(initialAssessmentProvider(_ctx)),
+          dataBuilder: (data) {
+            _initFromData(data);
+            return Stack(
+              children: [
+                ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
                   children: [
-                    ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
-                      children: [
-                        _sectionHeader(
-                          context,
-                          title: 'Contexto de Vida',
-                          icon: Icons.tune_outlined,
-                          accent: AppColors.turquoise,
-                          subtitle:
-                              'Funcionamento e contexto de vida do paciente.',
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).cardColor,
-                              borderRadius: BorderRadius.circular(16),
-                              boxShadow: [
-                                BoxShadow(
-                                  color:
-                                      AppColors.navy.withValues(alpha: 0.07),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: LifeAreaWheelChart(
-                                scores: {
-                                  for (final area in kLifeAreasInOrder)
-                                    area: data.lifeAreaFor(area).score,
-                                },
-                              ),
-                            ),
-                          ),
-                        ),
-                        for (final group in FunctioningGroup.values)
-                          _functioningGroup(context, data, group),
-                      ],
+                    _sectionHeader(
+                      context,
+                      title: 'Contexto de Vida',
+                      icon: Icons.tune_outlined,
+                      accent: AppColors.turquoise,
+                      subtitle: 'Funcionamento e contexto de vida do paciente.',
                     ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: DecoratedBox(
                         decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              AppColors.background.withValues(alpha: 0),
-                              AppColors.background,
-                              AppColors.background,
-                            ],
-                            stops: const [0, 0.4, 1],
-                          ),
+                          color: Theme.of(context).cardColor,
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.navy.withValues(alpha: 0.07),
+                              blurRadius: 10,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
                         ),
-                        child: FilledButton.icon(
-                          onPressed: _saving ? null : _save,
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(52),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: LifeAreaWheelChart(
+                            scores: {
+                              for (final area in kLifeAreasInOrder)
+                                area: data.lifeAreaFor(area).score,
+                            },
                           ),
-                          icon: _saving
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 2),
-                                )
-                              : const Icon(Icons.check),
-                          label:
-                              Text(_saving ? 'Salvando...' : 'Salvar contexto'),
                         ),
                       ),
                     ),
+                    for (final group in FunctioningGroup.values)
+                      _functioningGroup(context, data, group),
                   ],
-                );
-              },
-            ),
-          ),
-        ],
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          AppColors.background.withValues(alpha: 0),
+                          AppColors.background,
+                          AppColors.background,
+                        ],
+                        stops: const [0, 0.4, 1],
+                      ),
+                    ),
+                    child: FilledButton.icon(
+                      onPressed: _saving ? null : _save,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                      ),
+                      icon: _saving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.check),
+                      label: Text(_saving ? 'Salvando...' : 'Salvar contexto'),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

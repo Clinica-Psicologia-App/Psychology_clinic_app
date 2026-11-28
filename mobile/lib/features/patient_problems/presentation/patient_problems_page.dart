@@ -2,6 +2,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
@@ -47,13 +48,19 @@ class PatientProblemsPage extends ConsumerWidget {
     );
 
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(
+      loading: () => const PatientHeaderState(
+        title: 'Problemas',
+        wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
         body: Center(child: BrandLoader()),
       ),
-      error: (_, __) => AppScaffold(
+      error: (_, __) => const PatientHeaderState(
         title: 'Problemas',
-        accent: AppColors.purple,
-        body: const Center(child: Text('Erro ao identificar paciente.')),
+        wide: AppScaffold(
+          title: 'Problemas',
+          accent: AppColors.purple,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
+        body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (patientId) => AppCanopyScaffold(
         floatingActionButton: FloatingActionButton.extended(
@@ -67,18 +74,13 @@ class PatientProblemsPage extends ConsumerWidget {
           icon: const Icon(Icons.add),
           label: const Text('Novo problema'),
         ),
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: patientId,
-                pageTitle: 'PROBLEMAS',
-                role: ProfileRole.patient,
-                accentColor: AppColors.purple,
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: body),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId,
+            pageTitle: 'Problemas',
+            role: ProfileRole.patient,
+          ),
+          body: body,
         ),
       ),
     );
@@ -113,45 +115,37 @@ class StaffPatientProblemsPage extends ConsumerWidget {
         icon: const Icon(Icons.add),
         label: const Text('Novo problema'),
       ),
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'PROBLEMAS CLÍNICOS',
-              role: role,
-              accentColor: AppColors.cyan,
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: 'Problemas clínicos',
+          role: role,
+        ),
+        body: AsyncStateBody<List<PatientProblem>>(
+          asyncValue: listAsync,
+          onRetry: () => ref.invalidate(staffPatientProblemsProvider(ctx)),
+          emptyMessage: 'Nenhum problema registrado para este paciente.',
+          emptyIcon: Icons.report_problem_outlined,
+          dataBuilder: (items) => RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(staffPatientProblemsProvider(ctx));
+              await ref.read(staffPatientProblemsProvider(ctx).future);
+            },
+            child: _ProblemsList(
+              problems: items,
+              onTap: (p) async {
+                await context.push(
+                  PatientProblemRoutes.staffDetail(
+                    role: role,
+                    patientId: patientId,
+                    problemId: p.id,
+                  ),
+                );
+                ref.invalidate(staffPatientProblemsProvider(ctx));
+              },
             ),
           ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: AsyncStateBody<List<PatientProblem>>(
-              asyncValue: listAsync,
-              onRetry: () => ref.invalidate(staffPatientProblemsProvider(ctx)),
-              emptyMessage: 'Nenhum problema registrado para este paciente.',
-              emptyIcon: Icons.report_problem_outlined,
-              dataBuilder: (items) => RefreshIndicator(
-                onRefresh: () async {
-                  ref.invalidate(staffPatientProblemsProvider(ctx));
-                  await ref.read(staffPatientProblemsProvider(ctx).future);
-                },
-                child: _ProblemsList(
-                  problems: items,
-                  onTap: (p) async {
-                    await context.push(
-                      PatientProblemRoutes.staffDetail(
-                        role: role,
-                        patientId: patientId,
-                        problemId: p.id,
-                      ),
-                    );
-                    ref.invalidate(staffPatientProblemsProvider(ctx));
-                  },
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -186,6 +180,7 @@ class _ProblemsList extends StatelessWidget {
       ),
       children: [
         AppPageHeader(
+          titleInHeader: true,
           title: 'Problemas e focos clínicos',
           subtitle:
               'Organize queixas, padrões e temas que estão sendo acompanhados no plano terapêutico.',

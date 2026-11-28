@@ -6,6 +6,7 @@ import 'app_animations.dart';
 import 'app_radius.dart';
 import 'app_spacing.dart';
 import 'app_typography.dart';
+import '../../shared/widgets/app_header/app_header_theme.dart';
 import '../../shared/widgets/desktop_psychologist/desktop_psychologist_shell.dart';
 
 // Superfícies dark — tom slate-azul (menos navy/preto, mais cinza-azulado)
@@ -69,6 +70,7 @@ abstract final class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      extensions: const [AppHeaderTheme.standard],
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.background,
       textTheme: textTheme,
@@ -358,6 +360,7 @@ abstract final class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      extensions: const [AppHeaderTheme.standard],
       colorScheme: colorScheme,
       scaffoldBackgroundColor: _Dark.background,
       textTheme: textTheme,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
@@ -145,27 +146,28 @@ class PatientCheckInDetailPage extends ConsumerWidget {
 
     if (_isPatient) {
       return patientIdAsync.when(
-        loading: () => const AppCanopyScaffold(
+        loading: () => const PatientHeaderState(
+          title: 'Check-ins',
+          wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
           body: Center(child: BrandLoader()),
         ),
-        error: (_, __) => AppScaffold(
+        error: (_, __) => const PatientHeaderState(
           title: 'Check-ins',
-          accent: AppColors.turquoise,
-          body: const Center(child: Text('Erro ao identificar paciente.')),
+          wide: AppScaffold(
+            title: 'Check-ins',
+            accent: AppColors.turquoise,
+            body: Center(child: Text('Erro ao identificar paciente.')),
+          ),
+          body: Center(child: Text('Erro ao identificar paciente.')),
         ),
         data: (myPatientId) => AppCanopyScaffold(
-          body: CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: PatientContextHeader(
-                  patientId: myPatientId,
-                  pageTitle: 'CHECK-INS',
-                  role: ProfileRole.patient,
-                  accentColor: AppColors.turquoise,
-                ),
-              ),
-              SliverFillRemaining(hasScrollBody: true, child: body),
-            ],
+          body: AppHeaderScroll(
+            header: PatientContextHeader(
+              patientId: myPatientId,
+              pageTitle: 'Check-ins',
+              role: ProfileRole.patient,
+            ),
+            body: body,
           ),
         ),
       );

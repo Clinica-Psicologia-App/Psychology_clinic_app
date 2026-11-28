@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/errors/error_mapper.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -201,125 +202,125 @@ class _CreateDailyMonitorPageState
     final patientIdAsync = ref.watch(myPatientIdProvider);
 
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(
+      loading: () => const PatientHeaderState(
+        title: 'Monitor diário',
+        wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
         body: Center(child: BrandLoader()),
       ),
-      error: (_, __) => AppScaffold(
-        title: 'Monitor Diário',
-        accent: AppColors.cyan,
-        body: const Center(child: Text('Erro ao identificar paciente.')),
+      error: (_, __) => const PatientHeaderState(
+        title: 'Monitor diário',
+        wide: AppScaffold(
+          title: 'Monitor Diário',
+          accent: AppColors.cyan,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
+        body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (patientId) => AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: patientId,
-                pageTitle: 'MONITOR DIÁRIO',
-                role: ProfileRole.patient,
-                accentColor: AppColors.cyan,
-              ),
-            ),
-            SliverFillRemaining(
-              hasScrollBody: true,
-              child: Form(
-        key: _formKey,
-        child: MotionReveal(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              AppSpacing.md,
-              AppSpacing.md,
-              AppSpacing.xxl,
-            ),
-            children: [
-              _introHeader(context),
-              const SizedBox(height: 16),
-              _section(
-                context,
-                icon: Icons.mood_outlined,
-                accent: AppColors.cyan,
-                title: 'Estado emocional',
-                subtitle: 'Como você se percebeu emocionalmente hoje.',
-                children: [
-                  TextFormField(
-                    controller: _moodController,
-                    decoration: const InputDecoration(
-                      labelText: 'Humor / estado emocional',
-                      hintText: 'Como você está se sentindo?',
-                    ),
-                    maxLines: 2,
-                    textCapitalization: TextCapitalization.sentences,
-                  ),
-                  const SizedBox(height: 16),
-                  _intensityField(context),
-                ],
-              ),
-              _section(
-                context,
-                icon: Icons.bolt_outlined,
-                accent: AppColors.blue,
-                title: 'Gatilhos e respostas',
-                subtitle: 'O que ativou a emoção e como você respondeu.',
-                children: [
-                  TextFormField(
-                    controller: _triggersController,
-                    decoration: const InputDecoration(
-                      labelText: 'Gatilhos',
-                      hintText: 'Situações ou pensamentos que impactaram',
-                    ),
-                    maxLines: 3,
-                    textCapitalization: TextCapitalization.sentences,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _behaviorsController,
-                    decoration: const InputDecoration(
-                      labelText: 'Comportamentos',
-                      hintText: 'O que você fez ou evitou fazer',
-                    ),
-                    maxLines: 3,
-                    textCapitalization: TextCapitalization.sentences,
-                  ),
-                ],
-              ),
-              _section(
-                context,
-                icon: Icons.sticky_note_2_outlined,
-                accent: AppColors.purple,
-                title: 'Contexto adicional',
-                subtitle: 'Sono, acontecimentos ou qualquer nota útil do dia.',
-                children: [
-                  TextFormField(
-                    controller: _observationsController,
-                    decoration: const InputDecoration(
-                      labelText: 'Observações',
-                      hintText: 'Sono, notas gerais ou contexto do dia',
-                    ),
-                    maxLines: 3,
-                    textCapitalization: TextCapitalization.sentences,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              FilledButton.icon(
-                onPressed: _saving ? null : _save,
-                icon: _saving
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_outlined),
-                label: Text(
-                    widget.isEdit ? 'Salvar alterações' : 'Salvar registro'),
-              ),
-            ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId,
+            pageTitle: 'Monitor diário',
+            role: ProfileRole.patient,
           ),
-        ),
-      ),
+          body: Form(
+            key: _formKey,
+            child: MotionReveal(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.xxl,
+                ),
+                children: [
+                  _introHeader(context),
+                  const SizedBox(height: 16),
+                  _section(
+                    context,
+                    icon: Icons.mood_outlined,
+                    accent: AppColors.cyan,
+                    title: 'Estado emocional',
+                    subtitle: 'Como você se percebeu emocionalmente hoje.',
+                    children: [
+                      TextFormField(
+                        controller: _moodController,
+                        decoration: const InputDecoration(
+                          labelText: 'Humor / estado emocional',
+                          hintText: 'Como você está se sentindo?',
+                        ),
+                        maxLines: 2,
+                        textCapitalization: TextCapitalization.sentences,
+                      ),
+                      const SizedBox(height: 16),
+                      _intensityField(context),
+                    ],
+                  ),
+                  _section(
+                    context,
+                    icon: Icons.bolt_outlined,
+                    accent: AppColors.blue,
+                    title: 'Gatilhos e respostas',
+                    subtitle: 'O que ativou a emoção e como você respondeu.',
+                    children: [
+                      TextFormField(
+                        controller: _triggersController,
+                        decoration: const InputDecoration(
+                          labelText: 'Gatilhos',
+                          hintText: 'Situações ou pensamentos que impactaram',
+                        ),
+                        maxLines: 3,
+                        textCapitalization: TextCapitalization.sentences,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _behaviorsController,
+                        decoration: const InputDecoration(
+                          labelText: 'Comportamentos',
+                          hintText: 'O que você fez ou evitou fazer',
+                        ),
+                        maxLines: 3,
+                        textCapitalization: TextCapitalization.sentences,
+                      ),
+                    ],
+                  ),
+                  _section(
+                    context,
+                    icon: Icons.sticky_note_2_outlined,
+                    accent: AppColors.purple,
+                    title: 'Contexto adicional',
+                    subtitle:
+                        'Sono, acontecimentos ou qualquer nota útil do dia.',
+                    children: [
+                      TextFormField(
+                        controller: _observationsController,
+                        decoration: const InputDecoration(
+                          labelText: 'Observações',
+                          hintText: 'Sono, notas gerais ou contexto do dia',
+                        ),
+                        maxLines: 3,
+                        textCapitalization: TextCapitalization.sentences,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: _saving
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save_outlined),
+                    label: Text(
+                      widget.isEdit ? 'Salvar alterações' : 'Salvar registro',
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
       ),
     );

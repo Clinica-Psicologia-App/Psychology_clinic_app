@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
@@ -96,25 +97,17 @@ class _State extends ConsumerState<InitialAssessmentHistoryTherapistPage> {
     final async = ref.watch(patientHistoryProvider(_ctx));
 
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: widget.patientId,
-              pageTitle: 'HISTÓRICO DE AVALIAÇÕES',
-              role: widget.role,
-              accentColor: AppColors.cyan,
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: AsyncStateBody<PatientHistory>(
-              asyncValue: async,
-              onRetry: () => ref.invalidate(patientHistoryProvider(_ctx)),
-              dataBuilder: _buildList,
-            ),
-          ),
-        ],
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: widget.patientId,
+          pageTitle: 'Histórico de avaliações',
+          role: widget.role,
+        ),
+        body: AsyncStateBody<PatientHistory>(
+          asyncValue: async,
+          onRetry: () => ref.invalidate(patientHistoryProvider(_ctx)),
+          dataBuilder: _buildList,
+        ),
       ),
     );
   }

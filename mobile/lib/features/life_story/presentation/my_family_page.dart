@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/brand_loading.dart';
@@ -106,10 +107,18 @@ class _MyFamilyPageState extends ConsumerState<MyFamilyPage> {
     );
 
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(body: Center(child: BrandLoader())),
-      error: (_, __) => const AppScaffold(
+      loading: () => const PatientHeaderState(
         title: 'Minha Família',
-        accent: AppColors.cyan,
+        wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
+        body: Center(child: BrandLoader()),
+      ),
+      error: (_, __) => const PatientHeaderState(
+        title: 'Minha Família',
+        wide: AppScaffold(
+          title: 'Minha Família',
+          accent: AppColors.cyan,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
         body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (patientId) => AppCanopyScaffold(
@@ -125,34 +134,29 @@ class _MyFamilyPageState extends ConsumerState<MyFamilyPage> {
                 ),
           orElse: () => null,
         ),
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: patientId,
-                pageTitle: 'MINHA FAMÍLIA',
-                role: ProfileRole.patient,
-                accentColor: AppColors.cyan,
-                actions: [
-                  if (familyAsync.valueOrNull?.isNotEmpty == true)
-                    PatientHeaderActionBtn(
-                      icon: Icons.account_tree_outlined,
-                      label: 'Diagrama',
-                      onTap: () => context.push(
-                        LifeStoryRoutes.genogramDiagramPatient,
-                        extra: patientId,
-                      ),
-                    ),
-                  PatientHeaderActionBtn(
-                    icon: Icons.help_outline_rounded,
-                    label: 'Tutorial',
-                    onTap: () => _startTour(force: true),
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId,
+            pageTitle: 'Minha Família',
+            role: ProfileRole.patient,
+            actions: [
+              if (familyAsync.valueOrNull?.isNotEmpty == true)
+                PatientHeaderActionBtn(
+                  icon: Icons.account_tree_outlined,
+                  label: 'Diagrama',
+                  onTap: () => context.push(
+                    LifeStoryRoutes.genogramDiagramPatient,
+                    extra: patientId,
                   ),
-                ],
+                ),
+              PatientHeaderActionBtn(
+                icon: Icons.help_outline_rounded,
+                label: 'Tutorial',
+                onTap: () => _startTour(force: true),
               ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: body),
-          ],
+            ],
+          ),
+          body: body,
         ),
       ),
     );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_animations.dart';
 import '../../../core/theme/app_breakpoints.dart';
 import '../../../core/theme/app_colors.dart';
@@ -260,10 +261,10 @@ class _PatientDetailsBodyState extends State<_PatientDetailsBody> {
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
+          SliverAppHeader(
+            header: PatientContextHeader(
               patientId: patient.id,
-              pageTitle: 'FICHA DO PACIENTE',
+              pageTitle: 'Ficha do paciente',
               role: role,
               actions: [
                 if (role == ProfileRole.psychologist)
@@ -272,15 +273,12 @@ class _PatientDetailsBodyState extends State<_PatientDetailsBody> {
                   PatientHeaderActionBtn(
                     label: 'Dados cadastrais',
                     icon: Icons.badge_outlined,
-                    solid: true,
-                    flex: 2,
                     onTap: _openRegistration,
                   )
                 else if (canEdit)
                   PatientHeaderActionBtn(
                     label: 'Editar paciente',
                     icon: Icons.edit_outlined,
-                    solid: true,
                     onTap: () => _push(
                       PatientRoutes.edit(role, patient.id),
                       extra: patient,

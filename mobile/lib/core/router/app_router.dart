@@ -6,6 +6,7 @@ import '../../features/patient_invitations/presentation/accept_patient_invitatio
 import '../../features/auth/presentation/login_page.dart';
 import '../../features/auth/presentation/patient_home_page.dart';
 import '../../features/auth/presentation/psychologist_home_page.dart';
+import '../../features/auth/presentation/psychologist_library_page.dart';
 import '../../features/platform_admin/presentation/platform_admin_home_page.dart';
 import '../../features/platform_admin/presentation/patient_overview_page.dart';
 import '../../features/auth/presentation/splash_page.dart';
@@ -483,6 +484,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: 'questionnaires',
                 builder: (_, __) => const PsychologistQuestionnairesPage(),
+              ),
+              GoRoute(
+                path: 'library',
+                builder: (_, __) => const PsychologistLibraryPage(),
               ),
               ...psychoeducationPsychologistRoutes(),
               ...patientInvitationRoutesFor(ProfileRole.psychologist),

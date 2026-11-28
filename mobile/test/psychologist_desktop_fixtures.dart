@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:terapia_esquema/core/theme/app_theme.dart';
 import 'package:terapia_esquema/features/auth/presentation/psychologist_home_page.dart';
+import 'package:terapia_esquema/features/auth/presentation/psychologist_library_page.dart';
 import 'package:terapia_esquema/features/auth/providers/auth_providers.dart';
 import 'package:terapia_esquema/features/clinic_entitlements/domain/clinic_feature_entitlement.dart';
 import 'package:terapia_esquema/features/clinic_entitlements/providers/clinic_entitlements_providers.dart';
@@ -359,6 +360,10 @@ GoRouter psiRouter(
                 GoRoute(
                   path: 'questionnaires',
                   builder: (_, __) => const PsychologistQuestionnairesPage(),
+                ),
+                GoRoute(
+                  path: 'library',
+                  builder: (_, __) => const PsychologistLibraryPage(),
                 ),
                 GoRoute(
                   path: 'patient-invitations',

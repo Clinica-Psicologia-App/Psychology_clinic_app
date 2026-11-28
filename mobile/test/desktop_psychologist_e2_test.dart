@@ -497,7 +497,7 @@ void main() {
   testWidgets('menu marca Pacientes e a barra não reanima ao voltar',
       (tester) async {
     await _pump(tester, desk, location: '/psychologist');
-    await tester.tap(find.text('Carteira e plano terapêutico'));
+    await tester.tap(find.text('Lista e plano terapêutico'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
     // Tela com barra própria: uma única entrada, só no conteúdo.

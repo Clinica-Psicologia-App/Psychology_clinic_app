@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_page_header.dart';
 import '../../../core/theme/app_colors.dart';
@@ -70,37 +71,29 @@ class StaffPatientClinicalDashboardPage extends ConsumerWidget {
     final dataAsync = ref.watch(staffClinicalDashboardProvider(ctx));
 
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'PAINEL CLÍNICO',
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: 'Painel clínico',
+          role: role,
+        ),
+        body: AsyncStateBody<ClinicalDashboardData>(
+          asyncValue: dataAsync,
+          onRetry: () => ref.invalidate(staffClinicalDashboardProvider(ctx)),
+          dataBuilder: (data) => RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(staffClinicalDashboardProvider(ctx));
+              await ref.read(staffClinicalDashboardProvider(ctx).future);
+            },
+            child: DashboardHomePage(
+              data: data,
               role: role,
-              accentColor: AppColors.blue,
+              patientId: patientId,
+              onRefresh: () =>
+                  ref.invalidate(staffClinicalDashboardProvider(ctx)),
             ),
           ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: AsyncStateBody<ClinicalDashboardData>(
-              asyncValue: dataAsync,
-              onRetry: () => ref.invalidate(staffClinicalDashboardProvider(ctx)),
-              dataBuilder: (data) => RefreshIndicator(
-                onRefresh: () async {
-                  ref.invalidate(staffClinicalDashboardProvider(ctx));
-                  await ref.read(staffClinicalDashboardProvider(ctx).future);
-                },
-                child: DashboardHomePage(
-                  data: data,
-                  role: role,
-                  patientId: patientId,
-                  onRefresh: () =>
-                      ref.invalidate(staffClinicalDashboardProvider(ctx)),
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -138,6 +131,7 @@ class DashboardHomePage extends StatelessWidget {
             sliver: SliverToBoxAdapter(
               child: AppPageHeader(
                 icon: Icons.dashboard_customize_outlined,
+                titleInHeader: true,
                 title: 'Dashboard clínico',
                 subtitle: isStaff
                     ? 'Síntese técnica dos instrumentos, sinais recentes e focos ativos para apoiar a formulação do caso.'

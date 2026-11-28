@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/error_banner.dart';
@@ -64,53 +65,44 @@ class DevelopmentalSynthesisPage extends ConsumerWidget {
     final contextAsync = ref.watch(familyContextForPatientProvider(patientId));
 
     return AppCanopyScaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
-              patientId: patientId,
-              pageTitle: 'SÍNTESE DESENVOLVIMENTAL',
-              role: role,
-              accentColor: AppColors.cyan,
-            ),
-          ),
-          SliverFillRemaining(
-            hasScrollBody: true,
-            child: timelineAsync.when(
-              loading: () => const BrandLoader(),
-              error: (e, _) => Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: OutlinedButton(
-                    onPressed: () =>
-                        ref.invalidate(timelineForPatientProvider(patientId)),
-                    child: const Text('Tentar de novo'),
-                  ),
-                ),
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: 'Síntese desenvolvimental',
+          role: role,
+        ),
+        body: timelineAsync.when(
+          loading: () => const BrandLoader(),
+          error: (e, _) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: OutlinedButton(
+                onPressed: () =>
+                    ref.invalidate(timelineForPatientProvider(patientId)),
+                child: const Text('Tentar de novo'),
               ),
-              data: (events) {
-                final people =
-                    familyAsync.asData?.value ?? const <FamilyPerson>[];
-                final famContext =
-                    contextAsync.asData?.value ?? const FamilyContext();
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-                  children: [
-                    _intro(),
-                    _blockExperiences(events),
-                    _blockPeople(context, people),
-                    _blockNeeds(events, people),
-                    _blockFamilyContext(famContext),
-                    _blockPatterns(famContext),
-                    _blockMeanings(events),
-                    _blockPresentImpact(events),
-                    _HypothesesSection(patientId: patientId),
-                  ],
-                );
-              },
             ),
           ),
-        ],
+          data: (events) {
+            final people = familyAsync.asData?.value ?? const <FamilyPerson>[];
+            final famContext =
+                contextAsync.asData?.value ?? const FamilyContext();
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+              children: [
+                _intro(),
+                _blockExperiences(events),
+                _blockPeople(context, people),
+                _blockNeeds(events, people),
+                _blockFamilyContext(famContext),
+                _blockPatterns(famContext),
+                _blockMeanings(events),
+                _blockPresentImpact(events),
+                _HypothesesSection(patientId: patientId),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

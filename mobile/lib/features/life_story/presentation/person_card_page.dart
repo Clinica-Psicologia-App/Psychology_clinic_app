@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_scaffold.dart';
@@ -93,25 +94,28 @@ class PersonCardPage extends ConsumerWidget {
     );
 
     return patientIdAsync.when(
-      loading: () => const AppCanopyScaffold(body: Center(child: BrandLoader())),
-      error: (_, __) => const AppScaffold(
+      loading: () => const PatientHeaderState(
         title: 'Minha Família',
-        accent: AppColors.cyan,
+        wide: AppCanopyScaffold(body: Center(child: BrandLoader())),
+        body: Center(child: BrandLoader()),
+      ),
+      error: (_, __) => const PatientHeaderState(
+        title: 'Minha Família',
+        wide: AppScaffold(
+          title: 'Minha Família',
+          accent: AppColors.cyan,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
         body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (patientId) => AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: PatientContextHeader(
-                patientId: patientId,
-                pageTitle: 'MINHA FAMÍLIA',
-                role: ProfileRole.patient,
-                accentColor: AppColors.cyan,
-              ),
-            ),
-            SliverFillRemaining(hasScrollBody: true, child: body),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId,
+            pageTitle: 'Minha Família',
+            role: ProfileRole.patient,
+          ),
+          body: body,
         ),
       ),
     );

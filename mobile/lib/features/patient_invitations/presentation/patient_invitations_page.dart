@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/errors/error_mapper.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -73,12 +74,10 @@ class _PatientInvitationsPageState
             StaffSectionStat(
               value: '$pendingCount',
               label: 'Pendentes',
-              accent: const Color(0xFFFBBF24),
             ),
             StaffSectionStat(
               value: '$acceptedCount',
               label: 'Aceitos',
-              accent: const Color(0xFF00D4C9),
             ),
             StaffSectionStat(
               value: '$totalCount',
@@ -116,32 +115,13 @@ class _PatientInvitationsPageState
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             // ── Header ───────────────────────────────────────────────────
-            SliverToBoxAdapter(
-              child: StaffSectionHeader(
+            SliverAppHeader(
+              header: StaffSectionHeader(
+                role: widget.role,
                 navTitle: 'Convites',
                 eyebrow: 'CONVITES DE PACIENTES',
-                headline: Builder(
-                  builder: (ctx) {
-                    final theme = Theme.of(ctx);
-                    return RichText(
-                      text: TextSpan(
-                        style: theme.textTheme.headlineLarge?.copyWith(
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                          height: 1.1,
-                        ),
-                        children: const [
-                          TextSpan(
-                            text: 'Convites',
-                            style: TextStyle(color: Color(0xFF00D4C9)),
-                          ),
-                          TextSpan(text: '\nde pacientes'),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-                onBack: () => context.pop(),
+                highlight: 'Convites',
+                headline: ' de pacientes',
                 onRefresh: () =>
                     ref.read(patientInvitationsListProvider.notifier).refresh(),
                 stats: stats,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_breakpoints.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_scaffold.dart';
@@ -70,16 +71,15 @@ class PatientRegistrationPage extends ConsumerWidget {
           return CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
-              SliverToBoxAdapter(
-                child: PatientContextHeader(
+              SliverAppHeader(
+                header: PatientContextHeader(
                   patientId: patient.id,
-                  pageTitle: 'DADOS CADASTRAIS',
+                  pageTitle: 'Dados cadastrais',
                   role: role,
                   actions: [
                     PatientHeaderActionBtn(
                       label: 'Editar paciente',
                       icon: Icons.edit_outlined,
-                      solid: true,
                       onTap: () => context.push(
                         PatientRoutes.edit(role, patient.id),
                         extra: patient,

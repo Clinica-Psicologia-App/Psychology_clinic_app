@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/brand_loading.dart';
@@ -146,24 +147,28 @@ class _DeepenRelationshipFlowPageState
     );
 
     return patientIdAsync.when(
-      loading: () =>
-          const AppCanopyScaffold(body: Center(child: BrandLoader())),
-      error: (_, __) => const AppScaffold(
-        title: 'Minha Família',
-        accent: AppColors.cyan,
-        body: Center(child: Text('Erro ao identificar paciente.')),
+      loading: () => PatientHeaderState(
+        title: widget.person.fullName,
+        wide: const AppCanopyScaffold(body: Center(child: BrandLoader())),
+        body: const Center(child: BrandLoader()),
+      ),
+      error: (_, __) => PatientHeaderState(
+        title: widget.person.fullName,
+        wide: const AppScaffold(
+          title: 'Minha Família',
+          accent: AppColors.cyan,
+          body: Center(child: Text('Erro ao identificar paciente.')),
+        ),
+        body: const Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (patientId) => AppCanopyScaffold(
-        body: Column(
-          children: [
-            PatientContextHeader(
-              patientId: patientId,
-              pageTitle: widget.person.fullName.toUpperCase(),
-              role: ProfileRole.patient,
-              accentColor: AppColors.cyan,
-            ),
-            Expanded(child: content),
-          ],
+        body: AppHeaderScroll(
+          header: PatientContextHeader(
+            patientId: patientId,
+            pageTitle: widget.person.fullName,
+            role: ProfileRole.patient,
+          ),
+          body: content,
         ),
       ),
     );

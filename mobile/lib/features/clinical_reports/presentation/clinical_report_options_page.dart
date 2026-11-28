@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:printing/printing.dart';
 
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/errors/app_exception.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/errors/error_mapper.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
@@ -117,12 +117,11 @@ class _ClinicalReportOptionsPageState
     return AppCanopyScaffold(
       body: CustomScrollView(
         slivers: [
-          SliverToBoxAdapter(
-            child: PatientContextHeader(
+          SliverAppHeader(
+            header: PatientContextHeader(
               patientId: widget.patientId,
-              pageTitle: 'RELATÓRIO CLÍNICO',
+              pageTitle: 'Relatório clínico',
               role: widget.role,
-              accentColor: AppColors.blue,
             ),
           ),
           SliverToBoxAdapter(
@@ -135,6 +134,7 @@ class _ClinicalReportOptionsPageState
             children: [
               AppPageHeader(
                 icon: Icons.picture_as_pdf_outlined,
+                titleInHeader: true,
                 title: 'Relatório clínico',
                 subtitle:
                     'Monte um PDF com as seções úteis para discussão clínica, supervisão ou acompanhamento do caso.',

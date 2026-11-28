@@ -455,6 +455,7 @@ class _ShareToggleState extends ConsumerState<_ShareToggle> {
           .read(personalityAssessmentRepositoryProvider)
           .setShared(id: widget.assessmentId, shared: value);
       ref.invalidate(personalityAssessmentByIdProvider(widget.assessmentId));
+      ref.invalidate(personalityAssessmentsProvider);
     } catch (e) {
       if (mounted) showErrorBanner(context, e);
     } finally {

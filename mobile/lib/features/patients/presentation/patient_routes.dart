@@ -60,6 +60,10 @@ abstract final class PatientRoutes {
   static String registration(ProfileRole role, String patientId) =>
       '${detail(role, patientId)}/registration';
 
+  /// O que o paciente vê no app (só a psicóloga).
+  static String releases(ProfileRole role, String patientId) =>
+      '${detail(role, patientId)}/releases';
+
   static String invitationList(ProfileRole role) =>
       PatientInvitationRoutes.list(role);
 

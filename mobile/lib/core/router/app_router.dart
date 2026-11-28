@@ -70,6 +70,7 @@ import '../../features/patients/presentation/patient_details_page.dart';
 import '../../features/patients/presentation/patient_registration_page.dart';
 import '../../features/patients/presentation/patient_picker_page.dart';
 import '../../features/patients/presentation/patient_routes.dart';
+import '../../features/patients/presentation/releases/releases_page.dart';
 import '../../features/patients/presentation/patients_page.dart';
 import '../../features/patient_invitations/presentation/create_patient_invitation_page.dart';
 import '../../features/patient_invitations/presentation/patient_invitation_routes.dart';
@@ -620,6 +621,13 @@ List<RouteBase> _staffPatientRoutes(ProfileRole role) {
             patientId: state.pathParameters['patientId']!,
           ),
           routes: [
+            if (role == ProfileRole.psychologist)
+              GoRoute(
+                path: 'releases',
+                builder: (_, state) => ReleasesPage(
+                  patientId: state.pathParameters['patientId']!,
+                ),
+              ),
             GoRoute(
               path: 'edit',
               builder: (_, state) => EditPatientPage(

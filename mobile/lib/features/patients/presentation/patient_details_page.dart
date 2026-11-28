@@ -27,6 +27,7 @@ import '../domain/patient.dart';
 import '../domain/patient_vitals.dart';
 import '../providers/patients_providers.dart';
 import 'patient_routes.dart';
+import 'releases/releases_entry_card.dart';
 import 'widgets/desktop_patient_file.dart';
 import 'widgets/future_modules_section.dart';
 import 'widgets/patient_context_header.dart';
@@ -313,6 +314,14 @@ class _PatientDetailsBodyState extends State<_PatientDetailsBody> {
             // Identificação resumida: o nome e a situação já estão no
             // cabeçalho; o resto dos dados fica em "Dados cadastrais".
             PatientIdentificationSummary(patient: patient),
+            const SizedBox(height: AppSpacing.md),
+            ReleasesEntryCard(
+              patientId: patient.id,
+              fullName: patient.fullName,
+              onTap: _navigating
+                  ? null
+                  : () => _push(PatientRoutes.releases(role, patient.id)),
+            ),
             const SizedBox(height: AppSpacing.md),
             if (needsInvite) ...[
               AppInfoCard(

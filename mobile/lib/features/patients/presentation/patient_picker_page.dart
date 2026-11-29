@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_empty_state.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/clay_card.dart';
+import '../../../shared/widgets/desktop_admin/desktop_admin_kit.dart';
 import '../../profile/domain/profile_role.dart';
 import '../../questionnaires/presentation/questionnaire_routes.dart';
 import '../../results/presentation/result_routes.dart';
@@ -57,10 +58,19 @@ class _PatientPickerPageState extends ConsumerState<PatientPickerPage> {
         PatientSelectionIntent.none ||
         PatientSelectionIntent.formulation =>
           PatientRoutes.detail(widget.role, patient.id),
-        PatientSelectionIntent.questionnaires => QuestionnaireRoutes.list(
-            role: widget.role,
-            patientId: patient.id,
-          ),
+        // No celular, "Liberar para paciente" libera mesmo: abre Liberações
+        // com a folha dos questionários. A partir de 768 px segue como era.
+        PatientSelectionIntent.questionnaires =>
+          widget.role == ProfileRole.psychologist &&
+                  !isDesktopAdminWidth(context)
+              ? PatientRoutes.releasesWithQuestionnaires(
+                  widget.role,
+                  patient.id,
+                )
+              : QuestionnaireRoutes.list(
+                  role: widget.role,
+                  patientId: patient.id,
+                ),
         PatientSelectionIntent.results => ResultRoutes.list(
             role: widget.role,
             patientId: patient.id,

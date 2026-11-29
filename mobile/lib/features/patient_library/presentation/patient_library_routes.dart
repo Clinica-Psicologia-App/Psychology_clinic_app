@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import '../../profile/domain/profile_role.dart';
+import 'patient_library_hub_page.dart';
 import 'patient_library_page.dart';
 import 'patient_library_work_page.dart';
 import 'staff_library_catalog_page.dart';
@@ -8,6 +9,9 @@ import 'staff_library_work_page.dart';
 
 /// Rotas da Biblioteca (paciente + catálogo clínico do psicólogo).
 abstract final class PatientLibraryRoutes {
+  /// "Biblioteca" do paciente: recursos liberados e filmes e séries.
+  static const hub = '/patient/library';
+
   static const patient = '/patient/library-stream';
 
   static String patientWork(String indicationId) =>
@@ -29,6 +33,10 @@ abstract final class PatientLibraryRoutes {
 
 List<RouteBase> patientLibraryRoutes() {
   return [
+    GoRoute(
+      path: 'library',
+      builder: (_, __) => const PatientLibraryHubPage(),
+    ),
     GoRoute(
       path: 'library-stream',
       builder: (_, __) => const PatientLibraryPage(),

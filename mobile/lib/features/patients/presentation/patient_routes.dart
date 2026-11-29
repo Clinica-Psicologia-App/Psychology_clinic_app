@@ -64,6 +64,17 @@ abstract final class PatientRoutes {
   static String releases(ProfileRole role, String patientId) =>
       '${detail(role, patientId)}/releases';
 
+  /// Nome e valor do parâmetro que abre "Liberações" já com os questionários.
+  static const releasesOpenParam = 'abrir';
+  static const releasesOpenQuestionnaires = 'questionarios';
+
+  static String releasesWithQuestionnaires(
+    ProfileRole role,
+    String patientId,
+  ) =>
+      '${releases(role, patientId)}'
+      '?$releasesOpenParam=$releasesOpenQuestionnaires';
+
   static String invitationList(ProfileRole role) =>
       PatientInvitationRoutes.list(role);
 

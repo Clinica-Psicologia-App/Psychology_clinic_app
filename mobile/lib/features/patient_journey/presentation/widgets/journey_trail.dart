@@ -997,8 +997,13 @@ class _SupportNodeButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isRecommended = step.recommendedByTherapistName != null;
-    final base =
-        isRecommended ? const Color(0xFF0EA5E9) : const Color(0xFFD97706);
+    // Bloqueado tem a mesma cara dos nós principais: cinza e com cadeado.
+    final locked = step.availability == JourneyStepAvailability.blocked;
+    final base = locked
+        ? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.75)
+        : isRecommended
+            ? const Color(0xFF0EA5E9)
+            : const Color(0xFFD97706);
     // Mesma gramática dos nós principais: branco, fio fino, ícone colorido.
     // behavior: opaque pelo mesmo motivo do nó principal — sem isso, o
     // Container decorado sozinho não reivindica o toque.
@@ -1011,10 +1016,12 @@ class _SupportNodeButton extends StatelessWidget {
           Container(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.88),
+              color: Colors.white.withValues(alpha: locked ? 0.70 : 0.88),
               border: Border.all(
-                color: base.withValues(alpha: 0.26),
-                width: 1.4,
+                color: locked
+                    ? theme.colorScheme.outline.withValues(alpha: 0.55)
+                    : base.withValues(alpha: 0.26),
+                width: locked ? 1.2 : 1.4,
               ),
               boxShadow: [
                 BoxShadow(
@@ -1028,6 +1035,31 @@ class _SupportNodeButton extends StatelessWidget {
               child: Icon(step.icon, size: 25, color: base),
             ),
           ),
+          if (locked)
+            Positioned(
+              right: -2,
+              top: -1,
+              child: Container(
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: theme.colorScheme.shadow.withValues(alpha: 0.10),
+                      blurRadius: 4,
+                    ),
+                  ],
+                ),
+                child: Icon(
+                  Icons.lock_outline_rounded,
+                  size: 11,
+                  color: theme.colorScheme.onSurfaceVariant,
+                  semanticLabel: JourneyStepAvailability.blocked.label,
+                ),
+              ),
+            ),
           if (isRecommended)
             Positioned(
               right: -2,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:terapia_esquema/features/auth/presentation/role_home_shell.dart';
+import 'package:terapia_esquema/features/auth/presentation/widgets/home_library_section.dart';
 import 'package:terapia_esquema/features/auth/providers/auth_providers.dart';
 import 'package:terapia_esquema/features/clinic_entitlements/domain/clinic_feature_entitlement.dart';
 import 'package:terapia_esquema/features/clinic_entitlements/providers/clinic_entitlements_providers.dart';
@@ -38,10 +39,9 @@ void main() {
     expect(find.text('Ver todos'), findsOneWidget);
     expect(find.text('Roberto Paciente'), findsOneWidget);
     expect(find.text('Maria Paciente'), findsOneWidget);
-    // Os destinos antigos foram para a barra de baixo e a Biblioteca.
-    for (final text in ['Resultados', 'Recursos terapêuticos']) {
-      expect(find.text(text), findsNothing);
-    }
+    // O menu antigo saiu; os recursos só aparecem na Biblioteca do fim.
+    expect(find.text('Resultados'), findsNothing);
+    _onlyInLibrary('Recursos terapêuticos');
   });
 
   testWidgets('"Liberar para paciente" não está mais na tela inicial',
@@ -57,7 +57,7 @@ void main() {
     await _pumpHome(tester);
 
     // Rótulos do painel antigo e as iniciais dos dias da semana.
-    expect(find.text('Questionários'), findsNothing);
+    _onlyInLibrary('Questionários');
     expect(find.text('D'), findsNothing);
     expect(find.text('T'), findsNothing);
   });
@@ -78,6 +78,15 @@ void main() {
 
     expect(find.byType(AvatarArtwork), findsWidgets);
   });
+}
+
+/// [text] aparece uma única vez, como atalho da Biblioteca.
+void _onlyInLibrary(String text) {
+  expect(find.text(text), findsOneWidget);
+  expect(
+      find.descendant(
+          of: find.byType(HomeLibrarySection), matching: find.text(text)),
+      findsOneWidget);
 }
 
 /// O início tem movimento contínuo no cabeçalho: `pumpAndSettle` não

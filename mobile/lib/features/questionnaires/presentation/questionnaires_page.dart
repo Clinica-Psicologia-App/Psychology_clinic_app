@@ -10,7 +10,6 @@ import '../../../shared/widgets/app_page_header.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
-import '../../../shared/widgets/error_banner.dart';
 import '../../clinical_dashboard/presentation/widgets/clinical_dashboard_widgets.dart';
 import '../../clinical_dashboard/providers/clinical_dashboard_providers.dart';
 import '../../coach/domain/coach_step.dart';
@@ -26,6 +25,8 @@ import 'questionnaire_route_helpers.dart';
 import 'questionnaire_routes.dart';
 import 'widgets/questionnaire_list_tile.dart';
 import '../../../shared/widgets/brand_loading.dart';
+import '../../patients/presentation/releases/releases_actions.dart';
+import '../../patients/presentation/releases/releases_summary.dart';
 import '../../patients/presentation/widgets/patient_context_header.dart';
 
 class QuestionnairesPage extends ConsumerStatefulWidget {
@@ -419,7 +420,7 @@ class _QuestionnairesPageState extends ConsumerState<QuestionnairesPage> {
                   footer: isStaff
                       ? _ReleaseToggle(
                           patientId: patientId,
-                          questionnaireId: q.id,
+                          questionnaire: q,
                           released: releasedIds.contains(q.id),
                         )
                       : null,
@@ -469,17 +470,17 @@ class _QuestionnairesPageState extends ConsumerState<QuestionnairesPage> {
 }
 
 /// Controle de liberação por paciente (visão do psicólogo): libera/revoga a
-/// atribuição do questionário. Só o que estiver "Liberado" aparece para o
-/// paciente responder.
+/// atribuição do questionário, sempre com a confirmação da tela Liberações.
+/// Só o que estiver "Liberado" aparece para o paciente responder.
 class _ReleaseToggle extends ConsumerStatefulWidget {
   const _ReleaseToggle({
     required this.patientId,
-    required this.questionnaireId,
+    required this.questionnaire,
     required this.released,
   });
 
   final String patientId;
-  final String questionnaireId;
+  final Questionnaire questionnaire;
   final bool released;
 
   @override
@@ -489,20 +490,35 @@ class _ReleaseToggle extends ConsumerStatefulWidget {
 class _ReleaseToggleState extends ConsumerState<_ReleaseToggle> {
   bool _busy = false;
 
+  /// Há uma confirmação aberta ou uma gravação em andamento.
+  bool _pending = false;
+
   Future<void> _toggle() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      await ref.read(assignQuestionnaireProvider.notifier).setReleased(
-            patientId: widget.patientId,
-            questionnaireId: widget.questionnaireId,
-            released: !widget.released,
-          );
-    } catch (e) {
-      if (mounted) showErrorBanner(context, e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    if (_pending) return;
+    _pending = true;
+    // A lista pode se refazer durante a gravação; o aviso não depende dela.
+    final messenger = ScaffoldMessenger.of(context);
+    final notice = await confirmAndApply(
+      context,
+      patientId: widget.patientId,
+      kind: ReleaseKind.questionnaires,
+      item: ReleaseItem(
+        id: widget.questionnaire.id,
+        title: widget.questionnaire.name,
+        released: widget.released,
+      ),
+      onConfirmed: () {
+        if (mounted) setState(() => _busy = true);
+      },
+    );
+    _pending = false;
+    if (notice != null && messenger.mounted) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(notice.message),
+        backgroundColor: notice.failed ? AppColors.error : null,
+      ));
     }
+    if (mounted) setState(() => _busy = false);
   }
 
   @override

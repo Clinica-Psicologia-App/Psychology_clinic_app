@@ -98,20 +98,31 @@ class _PatientDetailsPageState extends ConsumerState<PatientDetailsPage> {
         .startTour(context, _tour(), force: force);
   }
 
+  /// Dispara o tour uma vez, quando o paciente e o resumo já chegaram: o
+  /// resumo fica vazio até carregar, e o destaque precisa de alvo.
+  void _maybeStartTour() {
+    if (!_tourEnabled || _tourRequested || !mounted) return;
+    final id = widget.patientId;
+    if (ref.read(patientDetailProvider(id)).valueOrNull == null) return;
+    if (!ref.read(patientVitalsProvider(id)).hasValue) return;
+    _tourRequested = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _startTour())
+      ..ensureVisualUpdate();
+  }
+
   @override
   Widget build(BuildContext context) {
     final asyncPatient = ref.watch(patientDetailProvider(widget.patientId));
 
-    // _PatientVitalsSummary retorna SizedBox.shrink() enquanto o provider não
-    // resolve → aguarda vitais antes de disparar para o spotlight ter alvo.
-    final vitalsReady = !_tourEnabled
-        ? true
-        : ref.watch(patientVitalsProvider(widget.patientId)).hasValue;
-
-    if (_tourEnabled && !_tourRequested && asyncPatient.hasValue &&
-        asyncPatient.value != null && vitalsReady) {
-      _tourRequested = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _startTour());
+    // Só avisa o tour: observar o resumo aqui remontaria a ficha inteira no
+    // meio da troca de tela.
+    if (_tourEnabled) {
+      ref.listen(
+        patientVitalsProvider(widget.patientId),
+        (_, __) => _maybeStartTour(),
+      );
+      _maybeStartTour();
     }
 
     // Psicóloga a partir de 768 px: a ficha de desktop, com a própria barra.

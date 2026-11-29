@@ -37,13 +37,10 @@ class _AssignResourceToPatientPageState
 
   @override
   Widget build(BuildContext context) {
-    final resourceAsync = ref.watch(
-      FutureProvider(
-        (ref) => ref
-            .read(therapyResourcesRepositoryProvider)
-            .getResourceById(widget.resourceId),
-      ),
-    );
+    // Um provider por recurso: criar um a cada desenho relia sem parar e a
+    // tela nunca saía do carregando.
+    final resourceAsync =
+        ref.watch(therapyResourceDetailProvider(widget.resourceId));
     final patientAsync = ref.watch(patientDetailProvider(widget.patientId));
 
     return AppScaffold(

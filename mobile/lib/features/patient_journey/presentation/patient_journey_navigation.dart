@@ -46,7 +46,8 @@ Future<void> navigateFromJourneyStep(
     case JourneyStepId.dailyMonitor:
       await context.push(DailyMonitorRoutes.patientList);
     case JourneyStepId.library:
-      await context.push(PatientLibraryRoutes.patient);
+      // Recursos liberados (o que a trilha mede) e filmes e séries.
+      await context.push(PatientLibraryRoutes.hub);
     case JourneyStepId.results:
       // Lista de resultados liberados; o dashboard de gráficos é acessível
       // a partir dela.

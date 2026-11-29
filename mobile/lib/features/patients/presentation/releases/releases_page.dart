@@ -26,9 +26,17 @@ String releaseName(String? fullName) {
 
 /// "Liberações" de um paciente: o que ele vê no app, num lugar só.
 class ReleasesPage extends ConsumerStatefulWidget {
-  const ReleasesPage({super.key, required this.patientId});
+  const ReleasesPage({
+    super.key,
+    required this.patientId,
+    this.openQuestionnaires = false,
+  });
 
   final String patientId;
+
+  /// Abre a folha "Questionários" assim que ela puder ser mostrada (atalho
+  /// "Liberar para paciente").
+  final bool openQuestionnaires;
 
   @override
   ConsumerState<ReleasesPage> createState() => _ReleasesPageState();
@@ -40,6 +48,37 @@ class _ReleasesPageState extends ConsumerState<ReleasesPage> {
 
   /// Há uma confirmação aberta ou uma gravação em andamento.
   bool _pending = false;
+
+  ProviderSubscription<ReleasesSummary>? _opening;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.openQuestionnaires) return;
+    // Espera o plano e a lista: fora do plano não há o que abrir (a tela
+    // mostra o bloqueio).
+    _opening = ref.listenManual(
+      patientReleasesProvider(widget.patientId),
+      (_, summary) {
+        final category = summary.of(ReleaseKind.questionnaires);
+        if (!category.blocked && category.list == null) return;
+        _opening?.close();
+        _opening = null;
+        if (category.blocked) return;
+        WidgetsBinding.instance
+          ..addPostFrameCallback((_) {
+            if (!mounted) return;
+            showReleaseItems(
+              context,
+              patientId: widget.patientId,
+              kind: ReleaseKind.questionnaires,
+            );
+          })
+          ..ensureVisualUpdate();
+      },
+      fireImmediately: true,
+    );
+  }
 
   Future<void> _toggle(ReleaseKind kind, ReleaseItem item) async {
     if (_pending) return;

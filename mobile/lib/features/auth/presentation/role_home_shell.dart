@@ -22,6 +22,7 @@ import '../../../shared/widgets/clinical_module_card.dart';
 import '../../../shared/widgets/desktop_admin/desktop_admin_home.dart';
 import '../../../shared/widgets/desktop_admin/desktop_admin_kit.dart';
 import '../../../shared/widgets/desktop_psychologist/desktop_psychologist_home.dart';
+import '../../../shared/widgets/psychologist_mobile/psychologist_mobile_shell.dart';
 import '../../../shared/widgets/responsive_content.dart';
 import '../../clinic_entitlements/domain/clinic_feature_entitlement.dart';
 import '../../clinic_entitlements/providers/clinic_entitlements_providers.dart';
@@ -33,6 +34,7 @@ import '../../mental_map/presentation/mental_map_routes.dart';
 import '../../patient_check_ins/presentation/patient_check_in_routes.dart';
 import '../../patient_check_ins/providers/patient_check_ins_providers.dart';
 import '../../patient_journey/presentation/patient_journey_routes.dart';
+import '../../patient_library/presentation/patient_library_routes.dart';
 import '../../personality_assessment/presentation/personality_assessment_routes.dart';
 import '../../personality_assessment/providers/personality_assessment_providers.dart';
 import '../../patient_invitations/domain/patient_invitation.dart';
@@ -54,8 +56,8 @@ import '../../results/providers/results_providers.dart';
 import '../../therapy_goals/domain/therapy_goal_status.dart';
 import '../../therapy_goals/presentation/therapy_goal_routes.dart';
 import '../../therapy_goals/providers/therapy_goals_providers.dart';
-import '../../therapy_resources/presentation/therapy_resource_routes.dart';
 import '../providers/auth_providers.dart';
+import 'widgets/home_library_section.dart';
 import '../../../shared/widgets/brand_loading.dart';
 
 /// Acentos por finalidade no workspace.
@@ -123,7 +125,7 @@ class RoleHomeShell extends ConsumerWidget {
     );
 
     if (desktop) return body;
-    return AppCanopyScaffold(
+    final scaffold = AppCanopyScaffold(
       body: body,
       // Psicóloga no celular: cadastrar fica sempre à mão no início.
       floatingActionButton: role == ProfileRole.psychologist &&
@@ -139,6 +141,10 @@ class RoleHomeShell extends ConsumerWidget {
             )
           : null,
     );
+    // O início da psicóloga é tela de primeiro nível: guarda o lugar do menu.
+    return role == ProfileRole.psychologist
+        ? PsychologistMenuSpace(child: scaffold)
+        : scaffold;
   }
 }
 
@@ -253,7 +259,7 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
           const CoachStep(
             id: 'barra',
             text:
-                'Na barra de baixo ficam Pacientes, Convites e a Biblioteca, com os questionários e os recursos terapêuticos. Para cadastrar, toque em Novo paciente.',
+                'Na barra de baixo ficam o Início e os Convites. A Biblioteca, com os questionários e os recursos terapêuticos, está no fim do Início. Para cadastrar, toque em Novo paciente.',
             pose: MascotPose.celebrate,
           ),
       ],
@@ -417,7 +423,7 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
                                   'e seu processo terapêutico.',
                               accentColor: const Color(0xFF1D9E75),
                               onTap: () => context.push(
-                                TherapyResourceRoutes.patientList,
+                                PatientLibraryRoutes.hub,
                               ),
                             ),
                           ),
@@ -480,8 +486,8 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
   }
 }
 
-/// Corpo do início da psicóloga no celular: notificações e os pacientes em
-/// destaque (a navegação fica na barra de baixo).
+/// Corpo do início da psicóloga no celular: notificações, os pacientes em
+/// destaque e, no fim, a Biblioteca.
 class _PsychologistWorkspace extends ConsumerWidget {
   const _PsychologistWorkspace({required this.patientsSectionKey});
 
@@ -504,6 +510,11 @@ class _PsychologistWorkspace extends ConsumerWidget {
               summary: _patientsMenuSubtitle(patients, invitations),
             ),
           ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        const MotionReveal(
+          delay: Duration(milliseconds: 280),
+          child: HomeLibrarySection(),
         ),
         // Folga para o botão "Novo paciente" não cobrir o último cartão.
         const SizedBox(height: 72),

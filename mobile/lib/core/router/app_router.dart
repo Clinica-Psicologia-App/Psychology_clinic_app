@@ -626,6 +626,9 @@ List<RouteBase> _staffPatientRoutes(ProfileRole role) {
                 path: 'releases',
                 builder: (_, state) => ReleasesPage(
                   patientId: state.pathParameters['patientId']!,
+                  openQuestionnaires: state.uri.queryParameters[
+                          PatientRoutes.releasesOpenParam] ==
+                      PatientRoutes.releasesOpenQuestionnaires,
                 ),
               ),
             GoRoute(

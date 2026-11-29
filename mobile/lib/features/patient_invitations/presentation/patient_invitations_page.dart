@@ -14,6 +14,7 @@ import '../../../shared/widgets/async_state_body.dart';
 import '../../../shared/widgets/brand_loading.dart';
 import '../../../shared/widgets/desktop_admin/desktop_admin_kit.dart';
 import '../../../shared/widgets/desktop_psychologist/desktop_psychologist_shell.dart';
+import '../../../shared/widgets/psychologist_mobile/psychologist_mobile_shell.dart';
 import '../../patients/presentation/widgets/staff_section_header.dart';
 import '../../profile/domain/profile_role.dart';
 import '../domain/create_patient_invitation_request.dart';
@@ -106,7 +107,7 @@ class _PatientInvitationsPageState
       );
     }
 
-    return AppCanopyScaffold(
+    final page = AppCanopyScaffold(
       body: RefreshIndicator(
         onRefresh: () async =>
             ref.read(patientInvitationsListProvider.notifier).refresh(),
@@ -226,6 +227,9 @@ class _PatientInvitationsPageState
         ),
       ),
     );
+    // Para a psicóloga no celular é tela de primeiro nível: guarda o lugar do
+    // menu inferior (nas outras situações não muda nada).
+    return PsychologistMenuSpace(child: page);
   }
 
   /// Menu ⋯: só o convite pendente tem.

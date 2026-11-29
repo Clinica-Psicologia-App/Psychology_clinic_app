@@ -2,27 +2,33 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../features/auth/presentation/psychologist_library_page.dart';
+import '../../../core/theme/app_animations.dart';
 import '../../../features/patient_invitations/presentation/patient_invitation_routes.dart';
 import '../../../features/patient_invitations/providers/patient_invitations_providers.dart';
-import '../../../features/patients/presentation/patient_routes.dart';
 import '../../../features/profile/domain/profile_role.dart';
-import '../../../core/theme/app_colors.dart';
 import '../desktop_psychologist/desktop_psychologist_shell.dart';
+import 'app_bottom_menu.dart';
 
 const _role = ProfileRole.psychologist;
 
-/// Os quatro destinos da barra de baixo (celular).
+/// Os dois destinos do menu inferior (celular). Pacientes abre por "Ver
+/// todos" e a Biblioteca fica no fim do início.
 List<String> get _destinations => [
       kPsychologistHomeLocation,
-      PatientRoutes.list(_role),
       PatientInvitationRoutes.list(_role),
-      PsychologistLibraryPage.location,
     ];
 
-/// Casca da psicóloga no celular (< 768 px): barra de baixo nas telas de
-/// primeiro nível. Nas demais (ficha, formulários, escolha de paciente) ela
+/// O mesmo tempo da troca de tela do tema.
+const _transition = Duration(milliseconds: 300);
+
+/// Casca da psicóloga no celular (< 768 px): menu inferior nas telas de
+/// primeiro nível. Nas demais (ficha, formulários, escolha de paciente) ele
 /// não aparece.
+///
+/// As telas ocupam sempre a altura toda e as de primeiro nível reservam o
+/// espaço do menu ([PsychologistMenuSpace]); por isso nenhuma muda de tamanho
+/// no meio de uma troca. O menu fica por cima e sai ou volta junto com a
+/// tela, como se fosse parte dela.
 class PsychologistMobileShell extends StatefulWidget {
   const PsychologistMobileShell({super.key, required this.child});
 
@@ -34,82 +40,199 @@ class PsychologistMobileShell extends StatefulWidget {
       _PsychologistMobileShellState();
 }
 
-class _PsychologistMobileShellState extends State<PsychologistMobileShell> {
+class _PsychologistMobileShellState extends State<PsychologistMobileShell>
+    with SingleTickerProviderStateMixin {
   /// Destino da tela aberta; nulo fora do primeiro nível.
   int? _selected;
+
+  /// Último destino: é o que o menu mostra enquanto sai.
+  int _shown = 0;
+
+  /// 0 = menu no lugar; 1 = fora da tela.
+  late final AnimationController _leave =
+      AnimationController(vsync: this, duration: _transition);
+
+  /// Quanto a tela que entra já cobriu o menu (as curvas da troca de tela).
+  late final Animation<double> _opacity = Tween<double>(begin: 1, end: 0)
+      .animate(CurvedAnimation(
+    parent: _leave,
+    curve: AppAnimations.enterCurve,
+    reverseCurve: AppAnimations.exitCurve,
+  ));
+
+  /// O recuo da tela que fica embaixo, o mesmo da troca de tela.
+  late final Animation<Offset> _offset =
+      Tween<Offset>(begin: Offset.zero, end: const Offset(-0.04, 0)).animate(
+    CurvedAnimation(parent: _leave, curve: AppAnimations.standardCurve),
+  );
+
+  GoRouterDelegate? _delegate;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final delegate = GoRouter.of(context).routerDelegate;
+    if (delegate == _delegate) return;
+    _delegate?.removeListener(_onRoute);
+    _delegate = delegate..addListener(_onRoute);
+    // A primeira tela já nasce com o menu no lugar (ou sem ele).
+    _read();
+    _leave.value = _selected == null ? 1 : 0;
+  }
+
+  @override
+  void dispose() {
+    _delegate?.removeListener(_onRoute);
+    _leave.dispose();
+    super.dispose();
+  }
+
+  void _read() {
+    final matches = _delegate!.currentConfiguration;
+    if (matches.isEmpty) return;
+    _selected = _destinationOf(matches);
+    _shown = _selected ?? _shown;
+  }
+
+  void _onRoute() {
+    if (!mounted) return;
+    setState(_read);
+    final hide = _selected == null;
+    if (!AppAnimations.shouldAnimate(context)) {
+      _leave.value = hide ? 1 : 0;
+    } else if (hide) {
+      _leave.forward();
+    } else {
+      _leave.reverse();
+    }
+  }
 
   int? _destinationOf(RouteMatchList matches) {
     final top = matches.last;
     // Uma tela de fora (Perfil) por cima da casca não muda o que está atrás.
     if (!isPsychologistLocation(top.matchedLocation)) return _selected;
-    final extra =
-        top is ImperativeRouteMatch ? top.matches.extra : matches.extra;
-    // A lista aberta por um atalho é a escolha de paciente, não a de gestão.
-    if (extra is PatientSelectionIntent &&
-        extra != PatientSelectionIntent.none) {
-      return null;
-    }
     final index = _destinations.indexOf(top.matchedLocation);
     return index < 0 ? null : index;
   }
 
   @override
   Widget build(BuildContext context) {
-    final router = GoRouter.of(context);
-    return ListenableBuilder(
-      listenable: router.routerDelegate,
-      builder: (context, _) {
-        final matches = router.routerDelegate.currentConfiguration;
-        if (matches.isNotEmpty) _selected = _destinationOf(matches);
-        final media = MediaQuery.of(context);
-        // Com o teclado aberto a barra sai, como ficaria atrás dele.
-        final selected = media.viewInsets.bottom > 0 ? null : _selected;
-        // Sem um Scaffold por fora: avisos e botões flutuantes continuam
-        // sendo os de cada tela.
-        return ColoredBox(
-          color: Theme.of(context).scaffoldBackgroundColor,
-          child: Column(
-            children: [
-              Expanded(
-                child: MediaQuery(
-                  // A área de baixo do aparelho passa a ser da barra.
-                  data: selected == null
-                      ? media
-                      : media.removePadding(removeBottom: true),
-                  child: widget.child,
-                ),
+    // Com o teclado aberto o menu sai na hora, como ficaria atrás dele.
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // Sem um Scaffold por fora: avisos e botões flutuantes continuam
+    // sendo os de cada tela.
+    return ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: Stack(
+        children: [
+          // Cada um na sua camada: mover o menu não repinta a tela.
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: _MenuScope(
+                height: keyboard ? 0 : AppBottomMenu.heightOf(context),
+                child: widget.child,
               ),
-              if (selected != null)
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: _leave,
                 // A barra de status fica no topo: aqui só vale o recuo de
                 // baixo (senão a barra cresce).
-                MediaQuery.removePadding(
+                child: MediaQuery.removePadding(
                   context: context,
                   removeTop: true,
-                  child: _BottomBar(
-                    selected: selected,
+                  child: _Menu(
+                    selected: _shown,
                     onSelected: (index) {
-                      if (index != selected) router.go(_destinations[index]);
+                      if (index != _selected) {
+                        GoRouter.of(context).go(_destinations[index]);
+                      }
                     },
                   ),
                 ),
-            ],
+                builder: (context, menu) {
+                  final leaving = _selected == null;
+                  if (keyboard || (leaving && _leave.value == 1)) {
+                    return const SizedBox.shrink();
+                  }
+                  // Saindo, não recebe toque nem é lido.
+                  return IgnorePointer(
+                    ignoring: leaving,
+                    child: ExcludeSemantics(
+                      excluding: leaving,
+                      child: SlideTransition(
+                        position: _offset,
+                        child: FadeTransition(opacity: _opacity, child: menu),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 }
 
-class _BottomBar extends ConsumerWidget {
-  const _BottomBar({required this.selected, required this.onSelected});
+/// Quanto o menu inferior ocupa nas telas da casca.
+class _MenuScope extends InheritedWidget {
+  const _MenuScope({required this.height, required super.child});
+
+  final double height;
+
+  @override
+  bool updateShouldNotify(_MenuScope old) => old.height != height;
+}
+
+/// Reserva, numa tela de primeiro nível, o espaço do menu inferior. O espaço é
+/// da tela (e não da casca), para ela ter o mesmo tamanho com o menu saindo,
+/// voltando ou parado. Fora da casca (desktop, admin) não ocupa nada.
+class PsychologistMenuSpace extends StatelessWidget {
+  const PsychologistMenuSpace({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final height =
+        context.dependOnInheritedWidgetOfExactType<_MenuScope>()?.height ?? 0;
+    final media = MediaQuery.of(context);
+    return ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: Column(
+        children: [
+          Expanded(
+            child: MediaQuery(
+              // A área de baixo do aparelho passa a ser do menu.
+              data: height == 0
+                  ? media
+                  : media.removePadding(removeBottom: true),
+              child: child,
+            ),
+          ),
+          SizedBox(height: height),
+        ],
+      ),
+    );
+  }
+}
+
+/// O menu inferior com o contador de convites.
+class _Menu extends ConsumerWidget {
+  const _Menu({required this.selected, required this.onSelected});
 
   final int selected;
   final ValueChanged<int> onSelected;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     // O mesmo número de convites aguardando aceite do cabeçalho.
     final pending = ref
             .watch(patientInvitationsListProvider)
@@ -117,82 +240,26 @@ class _BottomBar extends ConsumerWidget {
             ?.where((invitation) => invitation.isPending)
             .length ??
         0;
-    const radius = BorderRadius.vertical(top: Radius.circular(22));
 
-    Widget badge(Widget icon) => Badge(
-          isLabelVisible: pending > 0,
-          label: Text('$pending'),
-          backgroundColor: AppColors.warningContainer,
-          textColor: AppColors.onWarningContainer,
-          child: icon,
-        );
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.navy.withValues(alpha: 0.1),
-            blurRadius: 20,
-            offset: const Offset(0, -6),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: NavigationBarTheme(
-          data: NavigationBarTheme.of(context).copyWith(
-            backgroundColor: scheme.surface,
-            indicatorColor: AppColors.blue.withValues(alpha: 0.18),
-            iconTheme: WidgetStateProperty.resolveWith(
-              (states) => IconThemeData(
-                size: 24,
-                color: states.contains(WidgetState.selected)
-                    ? AppColors.blue
-                    : scheme.onSurfaceVariant,
-              ),
-            ),
-            labelTextStyle: WidgetStateProperty.resolveWith(
-              (states) => theme.textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: states.contains(WidgetState.selected)
-                    ? scheme.onSurface
-                    : scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          // Rótulos param em 1,3 para caber nos quatro destinos.
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.3,
-            child: NavigationBar(
-              selectedIndex: selected,
-              onDestinationSelected: onSelected,
-              destinations: [
-                const NavigationDestination(
-                  icon: Icon(Icons.home_outlined),
-                  selectedIcon: Icon(Icons.home),
-                  label: 'Início',
-                ),
-                const NavigationDestination(
-                  icon: Icon(Icons.people_outline),
-                  selectedIcon: Icon(Icons.people),
-                  label: 'Pacientes',
-                ),
-                NavigationDestination(
-                  icon: badge(const Icon(Icons.mark_email_unread_outlined)),
-                  selectedIcon: badge(const Icon(Icons.mark_email_unread)),
-                  label: 'Convites',
-                ),
-                const NavigationDestination(
-                  icon: Icon(Icons.library_books_outlined),
-                  selectedIcon: Icon(Icons.library_books),
-                  label: 'Biblioteca',
-                ),
-              ],
-            ),
-          ),
+    return AppBottomMenu(
+      selected: selected,
+      onSelected: onSelected,
+      items: [
+        const AppBottomMenuItem(
+          label: 'Início',
+          constellation: AppConstellation.home,
         ),
-      ),
+        AppBottomMenuItem(
+          label: 'Convites',
+          constellation: AppConstellation.mail,
+          badge: pending,
+          semanticsLabel: switch (pending) {
+            0 => 'Convites',
+            1 => 'Convites, 1 pendente',
+            _ => 'Convites, $pending pendentes',
+          },
+        ),
+      ],
     );
   }
 }

@@ -23,6 +23,22 @@ class PsychologistLibraryPage extends StatelessWidget {
 
   static const _role = ProfileRole.psychologist;
 
+  // Destinos das três entradas, os mesmos da seção "Biblioteca" do início.
+  static void openQuestionnaires(BuildContext context) =>
+      context.push(QuestionnaireRoutes.psychologistCatalog);
+
+  /// Como antes: escolhe o paciente e abre os recursos.
+  static void openResources(BuildContext context) => context.push(
+        PatientRoutes.list(_role),
+        extra: PatientSelectionIntent.therapyResources,
+      );
+
+  /// O mesmo destino do antigo atalho "Resultados".
+  static void openResults(BuildContext context) => context.push(
+        PatientRoutes.list(_role),
+        extra: PatientSelectionIntent.results,
+      );
+
   @override
   Widget build(BuildContext context) {
     return AppCanopyScaffold(
@@ -48,9 +64,7 @@ class PsychologistLibraryPage extends StatelessWidget {
                       accent: AppColors.purple,
                       title: 'Questionários',
                       subtitle: 'Instrumentos e liberação',
-                      onTap: () => context.push(
-                        QuestionnaireRoutes.psychologistCatalog,
-                      ),
+                      onTap: () => openQuestionnaires(context),
                     ),
                     _Entry(
                       icon: Icons.library_books_outlined,
@@ -58,11 +72,7 @@ class PsychologistLibraryPage extends StatelessWidget {
                       title: 'Recursos terapêuticos',
                       subtitle: 'Materiais e exercícios',
                       delay: const Duration(milliseconds: 55),
-                      // Como antes: escolhe o paciente e abre os recursos.
-                      onTap: () => context.push(
-                        PatientRoutes.list(_role),
-                        extra: PatientSelectionIntent.therapyResources,
-                      ),
+                      onTap: () => openResources(context),
                     ),
                     _Entry(
                       icon: Icons.insights_outlined,
@@ -70,11 +80,7 @@ class PsychologistLibraryPage extends StatelessWidget {
                       title: 'Resultados dos questionários',
                       subtitle: 'Respostas e revisão',
                       delay: const Duration(milliseconds: 110),
-                      // O mesmo destino do antigo atalho "Resultados".
-                      onTap: () => context.push(
-                        PatientRoutes.list(_role),
-                        extra: PatientSelectionIntent.results,
-                      ),
+                      onTap: () => openResults(context),
                     ),
                   ],
                 ),

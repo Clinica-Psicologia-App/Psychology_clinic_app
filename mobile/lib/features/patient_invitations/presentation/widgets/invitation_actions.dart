@@ -44,6 +44,8 @@ class InvitationMenu extends StatelessWidget {
       );
     }
     return PopupMenuButton<InvitationAction>(
+      // Por cima de tudo, inclusive do menu inferior da psicóloga.
+      useRootNavigator: true,
       icon: const Icon(Icons.more_horiz),
       iconSize: 20,
       padding: EdgeInsets.zero,

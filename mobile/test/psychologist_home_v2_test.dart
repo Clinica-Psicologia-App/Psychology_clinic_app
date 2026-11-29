@@ -66,6 +66,25 @@ Object? _extra() => _router.routerDelegate.currentConfiguration.last
         _router.configuration, _router.routerDelegate.currentConfiguration)
     .extra;
 
+/// Quantos halos o menu está desenhando: a respiração da troca.
+int _halos(WidgetTester tester) {
+  final paint = find.descendant(
+      of: _bar,
+      matching:
+          find.byWidgetPredicate((w) => w is CustomPaint && w.painter != null));
+  final canvas = TestRecordingCanvas();
+  tester
+      .widget<CustomPaint>(paint)
+      .painter!
+      .paint(canvas, tester.getSize(paint));
+  return canvas.invocations
+      .map((recorded) => recorded.invocation)
+      .where((call) =>
+          call.memberName == #drawCircle &&
+          (call.positionalArguments[2] as Paint).shader != null)
+      .length;
+}
+
 int _selected(WidgetTester tester) =>
     tester.widget<AppBottomMenu>(_bar).selected;
 
@@ -457,20 +476,22 @@ void main() {
       await tester.tap(_inBar('Convites'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
-      // No meio do salto nenhum rótulo está aceso.
+      // O rótulo já trocou; a respiração está no meio.
       expect(_weight(tester, 'Início'), FontWeight.w600);
-      expect(_weight(tester, 'Convites'), FontWeight.w600);
+      expect(_weight(tester, 'Convites'), FontWeight.w700);
+      expect(_halos(tester), 1);
       expect(tester.state(_bar), same(state));
       await _settle(tester);
-      expect(_weight(tester, 'Convites'), FontWeight.w700);
+      expect(_halos(tester), 0);
 
       await tester.tap(find.byTooltip('Voltar'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
       expect(_weight(tester, 'Convites'), FontWeight.w600);
-      expect(_weight(tester, 'Início'), FontWeight.w600);
-      await _settle(tester);
       expect(_weight(tester, 'Início'), FontWeight.w700);
+      expect(_halos(tester), 1);
+      await _settle(tester);
+      expect(_halos(tester), 0);
       expect(tester.takeException(), isNull);
     });
 

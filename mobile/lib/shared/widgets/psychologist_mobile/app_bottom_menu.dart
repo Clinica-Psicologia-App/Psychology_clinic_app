@@ -7,7 +7,7 @@ import '../../../core/theme/app_animations.dart';
 import '../../../core/theme/app_colors.dart';
 
 /// Desenho em constelação de um destino: pontos em volta do centro, ligações
-/// e a estrela principal (de onde sai e onde pousa a estrela cadente).
+/// e a estrela principal (a que ganha um halo quando o destino está ativo).
 enum AppConstellation {
   home(
     points: [
@@ -70,13 +70,28 @@ const double _radius = 14;
 const double _badgeTop = 3;
 const double _badgeLeft = 9;
 
-// Estrela cadente, azul → turquesa.
-const _starTail = Color(0xFF3B82F6);
-const _starMid = Color(0xFF1A9BD0);
-const _starHead = AppColors.turquoise;
-const _starEdge = Color(0xFF0E7490);
-const _spark = Color(0xFF5EEAD4);
-const _sparkEdge = AppColors.cyan;
+/// Quanto os anéis da troca podem passar da borda de cima.
+const double _reach = 20;
+
+// A troca é uma respiração ("Respiro com ondas"); os momentos são frações dela.
+/// Até aqui o destino antigo apaga e o novo acende.
+const double _settleEnd = .28;
+
+/// Pico da inspiração; daqui em diante o ícone expira.
+const double _inhaleEnd = .3;
+
+/// Quanto o ícone novo cresce no pico.
+const double _growth = .12;
+
+/// Os dois anéis que saem ao expirar: começo, fim e cor.
+const _ripples = [
+  (.3, .8, AppColors.turquoise),
+  (.4, .94, AppColors.blue),
+];
+
+// Halo claro em volta do ícone.
+const _haloTurquoise = Color(0xFF5EEAD4);
+const _haloBlue = Color(0xFF93C5FD);
 
 /// Cores do menu. O tema claro é a paleta "Branca" aprovada.
 class _Palette {
@@ -86,6 +101,7 @@ class _Palette {
     required this.activeIcon,
     required this.activeLabel,
     required this.inactive,
+    this.glow = 1,
   });
 
   final Color surface;
@@ -93,6 +109,9 @@ class _Palette {
   final Color activeIcon;
   final Color activeLabel;
   final Color inactive;
+
+  /// Força do halo e dos anéis (menor no escuro, onde a luz clara estoura).
+  final double glow;
 
   static _Palette of(ThemeData theme) => theme.brightness == Brightness.dark
       ? _Palette(
@@ -102,6 +121,7 @@ class _Palette {
           // Azul claro: o escuro não lê sobre a superfície escura.
           activeLabel: const Color(0xFF60A5FA),
           inactive: theme.colorScheme.onSurfaceVariant,
+          glow: .45,
         )
       : _Palette(
           surface: theme.colorScheme.surface,
@@ -114,43 +134,81 @@ class _Palette {
 
 double _seg(double p, double from, double to) =>
     ((p - from) / (to - from)).clamp(0.0, 1.0);
-double _inOut(double t) => t * t * (3 - 2 * t);
-double _out(double t) => 1 - math.pow(1 - t, 3).toDouble();
-double _back(double t) =>
-    1 +
-    2.70158 * math.pow(t - 1, 3).toDouble() +
-    1.70158 * math.pow(t - 1, 2).toDouble();
 
-/// Um quadro da troca: de qual destino se sai, para qual se vai e em que
-/// ponto (0 a 1) ela está.
+/// De 0 a 1 em meia onda de seno.
+double _wave(double t) => (1 - math.cos(math.pi * t.clamp(0.0, 1.0))) / 2;
+
+/// Inspira até o pico e expira: 0 → 1 → 0.
+double _breath(double p) => p < _inhaleEnd
+    ? _wave(p / _inhaleEnd)
+    : 1 - _wave((p - _inhaleEnd) / (1 - _inhaleEnd));
+
+/// Quanto do estado de partida já ficou para trás.
+double _settled(double p) => _wave(_seg(p, 0, _settleEnd));
+
+/// Como um destino aparece num instante: quanto está aceso e o tamanho.
 @immutable
-class _Scene {
-  const _Scene(this.from, this.to, this.p);
+class _Look {
+  const _Look(this.lit, [this.scale = 1]);
 
-  final int from;
-  final int to;
+  final double lit;
+  final double scale;
+}
+
+/// A luz de uma respiração interrompida, parada no ponto [p] e sumindo.
+@immutable
+class _Echo {
+  const _Echo(this.index, this.p, this.strength);
+
+  final int index;
   final double p;
+  final double strength;
+}
 
-  bool get moving => from != to && p < 1;
+/// Uma troca: para qual destino se vai e como o menu estava quando ela
+/// começou. Assim um toque no meio de outra troca continua de onde estava.
+@immutable
+class _Change {
+  const _Change.rest(this.to)
+      : start = null,
+        echoes = const [];
 
-  /// Quanto o destino [i] está aceso: o antigo apaga, o novo acende no pouso.
-  double lit(int i) {
-    if (!moving) return i == to ? 1 : 0;
-    if (i == from) return 1 - _inOut(_seg(p, 0, .24));
-    if (i == to) return _inOut(_seg(p, .72, .9));
-    return 0;
+  const _Change._(this.to, List<_Look> this.start, this.echoes);
+
+  final int to;
+
+  /// Cada destino no começo da troca; nulo no menu parado desde o início.
+  final List<_Look>? start;
+
+  final List<_Echo> echoes;
+
+  /// O destino [i] no ponto [p] (0 a 1) da troca.
+  _Look look(int i, double p) {
+    final end = i == to ? 1.0 : 0.0;
+    final from = start?[i];
+    if (from == null) return _Look(end);
+    final settled = _settled(p);
+    var scale = ui.lerpDouble(from.scale, 1, settled)!;
+    if (i == to) scale = math.max(scale, 1 + _growth * _breath(p));
+    return _Look(ui.lerpDouble(from.lit, end, settled)!, scale);
   }
 
-  /// Tamanho do halo (passa um pouco de 1 ao acender).
-  double halo(int i) =>
-      moving && i == to ? math.max(0, _back(_seg(p, .72, .94))) : lit(i);
-
-  @override
-  bool operator ==(Object other) =>
-      other is _Scene && other.from == from && other.to == to && other.p == p;
-
-  @override
-  int get hashCode => Object.hash(from, to, p);
+  /// A troca para [next] a partir do que está na tela no ponto [p] desta.
+  _Change toward(int next, double p, int count) {
+    final left = 1 - _settled(p);
+    return _Change._(
+      next,
+      [for (var i = 0; i < count; i++) look(i, p)],
+      [
+        if (p < 1) ...[
+          for (final echo in echoes)
+            if (echo.strength * left > .01)
+              _Echo(echo.index, echo.p, echo.strength * left),
+          if (start != null) _Echo(to, p, 1),
+        ],
+      ],
+    );
+  }
 }
 
 /// Centro da constelação do destino [i] numa barra de largura [width].
@@ -158,8 +216,10 @@ Offset _center(int i, int count, double width) =>
     Offset(width * (i + .5) / count, _iconCenterY);
 
 /// Menu inferior: fundo claro, um ícone em constelação por destino e, na
-/// troca, uma estrela cadente que salta por cima do menu até o novo destino.
-/// Com "reduzir movimento" a troca é direta.
+/// troca, o ícone novo respira uma vez com um halo e dois anéis suaves. O
+/// rótulo e o destino marcado mudam no próprio toque. Os anéis passam um pouco
+/// da borda de cima, sem pegar o toque do que está ali. Com "reduzir movimento"
+/// a troca é direta.
 class AppBottomMenu extends StatefulWidget {
   const AppBottomMenu({
     super.key,
@@ -172,8 +232,8 @@ class AppBottomMenu extends StatefulWidget {
   final int selected;
   final ValueChanged<int> onSelected;
 
-  /// Duração da troca.
-  static const duration = Duration(milliseconds: 500);
+  /// Duração da respiração.
+  static const duration = Duration(milliseconds: 950);
 
   /// Altura que o menu ocupa, já com a área segura de baixo.
   static double heightOf(BuildContext context) =>
@@ -199,14 +259,19 @@ class _AppBottomMenuState extends State<AppBottomMenu>
     duration: AppBottomMenu.duration,
     value: 1,
   );
-  late int _from = widget.selected;
+  late _Change _change = _Change.rest(widget.selected);
 
   @override
   void didUpdateWidget(AppBottomMenu oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.selected == widget.selected) return;
-    _from = oldWidget.selected;
-    if (AppAnimations.shouldAnimate(context)) {
+    final resized = oldWidget.items.length != widget.items.length;
+    if (!resized && oldWidget.selected == widget.selected) return;
+    if (!resized && AppAnimations.shouldAnimate(context)) {
+      _change = _change.toward(
+        widget.selected,
+        _controller.value,
+        widget.items.length,
+      );
       _controller.forward(from: 0);
     } else {
       _finish();
@@ -223,7 +288,7 @@ class _AppBottomMenuState extends State<AppBottomMenu>
   }
 
   void _finish() {
-    _from = widget.selected;
+    _change = _Change.rest(widget.selected);
     _controller.value = 1;
   }
 
@@ -260,56 +325,55 @@ class _AppBottomMenuState extends State<AppBottomMenu>
               ),
               child: Material(
                 type: MaterialType.transparency,
-                child: SafeArea(
-                  top: false,
-                  child: SizedBox(
-                    height: height,
-                    child: AnimatedBuilder(
-                      animation: _controller,
-                      builder: (context, _) {
-                        final scene = _Scene(
-                          _from,
-                          widget.selected,
-                          _controller.value,
-                        );
-                        // Nada é recortado: a estrela passa por cima do que
-                        // está acima da barra (inclusive o botão flutuante),
-                        // porque a barra é pintada depois da tela.
-                        return CustomPaint(
-                          painter: _ConstellationPainter(
-                            scene: scene,
-                            shapes: [
-                              for (final item in widget.items)
-                                item.constellation,
-                            ],
-                            palette: palette,
+                child: Stack(
+                  fit: StackFit.passthrough,
+                  clipBehavior: Clip.none,
+                  children: [
+                    // Ícones e luz numa camada só deles, que sobe além da
+                    // barra: a animação repinta apenas isto, sem remontar
+                    // nada, e o toque passa direto.
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: -_reach,
+                      bottom: 0,
+                      child: IgnorePointer(
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            painter: _ConstellationPainter(
+                              progress: _controller,
+                              change: _change,
+                              shapes: [
+                                for (final item in widget.items)
+                                  item.constellation,
+                              ],
+                              palette: palette,
+                            ),
                           ),
-                          foregroundPainter: _ShootingStarPainter(
-                            scene: scene,
-                            shapes: [
-                              for (final item in widget.items)
-                                item.constellation,
-                            ],
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (final (i, item) in widget.items.indexed)
-                                Expanded(
-                                  child: _Destination(
-                                    item: item,
-                                    selected: i == widget.selected,
-                                    lit: scene.lit(i),
-                                    palette: palette,
-                                    onTap: () => widget.onSelected(i),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        );
-                      },
+                        ),
+                      ),
                     ),
-                  ),
+                    SafeArea(
+                      top: false,
+                      child: SizedBox(
+                        height: height,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final (i, item) in widget.items.indexed)
+                              Expanded(
+                                child: _Destination(
+                                  item: item,
+                                  selected: i == widget.selected,
+                                  palette: palette,
+                                  onTap: () => widget.onSelected(i),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -325,14 +389,12 @@ class _Destination extends StatefulWidget {
   const _Destination({
     required this.item,
     required this.selected,
-    required this.lit,
     required this.palette,
     required this.onTap,
   });
 
   final AppBottomMenuItem item;
   final bool selected;
-  final double lit;
   final _Palette palette;
   final VoidCallback onTap;
 
@@ -347,13 +409,13 @@ class _DestinationState extends State<_Destination> {
   Widget build(BuildContext context) {
     final item = widget.item;
     final palette = widget.palette;
-    final on = widget.lit > .5;
+    final on = widget.selected;
     final style = Theme.of(context).textTheme.labelSmall!.copyWith(
           fontSize: _labelSize,
           height: _labelLine / _labelSize,
           letterSpacing: .2,
           fontWeight: on ? FontWeight.w700 : FontWeight.w600,
-          color: Color.lerp(palette.inactive, palette.activeLabel, widget.lit),
+          color: on ? palette.activeLabel : palette.inactive,
         );
 
     return Semantics(
@@ -457,201 +519,133 @@ class _Badge extends StatelessWidget {
   }
 }
 
+/// Os ícones e, durante a troca, a luz da respiração atrás deles.
 class _ConstellationPainter extends CustomPainter {
-  const _ConstellationPainter({
-    required this.scene,
+  _ConstellationPainter({
+    required this.progress,
+    required this.change,
     required this.shapes,
     required this.palette,
-  });
+  }) : super(repaint: progress);
 
-  final _Scene scene;
+  final Animation<double> progress;
+  final _Change change;
   final List<AppConstellation> shapes;
   final _Palette palette;
 
   @override
   void paint(Canvas canvas, Size size) {
-    for (final (i, shape) in shapes.indexed) {
-      final center = _center(i, shapes.length, size.width);
-      final points = [for (final p in shape.points) center + p * _iconScale];
-      final lit = scene.lit(i);
-      final halo = scene.halo(i);
-      final color = Color.lerp(palette.inactive, palette.activeIcon, lit)!;
-      final fill = Paint()..color = color;
-
-      if (halo > 0) {
-        canvas.drawCircle(
-          points[shape.keyStar],
-          6.5 * halo,
-          Paint()..color = palette.activeIcon.withValues(alpha: .22),
-        );
+    // A área começa [_reach] acima da barra e acaba na borda de baixo dela.
+    canvas
+      ..clipRect(Offset.zero & size)
+      ..translate(0, _reach);
+    final p = progress.value;
+    if (p < 1) {
+      final left = 1 - _settled(p);
+      for (final echo in change.echoes) {
+        final center = _center(echo.index, shapes.length, size.width);
+        _light(canvas, center, echo.p, echo.strength * left);
       }
-      final lines = Path();
-      for (final (a, b) in shape.edges) {
-        lines
-          ..moveTo(points[a].dx, points[a].dy)
-          ..lineTo(points[b].dx, points[b].dy);
-      }
-      canvas.drawPath(
-        lines,
-        Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = ui.lerpDouble(1.25, 1.6, lit)!
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
-      for (final (j, point) in points.indexed) {
-        canvas.drawCircle(
-          point,
-          j == shape.keyStar
-              ? ui.lerpDouble(1.7, 3.2, halo)!
-              : ui.lerpDouble(1.35, 1.7, lit)!,
-          fill,
-        );
+      if (change.start != null) {
+        _light(canvas, _center(change.to, shapes.length, size.width), p, 1);
       }
     }
+    for (final (i, shape) in shapes.indexed) {
+      final center = _center(i, shapes.length, size.width);
+      _icon(canvas, center, shape, change.look(i, p));
+    }
+  }
+
+  /// Halo que acompanha a respiração e os anéis que saem ao expirar.
+  void _light(Canvas canvas, Offset center, double p, double strength) {
+    final breath = _breath(p);
+    final halo = .9 * breath * strength * palette.glow;
+    if (halo > .004) {
+      final radius = 14 + 10 * breath;
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            center,
+            radius,
+            [
+              _haloTurquoise.withValues(alpha: .8 * halo),
+              _haloTurquoise.withValues(alpha: .55 * halo),
+              _haloBlue.withValues(alpha: .34 * halo),
+              _haloBlue.withValues(alpha: 0),
+            ],
+            const [0, .62, .86, 1],
+          ),
+      );
+    }
+    for (final (from, to, color) in _ripples) {
+      final u = _seg(p, from, to);
+      if (u <= 0 || u >= 1) continue;
+      final opacity =
+          .75 * _wave(u * 5) * (1 - _wave(u)) * strength * palette.glow;
+      canvas.drawCircle(
+        center,
+        15 + 24 * math.sin(u * math.pi / 2),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = ui.lerpDouble(2, .7, u)!
+          ..color = color.withValues(alpha: opacity),
+      );
+    }
+  }
+
+  /// A constelação de um destino, no tamanho e no tom do momento.
+  void _icon(
+    Canvas canvas,
+    Offset center,
+    AppConstellation shape,
+    _Look look,
+  ) {
+    final points = [for (final p in shape.points) p * _iconScale];
+    final color = Color.lerp(palette.inactive, palette.activeIcon, look.lit)!;
+    final fill = Paint()..color = color;
+    canvas
+      ..save()
+      ..translate(center.dx, center.dy)
+      ..scale(look.scale);
+    if (look.lit > 0) {
+      canvas.drawCircle(
+        points[shape.keyStar],
+        6.5 * look.lit,
+        Paint()..color = palette.activeIcon.withValues(alpha: .22),
+      );
+    }
+    final lines = Path();
+    for (final (a, b) in shape.edges) {
+      lines
+        ..moveTo(points[a].dx, points[a].dy)
+        ..lineTo(points[b].dx, points[b].dy);
+    }
+    canvas.drawPath(
+      lines,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = ui.lerpDouble(1.25, 1.6, look.lit)!
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    for (final (j, point) in points.indexed) {
+      canvas.drawCircle(
+        point,
+        j == shape.keyStar
+            ? ui.lerpDouble(1.7, 3.2, look.lit)!
+            : ui.lerpDouble(1.35, 1.7, look.lit)!,
+        fill,
+      );
+    }
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_ConstellationPainter old) =>
-      old.scene != scene ||
+      old.change != change ||
       old.palette.surface != palette.surface ||
       old.shapes.length != shapes.length;
-}
-
-/// Estrela de quatro pontas; [waist] é o quanto ela afina no meio.
-Path _sparkle(Offset c, double r, double waist) {
-  final w = r * waist;
-  return Path()
-    ..moveTo(c.dx, c.dy - r)
-    ..lineTo(c.dx + w, c.dy - w)
-    ..lineTo(c.dx + r, c.dy)
-    ..lineTo(c.dx + w, c.dy + w)
-    ..lineTo(c.dx, c.dy + r)
-    ..lineTo(c.dx - w, c.dy + w)
-    ..lineTo(c.dx - r, c.dy)
-    ..lineTo(c.dx - w, c.dy - w)
-    ..close();
-}
-
-class _ShootingStarPainter extends CustomPainter {
-  const _ShootingStarPainter({required this.scene, required this.shapes});
-
-  final _Scene scene;
-  final List<AppConstellation> shapes;
-
-  Offset _keyStar(int i, Size size) =>
-      _center(i, shapes.length, size.width) +
-      shapes[i].points[shapes[i].keyStar] * _iconScale;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (!scene.moving) return;
-    final p = scene.p;
-    final start = _keyStar(scene.from, size);
-    final end = _keyStar(scene.to, size);
-    if (p > .02 && p < .97) _flight(canvas, start, end, p);
-    if (p > .74) _landing(canvas, end, p);
-  }
-
-  /// A estrela salta em arco; a cauda corre atrás, afina e some.
-  void _flight(Canvas canvas, Offset a, Offset b, double p) {
-    // Ponto mais alto acima do menu, conforme a distância.
-    final top = math.min(26.0, 14 + (b.dx - a.dx).abs() * .045);
-    final control = Offset((a.dx + b.dx) / 2, (-4 * top - a.dy - b.dy) / 2);
-    Offset at(double t) =>
-        a * ((1 - t) * (1 - t)) + control * (2 * (1 - t) * t) + b * (t * t);
-    Offset slope(double t) =>
-        (control - a) * (2 * (1 - t)) + (b - control) * (2 * t);
-
-    final head = _inOut(_seg(p, .03, .76));
-    final tail = _inOut(_seg(p, .2, .96));
-    final from = at(tail);
-    final to = at(head);
-
-    if (head - tail > .004 && (to - from).distance > .5) {
-      Path trail(double width) {
-        const steps = 18;
-        final left = <Offset>[];
-        final right = <Offset>[];
-        for (var j = 0; j <= steps; j++) {
-          final t = ui.lerpDouble(tail, head, j / steps)!;
-          final point = at(t);
-          final d = slope(t);
-          final length = d.distance == 0 ? 1.0 : d.distance;
-          final w = width * math.pow(j / steps, 1.3).toDouble();
-          final normal = Offset(-d.dy / length, d.dx / length) * w;
-          left.add(point + normal);
-          right.add(point - normal);
-        }
-        return Path()..addPolygon([...left, ...right.reversed], true);
-      }
-
-      Paint gradient(double opacity) => Paint()
-        ..shader = ui.Gradient.linear(
-          from,
-          to,
-          [
-            _starTail.withValues(alpha: 0),
-            _starMid.withValues(alpha: .92 * opacity),
-            _starHead.withValues(alpha: opacity),
-          ],
-          const [0, .5, 1],
-        );
-
-      canvas
-        ..drawPath(trail(6.2), gradient(.45))
-        ..drawPath(trail(2.8), gradient(1));
-    }
-
-    final scale = (1 - _seg(p, .74, .84)) * _seg(p, .02, .12);
-    if (scale <= 0) return;
-    final star = _sparkle(Offset.zero, 8.5, .2);
-    canvas
-      ..save()
-      ..translate(to.dx, to.dy)
-      ..scale(scale)
-      ..drawCircle(
-        Offset.zero,
-        8,
-        Paint()..color = _starHead.withValues(alpha: .28),
-      )
-      ..drawPath(star, Paint()..color = _starHead)
-      ..drawPath(
-        star,
-        Paint()
-          ..color = _starEdge
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = .7
-          ..strokeJoin = StrokeJoin.round,
-      )
-      ..drawCircle(Offset.zero, 2, Paint()..color = Colors.white)
-      ..restore();
-  }
-
-  /// Duas faíscas rápidas no pouso.
-  void _landing(Canvas canvas, Offset at, double p) {
-    final open = _out(_seg(p, .74, .9));
-    final opacity = 1 - _seg(p, .86, 1);
-    if (open <= 0 || opacity <= 0) return;
-    for (final (offset, radius) in const [
-      (Offset(13, -4), 5.0),
-      (Offset(-14, 3), 3.4),
-    ]) {
-      final spark =
-          _sparkle(at + offset * (.55 + .45 * open), radius * open, .24);
-      canvas
-        ..drawPath(spark, Paint()..color = _spark.withValues(alpha: opacity))
-        ..drawPath(
-          spark,
-          Paint()
-            ..color = _sparkEdge.withValues(alpha: opacity)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = .5,
-        );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_ShootingStarPainter old) => old.scene != scene;
 }

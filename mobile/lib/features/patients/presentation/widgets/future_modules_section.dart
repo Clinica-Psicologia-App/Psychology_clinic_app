@@ -82,13 +82,14 @@ class FutureModulesSection extends ConsumerStatefulWidget {
 class _FutureModulesSectionState extends ConsumerState<FutureModulesSection> {
   bool _navigating = false;
 
+  // Só trava o toque duplo: nada na grade depende disso, então sem setState.
   Future<void> _push(String route, {Object? extra}) async {
     if (_navigating || !mounted) return;
-    setState(() => _navigating = true);
+    _navigating = true;
     try {
       await context.push(route, extra: extra);
     } finally {
-      if (mounted) setState(() => _navigating = false);
+      _navigating = false;
     }
   }
 
@@ -102,7 +103,7 @@ class _FutureModulesSectionState extends ConsumerState<FutureModulesSection> {
     final isLoading = entitlementsAsync.isLoading;
 
     VoidCallback? gatedTap(String featureKey, VoidCallback action) {
-      if (isLoading || _navigating) return null;
+      if (isLoading) return null;
       return entitlements.isEnabled(featureKey) ? action : null;
     }
 

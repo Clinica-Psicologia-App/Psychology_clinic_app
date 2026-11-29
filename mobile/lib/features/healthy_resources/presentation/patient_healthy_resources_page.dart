@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../shared/widgets/after_route_transition.dart';
 import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/brand_loading.dart';
@@ -26,46 +27,13 @@ class StaffPatientHealthyResourcesPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final async = ref.watch(healthyResourcesProvider(patientId));
+    final resources = ref.watch(healthyResourcesProvider(patientId));
 
-    return async.when(
-      loading: () => AppCanopyScaffold(
-        body: CustomScrollView(
-          slivers: [
-            SliverAppHeader(
-              header: PatientContextHeader(
-                patientId: patientId,
-                pageTitle: 'Recursos saudáveis',
-                role: role,
-              ),
-            ),
-            const SliverFillRemaining(
-              child: Center(child: BrandLoader()),
-            ),
-          ],
-        ),
-      ),
-      error: (e, _) => AppCanopyScaffold(
-        body: AppHeaderScroll(
-          header: PatientContextHeader(
-            patientId: patientId,
-            pageTitle: 'Recursos saudáveis',
-            role: role,
-          ),
-          body: Center(
-            child: FilledButton(
-              onPressed: () =>
-                  ref.invalidate(healthyResourcesProvider(patientId)),
-              child: const Text('Tentar novamente'),
-            ),
-          ),
-        ),
-      ),
-      data: (initial) => _ResourcesForm(
-        role: role,
-        patientId: patientId,
-        initial: initial,
-      ),
+    // Um widget só para carregando, erro e pronto: o cabeçalho não remonta.
+    return _ResourcesForm(
+      role: role,
+      patientId: patientId,
+      resources: resources,
     );
   }
 }
@@ -76,30 +44,32 @@ class _ResourcesForm extends ConsumerStatefulWidget {
   const _ResourcesForm({
     required this.role,
     required this.patientId,
-    required this.initial,
+    required this.resources,
   });
 
   final ProfileRole role;
   final String patientId;
-  final HealthyResources initial;
+  final AsyncValue<HealthyResources> resources;
 
   @override
   ConsumerState<_ResourcesForm> createState() => _ResourcesFormState();
 }
 
 class _ResourcesFormState extends ConsumerState<_ResourcesForm> {
-  late Set<String> _selected;
-  late List<String> _custom;
-  late TextEditingController _obsCtrl;
+  Set<String> _selected = {};
+  List<String> _custom = [];
+  final _obsCtrl = TextEditingController();
   final _customCtrl = TextEditingController();
+  bool _loaded = false;
   bool _dirty = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _selected = Set<String>.from(widget.initial.selectedPredefined);
-    _custom = List<String>.from(widget.initial.customResources);
-    _obsCtrl = TextEditingController(text: widget.initial.observations ?? '');
+  /// Preenche o formulário uma vez, com o primeiro conteúdo que chegar.
+  void _load(HealthyResources data) {
+    if (_loaded) return;
+    _loaded = true;
+    _selected = Set<String>.from(data.selectedPredefined);
+    _custom = List<String>.from(data.customResources);
+    _obsCtrl.text = data.observations ?? '';
     _obsCtrl.addListener(_markDirty);
   }
 
@@ -172,6 +142,8 @@ class _ResourcesFormState extends ConsumerState<_ResourcesForm> {
     final saving =
         ref.watch(saveHealthyResourcesProvider(widget.patientId)).isLoading;
     final theme = Theme.of(context);
+    final data = widget.resources.valueOrNull;
+    if (data != null) _load(data);
     final totalSelected = _selected.length + _custom.length;
 
     return AppCanopyScaffold(
@@ -200,142 +172,165 @@ class _ResourcesFormState extends ConsumerState<_ResourcesForm> {
               role: widget.role,
             ),
           ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.md,
-                AppSpacing.md,
-                0,
+          // O cabeçalho fica; o formulário espera a troca de tela.
+          AfterRouteTransition(
+            placeholder: const SliverToBoxAdapter(child: ScreenSkeleton()),
+            child: widget.resources.when(
+              loading: () => const SliverFillRemaining(
+                child: Center(child: BrandLoader()),
               ),
-              child: AppPageHeader(
-                titleInHeader: true,
-                title: 'Recursos Saudáveis',
-                subtitle:
-                    'Selecione os recursos positivos já presentes na vida do paciente.',
-                icon: Icons.spa_outlined,
-                metadata: [
-                  if (totalSelected > 0)
-                    Chip(
-                      label: Text('$totalSelected selecionado(s)'),
-                      avatar: const Icon(Icons.check_circle_outline, size: 16),
+              error: (e, _) => SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: FilledButton(
+                    onPressed: () => ref.invalidate(
+                        healthyResourcesProvider(widget.patientId)),
+                    child: const Text('Tentar novamente'),
+                  ),
+                ),
+              ),
+              data: (_) => SliverMainAxisGroup(
+                slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.md,
+                      AppSpacing.md,
+                      0,
                     ),
+                    child: AppPageHeader(
+                      titleInHeader: true,
+                      title: 'Recursos Saudáveis',
+                      subtitle:
+                          'Selecione os recursos positivos já presentes na vida do paciente.',
+                      icon: Icons.spa_outlined,
+                      metadata: [
+                        if (totalSelected > 0)
+                          Chip(
+                            label: Text('$totalSelected selecionado(s)'),
+                            avatar: const Icon(Icons.check_circle_outline, size: 16),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                SliverList(
+                  delegate: SliverChildListDelegate([
+                    const SizedBox(height: AppSpacing.md),
+
+                    // ── Categorias predefinidas ──────────────────────────────────
+                    for (final cat in kHealthyResourceCatalog)
+                      _CategoryCard(
+                        category: cat,
+                        selectedCount: _countSelected(cat),
+                        selected: _selected,
+                        onToggle: _togglePredefined,
+                        theme: theme,
+                      ),
+
+                    // ── Recurso personalizado ────────────────────────────────────
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                      child: _SectionCard(
+                        title: 'Recurso personalizado',
+                        subtitle: 'Adicione um recurso que não está na lista acima.',
+                        icon: Icons.add_circle_outline,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _customCtrl,
+                                    maxLength: 80,
+                                    decoration: const InputDecoration(
+                                      hintText: 'Descreva o recurso…',
+                                      counterText: '',
+                                      isDense: true,
+                                    ),
+                                    textCapitalization: TextCapitalization.sentences,
+                                    onSubmitted: (_) => _addCustom(),
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                FilledButton.icon(
+                                  onPressed: _addCustom,
+                                  icon: const Icon(Icons.add, size: 18),
+                                  label: const Text('Adicionar'),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: AppColors.cyan,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (_custom.isNotEmpty) ...[
+                              const SizedBox(height: AppSpacing.sm),
+                              Wrap(
+                                spacing: AppSpacing.xs,
+                                runSpacing: AppSpacing.xs,
+                                children: [
+                                  for (final c in _custom)
+                                    Chip(
+                                      label: Text(
+                                        c,
+                                        style: TextStyle(
+                                          color: AppColors.cyan,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                      deleteIcon: Icon(
+                                        Icons.close,
+                                        size: 16,
+                                        color: AppColors.cyan,
+                                      ),
+                                      onDeleted: () => _removeCustom(c),
+                                      backgroundColor:
+                                          AppColors.cyan.withValues(alpha: 0.1),
+                                      side: BorderSide(
+                                        color: AppColors.cyan.withValues(alpha: 0.4),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    // ── Observações ──────────────────────────────────────────────
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                      child: _SectionCard(
+                        title: 'Observações clínicas',
+                        subtitle: 'Campo opcional — contexto adicional sobre os recursos identificados.',
+                        icon: Icons.notes_outlined,
+                        child: TextField(
+                          controller: _obsCtrl,
+                          maxLines: 4,
+                          maxLength: 1000,
+                          decoration: const InputDecoration(
+                            hintText: 'Observações sobre os recursos identificados…',
+                            alignLabelWithHint: true,
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 96),
+                  ]),
+                ),
                 ],
               ),
             ),
-          ),
-          SliverList(
-            delegate: SliverChildListDelegate([
-              const SizedBox(height: AppSpacing.md),
-
-              // ── Categorias predefinidas ──────────────────────────────────
-              for (final cat in kHealthyResourceCatalog)
-                _CategoryCard(
-                  category: cat,
-                  selectedCount: _countSelected(cat),
-                  selected: _selected,
-                  onToggle: _togglePredefined,
-                  theme: theme,
-                ),
-
-              // ── Recurso personalizado ────────────────────────────────────
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                child: _SectionCard(
-                  title: 'Recurso personalizado',
-                  subtitle: 'Adicione um recurso que não está na lista acima.',
-                  icon: Icons.add_circle_outline,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _customCtrl,
-                              maxLength: 80,
-                              decoration: const InputDecoration(
-                                hintText: 'Descreva o recurso…',
-                                counterText: '',
-                                isDense: true,
-                              ),
-                              textCapitalization: TextCapitalization.sentences,
-                              onSubmitted: (_) => _addCustom(),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          FilledButton.icon(
-                            onPressed: _addCustom,
-                            icon: const Icon(Icons.add, size: 18),
-                            label: const Text('Adicionar'),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.cyan,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 12,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_custom.isNotEmpty) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        Wrap(
-                          spacing: AppSpacing.xs,
-                          runSpacing: AppSpacing.xs,
-                          children: [
-                            for (final c in _custom)
-                              Chip(
-                                label: Text(
-                                  c,
-                                  style: TextStyle(
-                                    color: AppColors.cyan,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                deleteIcon: Icon(
-                                  Icons.close,
-                                  size: 16,
-                                  color: AppColors.cyan,
-                                ),
-                                onDeleted: () => _removeCustom(c),
-                                backgroundColor:
-                                    AppColors.cyan.withValues(alpha: 0.1),
-                                side: BorderSide(
-                                  color: AppColors.cyan.withValues(alpha: 0.4),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-
-              // ── Observações ──────────────────────────────────────────────
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                child: _SectionCard(
-                  title: 'Observações clínicas',
-                  subtitle: 'Campo opcional — contexto adicional sobre os recursos identificados.',
-                  icon: Icons.notes_outlined,
-                  child: TextField(
-                    controller: _obsCtrl,
-                    maxLines: 4,
-                    maxLength: 1000,
-                    decoration: const InputDecoration(
-                      hintText: 'Observações sobre os recursos identificados…',
-                      alignLabelWithHint: true,
-                      isDense: true,
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 96),
-            ]),
           ),
         ],
       ),

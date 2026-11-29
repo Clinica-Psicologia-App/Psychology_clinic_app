@@ -111,8 +111,19 @@ class _TherapyDemandsPageState extends ConsumerState<TherapyDemandsPage>
 
   // ── Estado ────────────────────────────────────────────────────────────────
 
+  /// O que a tela mostra e muda com a digitação: as marcas de "não salvo", os
+  /// botões de salvar e a contagem de registros.
+  (bool, bool, bool, int) get _typed => (
+        _reasonsDirty,
+        _impressionsDirty,
+        _dxDirty,
+        _dx.where((d) => !d.isBlank).length,
+      );
+  (bool, bool, bool, int)? _shownTyped;
+
+  // Redesenha só quando algo disso muda, não a cada tecla.
   void _onChanged() {
-    if (mounted) setState(() {});
+    if (mounted && _typed != _shownTyped) setState(() {});
   }
 
   void _initFrom(CaseConceptualization data) {
@@ -350,6 +361,15 @@ class _TherapyDemandsPageState extends ConsumerState<TherapyDemandsPage>
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(caseConceptualizationProvider(_pid));
+    // Pedidos na abertura; quem os mostra é um pedaço menor da tela, para a
+    // chegada deles não refazer a página.
+    ref.listen(demandsTextHistoryProvider(_pid), (_, __) {});
+    ref.listen(
+      staffPatientProblemsProvider(
+        StaffPatientProblemsContext(role: widget.role, patientId: _pid),
+      ),
+      (_, __) {},
+    );
     // Depois do primeiro carregamento, recargas em segundo plano (invalidate)
     // não devem trocar a tela por um loader nem derrubar o foco do teclado.
     final value = _initialized && _loaded != null
@@ -390,6 +410,7 @@ class _TherapyDemandsPageState extends ConsumerState<TherapyDemandsPage>
 
   Widget _content(BuildContext context) {
     final theme = Theme.of(context);
+    _shownTyped = _typed;
     return Column(
       children: [
         Padding(
@@ -466,7 +487,8 @@ class _TherapyDemandsPageState extends ConsumerState<TherapyDemandsPage>
               'O que trouxe o paciente à terapia? Descreva dificuldades, sintomas, emoções, comportamentos, circunstâncias de vida e acontecimentos relevantes.',
           example:
               'Exemplo fictício: procurou terapia após uma separação, relatando ansiedade e dificuldades para dormir.',
-          history: _history(DemandsTextField.reasonsInitial),
+          patientId: _pid,
+          historyField: DemandsTextField.reasonsInitial,
         ),
         _TextBlock(
           fieldKey: const Key('demands_reasons_current'),
@@ -476,9 +498,12 @@ class _TherapyDemandsPageState extends ConsumerState<TherapyDemandsPage>
               'Quais dificuldades ou circunstâncias mantêm a necessidade de acompanhamento atualmente? O que mudou desde o início?',
           example:
               'Exemplo fictício: atualmente, busca compreender padrões nas relações e lidar com dificuldades de expressão das próprias necessidades.',
-          history: _history(DemandsTextField.reasonsCurrent),
+          patientId: _pid,
+          historyField: DemandsTextField.reasonsCurrent,
         ),
-        _legacySection(context),
+        Consumer(
+          builder: (context, ref, _) => _legacySection(context, ref),
+        ),
       ],
       saveKey: const Key('demands_save_reasons'),
       saveLabel: 'Salvar motivos',
@@ -503,7 +528,8 @@ class _TherapyDemandsPageState extends ConsumerState<TherapyDemandsPage>
               'Como o paciente se apresentava nas primeiras sessões? Descreva em linguagem cotidiana sua postura, expressão emocional, espontaneidade e forma de se comunicar.',
           example:
               'Exemplo fictício: apresentava-se reservada e preocupada em dar respostas corretas.',
-          history: _history(DemandsTextField.impressionsInitial),
+          patientId: _pid,
+          historyField: DemandsTextField.impressionsInitial,
         ),
         _TextBlock(
           fieldKey: const Key('demands_impressions_current'),
@@ -513,7 +539,8 @@ class _TherapyDemandsPageState extends ConsumerState<TherapyDemandsPage>
               'Como o paciente se apresenta atualmente? Quais mudanças são percebidas em relação ao início?',
           example:
               'Exemplo fictício: atualmente, comunica opiniões com mais liberdade, embora ainda tenha dificuldade para demonstrar descontentamento.',
-          history: _history(DemandsTextField.impressionsCurrent),
+          patientId: _pid,
+          historyField: DemandsTextField.impressionsCurrent,
         ),
       ],
       saveKey: const Key('demands_save_impressions'),
@@ -524,13 +551,9 @@ class _TherapyDemandsPageState extends ConsumerState<TherapyDemandsPage>
     );
   }
 
-  List<TextRevision> _history(String field) => ref
-      .watch(demandsTextHistoryProvider(_pid))
-      .maybeWhen(data: (h) => h.revisionsOf(field), orElse: () => const []);
-
   // ── Registros anteriores (demandas cadastradas antes desta tela) ──────────
 
-  Widget _legacySection(BuildContext context) {
+  Widget _legacySection(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final patient = ref.watch(patientDetailProvider(_pid)).valueOrNull;
     final problems = ref
@@ -1011,7 +1034,8 @@ class _TextBlock extends StatelessWidget {
     required this.label,
     required this.guidance,
     required this.example,
-    required this.history,
+    required this.patientId,
+    required this.historyField,
   });
 
   final Key fieldKey;
@@ -1019,7 +1043,8 @@ class _TextBlock extends StatelessWidget {
   final String label;
   final String guidance;
   final String example;
-  final List<TextRevision> history;
+  final String patientId;
+  final String historyField;
 
   @override
   Widget build(BuildContext context) {
@@ -1046,58 +1071,75 @@ class _TextBlock extends StatelessWidget {
             textCapitalization: TextCapitalization.sentences,
             decoration: _decoration(context, label, hint: example),
           ),
-          if (history.isNotEmpty)
-            TextButton.icon(
-              onPressed: () => showModalBottomSheet<void>(
-                context: context,
-                isScrollControlled: true,
-                showDragHandle: true,
-                builder: (ctx) => SafeArea(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                        maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                      shrinkWrap: true,
+          _HistoryButton(patientId: patientId, field: historyField),
+        ],
+      ),
+    );
+  }
+}
+
+/// Versões anteriores de um texto (nada enquanto não houver).
+class _HistoryButton extends ConsumerWidget {
+  const _HistoryButton({required this.patientId, required this.field});
+
+  final String patientId;
+  final String field;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final history = ref.watch(demandsTextHistoryProvider(patientId)).maybeWhen(
+          data: (h) => h.revisionsOf(field),
+          orElse: () => const <TextRevision>[],
+        );
+    if (history.isEmpty) return const SizedBox.shrink();
+    return TextButton.icon(
+      onPressed: () => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              shrinkWrap: true,
+              children: [
+                Text('Versões anteriores',
+                    style: Theme.of(ctx)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 8),
+                for (final r in history)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Versões anteriores',
-                            style: Theme.of(ctx)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 8),
-                        for (final r in history)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Substituída em ${_fmtStamp(r.savedAt) ?? '—'}'
-                                  '${(r.savedBy ?? '').isEmpty ? '' : ' por ${r.savedBy}'}',
-                                  style: Theme.of(ctx)
-                                      .textTheme
-                                      .labelSmall
-                                      ?.copyWith(
-                                          color: Theme.of(ctx)
-                                              .colorScheme
-                                              .onSurfaceVariant),
-                                ),
-                                const SizedBox(height: 4),
-                                SelectableText(r.text),
-                              ],
-                            ),
-                          ),
+                        Text(
+                          'Substituída em ${_fmtStamp(r.savedAt) ?? '—'}'
+                          '${(r.savedBy ?? '').isEmpty ? '' : ' por ${r.savedBy}'}',
+                          style: Theme.of(ctx)
+                              .textTheme
+                              .labelSmall
+                              ?.copyWith(
+                                  color: Theme.of(ctx)
+                                      .colorScheme
+                                      .onSurfaceVariant),
+                        ),
+                        const SizedBox(height: 4),
+                        SelectableText(r.text),
                       ],
                     ),
                   ),
-                ),
-              ),
-              icon: const Icon(Icons.history, size: 16),
-              label: Text('Versões anteriores (${history.length})'),
+              ],
             ),
-        ],
+          ),
+        ),
       ),
+      icon: const Icon(Icons.history, size: 16),
+      label: Text('Versões anteriores (${history.length})'),
     );
   }
 }

@@ -5,6 +5,7 @@ import '../../core/errors/app_exception.dart';
 import '../../core/errors/error_mapper.dart';
 import '../../core/theme/app_animations.dart';
 import '../../core/theme/app_spacing.dart';
+import 'after_route_transition.dart';
 import 'app_empty_state.dart';
 import 'brand_loading.dart';
 import 'app_motion.dart';
@@ -28,8 +29,13 @@ class AsyncStateBody<T> extends StatelessWidget {
   final IconData emptyIcon;
   final bool useSkeleton;
 
+  /// Enquanto a tela entra mostra um esqueleto parado; o conteúdo (ou o
+  /// carregador, se os dados não chegaram) vem depois da troca.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      AfterRouteTransition(child: Builder(builder: _content));
+
+  Widget _content(BuildContext context) {
     final (stateKey, body) = asyncValue.when(
       loading: () => (
         'loading',

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/after_route_transition.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../domain/family_context.dart';
 import '../../patients/presentation/widgets/patient_context_header.dart';
@@ -70,7 +71,9 @@ class _GenogramPanelPageState extends ConsumerState<GenogramPanelPage> {
   Widget build(BuildContext context) {
     final patientId = widget.patientId;
     final familyAsync = ref.watch(familyForPatientProvider(patientId));
-    final contextAsync = ref.watch(familyContextForPatientProvider(patientId));
+    // Pedido junto com as pessoas; só os blocos de clima e padrões o observam,
+    // para a chegada dele não remontar a tela.
+    ref.listen(familyContextForPatientProvider(patientId), (_, __) {});
 
     return AppCanopyScaffold(
       body: AppHeaderScroll(
@@ -79,102 +82,124 @@ class _GenogramPanelPageState extends ConsumerState<GenogramPanelPage> {
           pageTitle: 'História de vida',
           role: widget.role,
         ),
-        body: familyAsync.when(
-          loading: () => const BrandLoader(),
-          error: (e, _) => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: OutlinedButton(
-                onPressed: () =>
-                    ref.invalidate(familyForPatientProvider(patientId)),
-                child: const Text('Tentar de novo'),
+        body: AfterRouteTransition(
+          child: familyAsync.when(
+            loading: () => const BrandLoader(),
+            error: (e, _) => Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: OutlinedButton(
+                  onPressed: () =>
+                      ref.invalidate(familyForPatientProvider(patientId)),
+                  child: const Text('Tentar de novo'),
+                ),
               ),
             ),
-          ),
-          data: (people) {
-            final famContext =
-                contextAsync.asData?.value ?? const FamilyContext();
-            final caregivers = people
-                .where(
-                  (p) =>
-                      p.caregiverRole == CaregiverRole.important ||
-                      p.caregiverRole == CaregiverRole.partial,
-                )
-                .toList();
-            final withBond = people
-                .where((p) => p.hasRelationshipData)
-                .toList();
-            final protective = [
-              for (final p in people)
-                if (p.receivedNeeds.any(_protectiveNeeds.contains))
-                  (
-                    p,
-                    p.receivedNeeds.where(_protectiveNeeds.contains).toList(),
-                  ),
-            ];
-
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-              children: [
-                // O diagrama é o protagonista desta tela — fica no topo,
-                // como destaque, e não escondido dentro do bloco de estrutura.
-                _GenogramHeroCard(
-                  patientId: patientId,
-                  peopleCount: people.length,
-                ),
-                const SizedBox(height: 12),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: FilledButton.icon(
-                    onPressed: _navigating
-                        ? null
-                        : () => _push(
-                            LifeStoryRoutes.developmentalSynthesis,
-                            extra: patientId,
-                          ),
-                    icon: const Icon(Icons.auto_stories_outlined, size: 18),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.navy,
-                      minimumSize: const Size.fromHeight(48),
+            data: (people) {
+              final caregivers = people
+                  .where(
+                    (p) =>
+                        p.caregiverRole == CaregiverRole.important ||
+                        p.caregiverRole == CaregiverRole.partial,
+                  )
+                  .toList();
+              final withBond = people
+                  .where((p) => p.hasRelationshipData)
+                  .toList();
+              final protective = [
+                for (final p in people)
+                  if (p.receivedNeeds.any(_protectiveNeeds.contains))
+                    (
+                      p,
+                      p.receivedNeeds.where(_protectiveNeeds.contains).toList(),
                     ),
-                    label: const Text('Síntese Desenvolvimental'),
+              ];
+
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                children: [
+                  // O diagrama é o protagonista desta tela — fica no topo,
+                  // como destaque, e não escondido dentro do bloco de estrutura.
+                  _GenogramHeroCard(
+                    patientId: patientId,
+                    peopleCount: people.length,
                   ),
-                ),
-                // Superfície de edição: cadastrar/editar pessoas e relações.
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _NavGuardButton.outlined(
-                    route: GenogramRoutes.staffListFor(patientId),
-                    icon: Icons.edit_outlined,
-                    label: 'Editar pessoas e relações',
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: FilledButton.icon(
+                      onPressed: _navigating
+                          ? null
+                          : () => _push(
+                              LifeStoryRoutes.developmentalSynthesis,
+                              extra: patientId,
+                            ),
+                      icon: const Icon(Icons.auto_stories_outlined, size: 18),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.navy,
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      label: const Text('Síntese Desenvolvimental'),
+                    ),
                   ),
-                ),
-                // Bootstrap: infere os vínculos estruturais.
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _NavGuardButton.text(
-                    route: GenogramRoutes.bootstrapFor(patientId),
-                    icon: Icons.auto_fix_high_outlined,
-                    label: 'Sugerir vínculos a partir dos papéis',
+                  // Superfície de edição: cadastrar/editar pessoas e relações.
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _NavGuardButton.outlined(
+                      route: GenogramRoutes.staffListFor(patientId),
+                      icon: Icons.edit_outlined,
+                      label: 'Editar pessoas e relações',
+                    ),
                   ),
-                ),
-                _StructureBlock(people: people, patientId: patientId),
-                if (caregivers.isNotEmpty)
-                  _FiguresBlock(people: caregivers, patientId: patientId),
-                if (withBond.isNotEmpty) _BondsBlock(people: withBond),
-                if (withBond.isNotEmpty) _NeedsBlock(people: withBond),
-                if (famContext.climateTraits.isNotEmpty ||
-                    (famContext.climateNote ?? '').trim().isNotEmpty)
-                  _ClimateBlock(context: famContext),
-                if (famContext.hasPatterns != null ||
-                    famContext.patternTraits.isNotEmpty)
-                  _PatternsBlock(context: famContext),
-                if (protective.isNotEmpty) _ProtectiveBlock(items: protective),
-              ],
-            );
-          },
+                  // Bootstrap: infere os vínculos estruturais.
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _NavGuardButton.text(
+                      route: GenogramRoutes.bootstrapFor(patientId),
+                      icon: Icons.auto_fix_high_outlined,
+                      label: 'Sugerir vínculos a partir dos papéis',
+                    ),
+                  ),
+                  _StructureBlock(people: people, patientId: patientId),
+                  if (caregivers.isNotEmpty)
+                    _FiguresBlock(people: caregivers, patientId: patientId),
+                  if (withBond.isNotEmpty) _BondsBlock(people: withBond),
+                  if (withBond.isNotEmpty) _NeedsBlock(people: withBond),
+                  _FamilyContextBlocks(patientId: patientId),
+                  if (protective.isNotEmpty) _ProtectiveBlock(items: protective),
+                ],
+              );
+            },
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// Clima e padrões da família (vazio enquanto não chegam).
+class _FamilyContextBlocks extends ConsumerWidget {
+  const _FamilyContextBlocks({required this.patientId});
+
+  final String patientId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final famContext = ref
+            .watch(familyContextForPatientProvider(patientId))
+            .asData
+            ?.value ??
+        const FamilyContext();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (famContext.climateTraits.isNotEmpty ||
+            (famContext.climateNote ?? '').trim().isNotEmpty)
+          _ClimateBlock(context: famContext),
+        if (famContext.hasPatterns != null ||
+            famContext.patternTraits.isNotEmpty)
+          _PatternsBlock(context: famContext),
+      ],
     );
   }
 }

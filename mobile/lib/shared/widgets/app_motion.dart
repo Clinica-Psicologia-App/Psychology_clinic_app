@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_animations.dart';
+import 'after_route_transition.dart' show isScreenEntrance;
 
 /// Entrada sutil para blocos de conteúdo, respeitando redução de movimento.
+/// O que faz parte da entrada da tela aparece pronto; só anima o que surge
+/// depois (rolagem, dados que chegam com a tela já parada).
 class MotionReveal extends StatefulWidget {
   const MotionReveal({
     super.key,
@@ -24,6 +27,7 @@ class _MotionRevealState extends State<MotionReveal>
   late final AnimationController _controller;
   late final Animation<double> _opacity;
   late final Animation<Offset> _position;
+  bool _decided = false;
 
   @override
   void initState() {
@@ -41,7 +45,18 @@ class _MotionRevealState extends State<MotionReveal>
       begin: widget.offset,
       end: Offset.zero,
     ).animate(curved);
-    _start();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_decided) return;
+    _decided = true;
+    if (isScreenEntrance(context)) {
+      _controller.value = 1;
+    } else {
+      _start();
+    }
   }
 
   Future<void> _start() async {

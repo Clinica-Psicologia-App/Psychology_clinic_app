@@ -9,7 +9,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/errors/app_exception.dart';
-import '../../../shared/widgets/app_motion.dart';
+import '../../../shared/widgets/after_route_transition.dart';
 import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/desktop_admin/desktop_admin_kit.dart';
@@ -54,6 +54,13 @@ class _PatientDetailsPageState extends ConsumerState<PatientDetailsPage> {
   final _genogramKey = GlobalKey();
   final _vitalsKey = GlobalKey();
   bool _tourRequested = false;
+  bool _contentShown = false;
+
+  // O corpo pronto: o GoRouter reconstrói esta tela a cada rota aberta por
+  // cima, e devolver o mesmo widget evita refazer a ficha inteira.
+  Widget? _body;
+  Patient? _bodyPatient;
+  ProfileRole? _bodyRole;
 
   bool get _tourEnabled => widget.role == ProfileRole.psychologist;
 
@@ -98,10 +105,11 @@ class _PatientDetailsPageState extends ConsumerState<PatientDetailsPage> {
         .startTour(context, _tour(), force: force);
   }
 
-  /// Dispara o tour uma vez, quando o paciente e o resumo já chegaram: o
-  /// resumo fica vazio até carregar, e o destaque precisa de alvo.
+  /// Dispara o tour uma vez, quando o paciente e o resumo já chegaram (o
+  /// resumo fica vazio até carregar, e o destaque precisa de alvo) e o
+  /// conteúdo já está na tela.
   void _maybeStartTour() {
-    if (!_tourEnabled || _tourRequested || !mounted) return;
+    if (!_tourEnabled || _tourRequested || !_contentShown || !mounted) return;
     final id = widget.patientId;
     if (ref.read(patientDetailProvider(id)).valueOrNull == null) return;
     if (!ref.read(patientVitalsProvider(id)).hasValue) return;
@@ -109,6 +117,32 @@ class _PatientDetailsPageState extends ConsumerState<PatientDetailsPage> {
     WidgetsBinding.instance
       ..addPostFrameCallback((_) => _startTour())
       ..ensureVisualUpdate();
+  }
+
+  void _onContentShown() {
+    _contentShown = true;
+    _maybeStartTour();
+  }
+
+  void _replayTour() => _startTour(force: true);
+
+  Widget _bodyFor(Patient patient) {
+    if (_body == null ||
+        !identical(_bodyPatient, patient) ||
+        _bodyRole != widget.role) {
+      _bodyPatient = patient;
+      _bodyRole = widget.role;
+      _body = _PatientDetailsBody(
+        patient: patient,
+        role: widget.role,
+        reportKey: _reportKey,
+        genogramKey: _genogramKey,
+        vitalsKey: _vitalsKey,
+        onTourTap: _tourEnabled ? _replayTour : null,
+        onContentShown: _onContentShown,
+      );
+    }
+    return _body!;
   }
 
   @override
@@ -132,7 +166,10 @@ class _PatientDetailsPageState extends ConsumerState<PatientDetailsPage> {
         desktop ? DesktopPatientFileFrame(body: child) : child;
 
     final content = asyncPatient.when(
-        loading: () => plain(const Center(child: BrandLoader())),
+        loading: () => plain(const AfterRouteTransition(
+          placeholder: SafeArea(child: ScreenSkeleton()),
+          child: Center(child: BrandLoader()),
+        )),
         error: (e, _) => plain(Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -155,14 +192,7 @@ class _PatientDetailsPageState extends ConsumerState<PatientDetailsPage> {
             return plain(
                 const Center(child: Text('Paciente não encontrado.')));
           }
-          return _PatientDetailsBody(
-            patient: patient,
-            role: widget.role,
-            reportKey: _reportKey,
-            genogramKey: _genogramKey,
-            vitalsKey: _vitalsKey,
-            onTourTap: _tourEnabled ? () => _startTour(force: true) : null,
-          );
+          return _bodyFor(patient);
         },
       );
 
@@ -178,6 +208,7 @@ class _PatientDetailsBody extends StatefulWidget {
     this.genogramKey,
     this.vitalsKey,
     this.onTourTap,
+    required this.onContentShown,
   });
 
   final Patient patient;
@@ -187,6 +218,9 @@ class _PatientDetailsBody extends StatefulWidget {
   final Key? vitalsKey;
   final VoidCallback? onTourTap;
 
+  /// Os módulos já apareceram (depois da troca de tela).
+  final VoidCallback onContentShown;
+
   @override
   State<_PatientDetailsBody> createState() => _PatientDetailsBodyState();
 }
@@ -194,13 +228,14 @@ class _PatientDetailsBody extends StatefulWidget {
 class _PatientDetailsBodyState extends State<_PatientDetailsBody> {
   bool _navigating = false;
 
+  // Só trava o toque duplo: nada na tela depende disso, então sem setState.
   Future<Object?> _push(String route, {Object? extra}) async {
     if (_navigating || !mounted) return null;
-    setState(() => _navigating = true);
+    _navigating = true;
     try {
       return await context.push<Object?>(route, extra: extra);
     } finally {
-      if (mounted) setState(() => _navigating = false);
+      _navigating = false;
     }
   }
 
@@ -245,67 +280,73 @@ class _PatientDetailsBodyState extends State<_PatientDetailsBody> {
         patient.accessStatus == PatientAccessStatus.noAppAccess;
 
     if (role == ProfileRole.psychologist && isDesktopAdminWidth(context)) {
-      return Consumer(
-        builder: (context, ref, _) => DesktopPatientFile(
-          patient: patient,
-          vitals: ref.watch(patientVitalsProvider(patient.id)).valueOrNull,
-          reportKey: reportKey,
-          vitalsKey: vitalsKey,
-          onTour: onTourTap,
-          onRegistration: _openRegistration,
-          onReport: _navigating ? null : _openReport,
-          onInvite: needsInvite ? _invite : null,
-          onCheckIns: () => _push(_checkInsRoute(role, patient.id)),
-          onGoals: () => _push(_goalsRoute(role, patient.id)),
-          onQuestionnaires: () =>
-              _push(_questionnairesRoute(role, patient.id)),
-          modules: FutureModulesSection(
-            key: genogramKey,
-            role: role,
-            patientId: patient.id,
-            layout: (groups) => DesktopModuleBoard(groups: groups),
+      return AfterRouteTransition(
+        onShown: widget.onContentShown,
+        child: Consumer(
+          builder: (context, ref, _) => DesktopPatientFile(
+            patient: patient,
+            vitals: ref.watch(patientVitalsProvider(patient.id)).valueOrNull,
+            reportKey: reportKey,
+            vitalsKey: vitalsKey,
+            onTour: onTourTap,
+            onRegistration: _openRegistration,
+            onReport: _openReport,
+            onInvite: needsInvite ? _invite : null,
+            onCheckIns: () => _push(_checkInsRoute(role, patient.id)),
+            onGoals: () => _push(_goalsRoute(role, patient.id)),
+            onQuestionnaires: () =>
+                _push(_questionnairesRoute(role, patient.id)),
+            modules: FutureModulesSection(
+              key: genogramKey,
+              role: role,
+              patientId: patient.id,
+              layout: (groups) => DesktopModuleBoard(groups: groups),
+            ),
           ),
         ),
       );
     }
 
-    return MotionReveal(
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverAppHeader(
-            header: PatientContextHeader(
-              patientId: patient.id,
-              pageTitle: 'Ficha do paciente',
-              role: role,
-              actions: [
-                if (role == ProfileRole.psychologist)
-                  // Os dados pessoais ficam numa página própria, para a ficha
-                  // abrir direto nos módulos clínicos.
-                  PatientHeaderActionBtn(
-                    label: 'Dados cadastrais',
-                    icon: Icons.badge_outlined,
-                    onTap: _openRegistration,
-                  )
-                else if (canEdit)
-                  PatientHeaderActionBtn(
-                    label: 'Editar paciente',
-                    icon: Icons.edit_outlined,
-                    onTap: () => _push(
-                      PatientRoutes.edit(role, patient.id),
-                      extra: patient,
-                    ),
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverAppHeader(
+          header: PatientContextHeader(
+            patientId: patient.id,
+            pageTitle: 'Ficha do paciente',
+            role: role,
+            actions: [
+              if (role == ProfileRole.psychologist)
+                // Os dados pessoais ficam numa página própria, para a ficha
+                // abrir direto nos módulos clínicos.
+                PatientHeaderActionBtn(
+                  label: 'Dados cadastrais',
+                  icon: Icons.badge_outlined,
+                  onTap: _openRegistration,
+                )
+              else if (canEdit)
+                PatientHeaderActionBtn(
+                  label: 'Editar paciente',
+                  icon: Icons.edit_outlined,
+                  onTap: () => _push(
+                    PatientRoutes.edit(role, patient.id),
+                    extra: patient,
                   ),
-                if (onTourTap != null)
-                  PatientHeaderActionBtn(
-                    label: 'Tour',
-                    icon: Icons.help_outline_rounded,
-                    onTap: onTourTap,
-                  ),
-              ],
-            ),
+                ),
+              if (onTourTap != null)
+                PatientHeaderActionBtn(
+                  label: 'Tour',
+                  icon: Icons.help_outline_rounded,
+                  onTap: onTourTap,
+                ),
+            ],
           ),
-          SliverPadding(
+        ),
+        AfterRouteTransition(
+          onShown: widget.onContentShown,
+          placeholder:
+              const SliverToBoxAdapter(child: ScreenSkeleton()),
+          child: SliverPadding(
             padding: isWide
                 ? const EdgeInsets.fromLTRB(
                     AppSpacing.xxxl, AppSpacing.md, AppSpacing.xxxl, AppSpacing.md)
@@ -322,17 +363,15 @@ class _PatientDetailsBodyState extends State<_PatientDetailsBody> {
             const SizedBox(height: AppSpacing.md),
           ],
           if (role == ProfileRole.psychologist) ...[
-            // Identificação resumida: o nome e a situação já estão no
-            // cabeçalho; o resto dos dados fica em "Dados cadastrais".
-            PatientIdentificationSummary(patient: patient),
-            const SizedBox(height: AppSpacing.md),
             ReleasesEntryCard(
               patientId: patient.id,
               fullName: patient.fullName,
-              onTap: _navigating
-                  ? null
-                  : () => _push(PatientRoutes.releases(role, patient.id)),
+              onTap: () => _push(PatientRoutes.releases(role, patient.id)),
             ),
+            const SizedBox(height: AppSpacing.md),
+            // Identificação resumida: o nome e a situação já estão no
+            // cabeçalho; o resto dos dados fica em "Dados cadastrais".
+            PatientIdentificationSummary(patient: patient),
             const SizedBox(height: AppSpacing.md),
             if (needsInvite) ...[
               AppInfoCard(
@@ -342,7 +381,7 @@ class _PatientDetailsBodyState extends State<_PatientDetailsBody> {
                     'Gere um link para o paciente criar senha e concluir o primeiro acesso.',
                 action: IconButton(
                   tooltip: 'Convidar paciente',
-                  onPressed: _navigating ? null : _invite,
+                  onPressed: _invite,
                   icon: const Icon(Icons.arrow_forward_rounded),
                 ),
               ),
@@ -350,7 +389,7 @@ class _PatientDetailsBodyState extends State<_PatientDetailsBody> {
             ],
             _SummaryHeading(
               reportKey: reportKey,
-              onReport: _navigating ? null : _openReport,
+              onReport: _openReport,
             ),
             const SizedBox(height: AppSpacing.xs),
             _PatientVitalsSummary(
@@ -368,8 +407,8 @@ class _PatientDetailsBodyState extends State<_PatientDetailsBody> {
               ]),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

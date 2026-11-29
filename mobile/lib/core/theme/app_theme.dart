@@ -8,6 +8,7 @@ import 'app_spacing.dart';
 import 'app_typography.dart';
 import '../../shared/widgets/app_header/app_header_theme.dart';
 import '../../shared/widgets/desktop_psychologist/desktop_psychologist_shell.dart';
+import '../../shared/widgets/frozen_on_back.dart';
 
 // Superfícies dark — tom slate-azul (menos navy/preto, mais cinza-azulado)
 abstract final class _Dark {
@@ -670,7 +671,12 @@ class _AppPageTransitionsBuilder extends PageTransitionsBuilder {
             child: FadeTransition(
               opacity:
                   Tween<double>(begin: 1, end: 0.7).animate(secondaryCurved),
-              child: child,
+              child: FrozenOnBack(
+                animation: animation,
+                secondaryAnimation: secondaryAnimation,
+                enabled: route.allowSnapshotting,
+                child: child,
+              ),
             ),
           ),
         ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_shadows.dart';
 
 /// Avatar do paciente diferenciado por gênero:
 /// masculino (ícone masculino, azul), feminino (ícone feminino, rosé),
@@ -33,10 +34,11 @@ class PatientAvatar extends StatelessWidget {
         shape: BoxShape.circle,
         color: style.color,
         boxShadow: [
-          BoxShadow(
-            color: Colors.white.withValues(alpha: 0.45),
-            blurRadius: 4,
-            offset: const Offset(-2, -2),
+          ...AppShadows.highlight(
+            context,
+            alpha: 0.45,
+            blur: 4,
+            offset: 2,
           ),
           BoxShadow(
             color: style.color.withValues(alpha: 0.38),

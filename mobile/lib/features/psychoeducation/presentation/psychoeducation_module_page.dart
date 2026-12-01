@@ -11,6 +11,7 @@ import '../domain/psychoeducation_module.dart';
 import '../providers/psychoeducation_providers.dart';
 import '../../../shared/widgets/brand_loading.dart';
 import 'psychoeducation_exercise_page.dart';
+import '../../../shared/widgets/app_header/app_form_bar.dart';
 
 // Duração padrão das transições de página.
 const _kPageDuration = Duration(milliseconds: 320);
@@ -85,9 +86,9 @@ class _PsychoeducationModulePageState
       return const Scaffold(body: BrandLoader());
     }
     if (module == null) {
-      return Scaffold(
-        appBar: AppBar(),
-        body: const Center(child: Text('Módulo não encontrado.')),
+      return const Scaffold(
+        appBar: AppFormBar(title: ''),
+        body: Center(child: Text('Módulo não encontrado.')),
       );
     }
 
@@ -112,13 +113,7 @@ class _PsychoeducationModulePageState
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        foregroundColor: theme.colorScheme.onSurface,
-        elevation: 0,
-        title: Text(module.title,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-      ),
+      appBar: AppFormBar(title: module.title),
       body: Column(
         children: [
           _ProgressBar(value: (_page + 1) / total, color: color),

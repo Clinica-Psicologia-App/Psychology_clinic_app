@@ -83,11 +83,11 @@ class ActionSurface extends StatelessWidget {
                               borderRadius: AppRadius.lgAll,
                               boxShadow: enabled
                                   ? [
-                                      BoxShadow(
-                                        color: Colors.white
-                                            .withValues(alpha: 0.45),
-                                        blurRadius: 4,
-                                        offset: const Offset(-2, -2),
+                                      ...AppShadows.highlight(
+                                        context,
+                                        alpha: 0.45,
+                                        blur: 4,
+                                        offset: 2,
                                       ),
                                       BoxShadow(
                                         color:

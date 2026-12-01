@@ -367,9 +367,10 @@ void main() {
       expect(_inSection('Sem check-ins ainda'), findsOneWidget);
       expect(_inSection('Check-in hoje'), findsNothing);
 
-      // A lista de Pacientes segue como era.
+      // A lista usa a mesma regra: das notificações padrão, só a Marina fez
+      // check-in recente.
       await _pump(tester, location: _patients);
-      expect(find.text('Check-in hoje'), findsNothing);
+      expect(find.text('Check-in hoje'), findsOneWidget);
       expect(find.text('Sem check-ins ainda'), findsWidgets);
     });
 

@@ -25,7 +25,8 @@ const kDesktopLoginFeatures = [
   (
     icon: Icons.shield_outlined,
     title: 'Segurança clínica',
-    body: 'Dados criptografados, acesso por convite e conformidade com CFP.',
+    body: 'Dados criptografados, acesso por convite ou criado pelo psicólogo e '
+        'conformidade com CFP.',
   ),
 ];
 
@@ -305,7 +306,8 @@ class _Legend extends StatelessWidget {
                     TextSpan(text: f.body, style: TextStyle(color: tk.tx2)),
                   ]),
                   style: const TextStyle(fontSize: 13.5, height: 1.35),
-                  maxLines: 2,
+                  // Em 1024 px a frase de segurança pede uma terceira linha.
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

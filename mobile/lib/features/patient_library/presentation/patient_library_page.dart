@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../shared/widgets/app_header/app_header.dart';
+import '../../profile/domain/profile_role.dart';
 import '../domain/library_content.dart';
 import '../providers/patient_library_providers.dart';
 import 'patient_library_routes.dart';
@@ -19,48 +21,58 @@ class PatientLibraryPage extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: _bg,
-      body: Stack(
-        children: [
-          async.when(
-            loading: () => const Center(
-              child: CircularProgressIndicator(color: Colors.white54),
-            ),
-            error: (e, _) => _DarkMessage(
-              icon: Icons.error_outline,
-              title: 'Não foi possível carregar a Biblioteca',
-              onRetry: () => ref.invalidate(myLibraryContentProvider),
-            ),
-            data: (content) => content == null
-                ? const _DarkMessage(
-                    icon: Icons.movie_filter_outlined,
-                    title: 'Sua Biblioteca está a caminho',
-                    message: 'Seu psicólogo ainda não indicou obras para você. '
-                        'Quando indicar, elas aparecem aqui.',
-                  )
-                : _Content(content: content),
+      body: async.when(
+        loading: () => const _Titled(
+          child: Center(
+            child: CircularProgressIndicator(color: Colors.white54),
           ),
-          // Botão de voltar flutuante sobre o hero.
-          Positioned(
-            top: 0,
-            left: 0,
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Material(
-                  color: Colors.black.withValues(alpha: 0.35),
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    icon: const Icon(Icons.arrow_back, color: Colors.white),
-                    onPressed: () => Navigator.of(context).maybePop(),
-                  ),
+        ),
+        error: (e, _) => _Titled(
+          child: _DarkMessage(
+            icon: Icons.error_outline,
+            title: 'Não foi possível carregar a Biblioteca',
+            onRetry: () => ref.invalidate(myLibraryContentProvider),
+          ),
+        ),
+        data: (content) => content == null
+            ? const _Titled(
+                child: _DarkMessage(
+                  icon: Icons.movie_filter_outlined,
+                  title: 'Sua Biblioteca está a caminho',
+                  message: 'Seu psicólogo ainda não indicou obras para você. '
+                      'Quando indicar, elas aparecem aqui.',
                 ),
+              )
+            // Com obras, a capa ocupa o topo: o voltar flutua sobre ela.
+            : Stack(
+                children: [
+                  _Content(content: content),
+                  const LibraryBackButton(),
+                ],
               ),
-            ),
-          ),
-        ],
       ),
     );
   }
+}
+
+/// Sem capa para mostrar, a tela tem o cabeçalho com o nome dela.
+class _Titled extends StatelessWidget {
+  const _Titled({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const AppHeader(
+            level: AppHeaderLevel.section,
+            role: ProfileRole.patient,
+            title: 'Filmes e séries',
+          ),
+          Expanded(child: child),
+        ],
+      );
 }
 
 class _Content extends StatelessWidget {

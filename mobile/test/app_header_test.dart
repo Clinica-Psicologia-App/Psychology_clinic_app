@@ -158,7 +158,7 @@ void main() {
       (AppHeaderLevel.home, 228.0),
       (AppHeaderLevel.section, 158.0),
       (AppHeaderLevel.patient, 178.0),
-      (AppHeaderLevel.form, 58.5),
+      (AppHeaderLevel.form, 56.0),
     ]) {
       testWidgets('${level.name}: altura aberta soma a barra de status',
           (tester) async {
@@ -795,7 +795,7 @@ void main() {
                 details.exceptionAsString() ==
                     'A RenderFlex overflowed by 89 pixels on the right.' &&
                 // O `Row` do `_SkeletonRow`, e nenhum outro.
-                text.contains('desktop_patients_view.dart:742:20');
+                text.contains('desktop_patients_view.dart:748:20');
             expected ? skeleton++ : report(details);
           };
           try {

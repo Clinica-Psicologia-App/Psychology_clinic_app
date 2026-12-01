@@ -77,10 +77,11 @@ class AdminPsychoeducationCatalogPage extends ConsumerWidget {
       title: 'Psicoeducação',
       subtitle: 'Módulos da Biblioteca · liberação aos psicólogos e pacientes',
       actions: [
-        IconButton(
-          tooltip: 'Atualizar',
+        AppHeaderAction(
+          label: 'Atualizar',
           onPressed: () => ref.invalidate(adminPsychoListProvider),
-          icon: const Icon(Icons.refresh),
+          icon: Icons.refresh,
+          inMenu: true,
         ),
       ],
       floatingActionButton: FloatingActionButton.extended(

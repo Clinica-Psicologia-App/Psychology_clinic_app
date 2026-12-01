@@ -121,10 +121,11 @@ class UserManagementPage extends ConsumerWidget {
       primaryActionIcon: Icons.person_add_alt_1_outlined,
       onPrimaryAction: () => _showCreateUserSheet(context, ref),
       actions: [
-        IconButton(
-          tooltip: 'Atualizar',
+        AppHeaderAction(
+          label: 'Atualizar',
           onPressed: () => ref.read(clinicUsersProvider.notifier).refresh(),
-          icon: const Icon(Icons.refresh),
+          icon: Icons.refresh,
+          inMenu: true,
         ),
       ],
       body: usersState.when(

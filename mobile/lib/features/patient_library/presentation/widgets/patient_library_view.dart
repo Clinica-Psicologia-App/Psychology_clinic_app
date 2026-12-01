@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/library_content.dart';
+import '../../../../shared/widgets/app_header/app_back_button.dart';
+import '../../../profile/domain/profile_role.dart';
 
 /// Biblioteca no estilo streaming (Netflix): fundo escuro, banner de destaque
 /// e prateleiras horizontais de cartazes. Tema escuro fixo — é uma experiência
@@ -41,6 +43,32 @@ class PatientLibraryView extends StatelessWidget {
 }
 
 // ── Banner de destaque ──────────────────────────────────────────────────────
+/// O voltar único sobre as capas escuras, no lugar de sempre do cabeçalho.
+class LibraryBackButton extends StatelessWidget {
+  const LibraryBackButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Positioned(
+        top: 0,
+        left: 0,
+        child: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(left: 14, top: 18),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Color(0x59000000),
+                shape: BoxShape.circle,
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                child: AppBackButton(role: ProfileRole.patient, glass: false),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
 class _Hero extends StatelessWidget {
   const _Hero({required this.hero, required this.accent, this.onTap});
 
@@ -107,8 +135,12 @@ class _Hero extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 18),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                // Lado a lado; com texto grande em tela estreita, o segundo
+                // botão desce para a linha de baixo.
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  runSpacing: 10,
                   children: [
                     _HeroButton(
                       icon: Icons.play_arrow_rounded,
@@ -117,7 +149,6 @@ class _Hero extends StatelessWidget {
                       accent: accent,
                       onTap: onTap,
                     ),
-                    const SizedBox(width: 12),
                     _HeroButton(
                       icon: Icons.info_outline_rounded,
                       label: 'Detalhes',

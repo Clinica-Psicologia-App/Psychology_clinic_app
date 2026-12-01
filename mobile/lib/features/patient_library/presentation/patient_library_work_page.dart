@@ -6,6 +6,7 @@ import '../domain/library_indication.dart';
 import '../domain/library_work.dart';
 import '../providers/patient_library_providers.dart';
 import 'widgets/library_cover.dart';
+import 'widgets/patient_library_view.dart';
 
 /// Experiência do paciente numa obra indicada: antes / durante / depois de
 /// assistir, com ativação 0–10 e cuidados de segurança. Tema escuro.
@@ -265,23 +266,7 @@ class _PatientLibraryWorkPageState
             ),
           ],
         ),
-        Positioned(
-          top: 0,
-          left: 0,
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Material(
-                color: Colors.black.withValues(alpha: 0.35),
-                shape: const CircleBorder(),
-                child: IconButton(
-                  icon: const Icon(Icons.arrow_back, color: Colors.white),
-                  onPressed: () => Navigator.of(context).maybePop(),
-                ),
-              ),
-            ),
-          ),
-        ),
+        const LibraryBackButton(),
       ],
     );
   }

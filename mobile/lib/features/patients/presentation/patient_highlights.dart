@@ -12,6 +12,17 @@ Map<String, int> checkinMissingDaysFrom(Iterable<PsychologistAlert> alerts) => {
           alert.patientId!: alert.daysCount,
     };
 
+/// Pacientes com check-in nas últimas 24 horas, pelo aviso de check-in recente
+/// (o servidor manda só os mais recentes e arredonda as horas, por isso o limite
+/// inclui 24).
+Set<String> recentCheckinIdsFrom(Iterable<PsychologistAlert> alerts) => {
+      for (final alert in alerts)
+        if (alert.kind == PsychologistAlertKind.recentCheckin &&
+            alert.daysCount <= 24 &&
+            alert.patientId != null)
+          alert.patientId!,
+    };
+
 /// Há quantas horas foi o último check-in de cada paciente, no que as
 /// notificações informam: check-in recente (em horas) ou parado (em dias). Quem
 /// nunca fez (999 dias) ou não aparece nelas fica sem informação.

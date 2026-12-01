@@ -23,11 +23,15 @@ class DesktopPatientRow {
     required this.completion,
     required this.onOpen,
     required this.onQuickAction,
+    this.checkedInRecently = false,
   });
 
   final Patient patient;
   final PatientAttention? attention;
   final int? checkinMissingDays;
+
+  /// Fez check-in nas últimas 24 horas (aviso de check-in recente).
+  final bool checkedInRecently;
   final PatientDataCompletion? completion;
   final VoidCallback onOpen;
 
@@ -393,11 +397,13 @@ class _RowState extends State<_Row> {
         return a.label;
       }
       if (row.checkinMissingDays == null &&
+          !row.checkedInRecently &&
           row.patient.accessStatus != PatientAccessStatus.noAppAccess) {
         return null;
       }
     }
-    return patientCheckInLabel(row.patient, row.checkinMissingDays);
+    return patientCheckInLabel(
+        row.patient, row.checkedInRecently ? 0 : row.checkinMissingDays);
   }
 
   @override

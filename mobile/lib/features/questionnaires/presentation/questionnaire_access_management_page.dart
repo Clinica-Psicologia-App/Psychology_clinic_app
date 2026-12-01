@@ -86,8 +86,8 @@ class _QuestionnaireAccessManagementPageState
         title: 'Questionários',
         subtitle: 'Catálogo, edição e permissões',
         actions: [
-          IconButton(
-            tooltip: 'Atualizar',
+          AppHeaderAction(
+            label: 'Atualizar',
             onPressed: () {
               ref.invalidate(questionnaireAdminCatalogProvider);
               ref.invalidate(questionnaireStaffOptionsProvider);
@@ -98,13 +98,11 @@ class _QuestionnaireAccessManagementPageState
                 );
               }
             },
-            icon: const Icon(Icons.refresh),
+            icon: Icons.refresh,
+            inMenu: true,
           ),
         ],
         bottom: const TabBar(
-          indicatorColor: Colors.white,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
           dividerColor: Colors.transparent,
           tabs: [
             Tab(

@@ -7,17 +7,18 @@ import '../../../features/profile/domain/profile_role.dart';
 /// O único "voltar" do app: seta, alvo de 48 px, rótulo "Voltar".
 ///
 /// Volta uma tela quando há histórico (respeitando o `PopScope` da tela); sem
-/// histórico, vai ao início do papel.
+/// histórico, vai ao início do papel. Sem papel conhecido, vai à entrada do
+/// app, que encaminha para o início de quem está logado (ou para o login).
 class AppBackButton extends StatelessWidget {
   const AppBackButton({
     super.key,
-    required this.role,
+    this.role,
     this.onPressed,
     this.color = Colors.white,
     this.glass = true,
   });
 
-  final ProfileRole role;
+  final ProfileRole? role;
 
   /// Substitui o voltar padrão (ex.: tela que salva antes de sair).
   final VoidCallback? onPressed;
@@ -26,7 +27,7 @@ class AppBackButton extends StatelessWidget {
   /// Círculo de vidro atrás da seta (sobre o painel colorido).
   final bool glass;
 
-  static Future<void> goBack(BuildContext context, ProfileRole role) async {
+  static Future<void> goBack(BuildContext context, ProfileRole? role) async {
     final navigator = Navigator.maybeOf(context);
     final router = GoRouter.maybeOf(context);
     // `true` também quando a tela segurou a saída (PopScope).
@@ -35,7 +36,7 @@ class AppBackButton extends StatelessWidget {
     if (router.canPop()) {
       router.pop();
     } else {
-      router.go(RouteAccess.homeFor(role));
+      router.go(role == null ? '/' : RouteAccess.homeFor(role));
     }
   }
 

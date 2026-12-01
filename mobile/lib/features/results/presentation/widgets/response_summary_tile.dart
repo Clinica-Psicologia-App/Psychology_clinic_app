@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_shadows.dart';
 import '../../domain/patient_response_summary.dart';
 import '../../domain/questionnaire_response_status.dart';
 import 'package:terapia_esquema/shared/widgets/clay_card.dart';
@@ -45,10 +46,11 @@ class ResponseSummaryTile extends StatelessWidget {
                   color: accent,
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: [
-                    BoxShadow(
-                      color: Colors.white.withValues(alpha: 0.45),
-                      blurRadius: 4,
-                      offset: const Offset(-2, -2),
+                    ...AppShadows.highlight(
+                      context,
+                      alpha: 0.45,
+                      blur: 4,
+                      offset: 2,
                     ),
                     BoxShadow(
                       color: accent.withValues(alpha: 0.38),

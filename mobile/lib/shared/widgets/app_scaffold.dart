@@ -4,8 +4,11 @@ import '../../core/theme/app_breakpoints.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
-import 'neural_header_background.dart';
+import '../../features/profile/domain/profile_role.dart';
+import 'app_header/app_header_scroll.dart';
 import 'responsive_content.dart';
+
+export 'app_header/app_header.dart' show AppHeaderAction;
 
 /// Fundo com blobs circulares suaves nos cantos, inspirado no diagrama do
 /// genograma. Quando [accent] é informado, o blob principal usa essa cor;
@@ -67,11 +70,8 @@ class AppScaffold extends StatelessWidget {
   final bool centerBody;
   final bool useResponsivePadding;
 
-  /// Cor do módulo da tela. Quando informada, a barra ganha o tratamento
-  /// "premium enxuto": uma tinta discreta do acento no fundo e um fio de luz
-  /// da cor sob o título — a versão leve do canopy para telas de lista e
-  /// detalhe, onde um hero de gradiente sufocaria o conteúdo. Sem [accent], a
-  /// barra fica no visual neutro de sempre.
+  /// Cor do módulo da tela: tinge de leve o fundo (e, em telas largas, a
+  /// barra). No celular a barra é a [AppFormBar], sem cor por módulo.
   final Color? accent;
 
   @override
@@ -83,25 +83,35 @@ class AppScaffold extends StatelessWidget {
     return Scaffold(
       resizeToAvoidBottomInset: true,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
-      appBar: AppBar(
-        title: subtitle == null
-            ? Text(title)
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title),
-                  Text(
-                    subtitle!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+      appBar: AppBreakpoints.isWide(context)
+          ? AppBar(
+              title: subtitle == null
+                  ? Text(title)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title),
+                        Text(
+                          subtitle!,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
                         ),
-                  ),
-                ],
-              ),
-        actions: actions,
-        backgroundColor: _accentBarBackground(accent, context),
-        bottom: _accentBarLine(accent),
-      ),
+                      ],
+                    ),
+              actions: actions,
+              backgroundColor: _accentBarBackground(accent, context),
+            )
+          : AppFormBar(
+              title: title,
+              subtitle: subtitle,
+              actions: actions ?? const [],
+            ),
       body: SafeArea(
         child: AppBlobBackground(
           accent: accent,
@@ -174,7 +184,6 @@ class AppFormScaffold extends StatelessWidget {
         title: Text(title),
         actions: actions,
         backgroundColor: _accentBarBackground(accent, context),
-        bottom: _accentBarLine(accent),
       ),
       body: SafeArea(
         child: AppBlobBackground(
@@ -202,26 +211,6 @@ Color? _accentBarBackground(Color? accent, BuildContext context) => accent == nu
         Theme.of(context).colorScheme.surfaceContainerLow,
       );
 
-/// Fio de luz do acento sob o título — brilha no centro e some nas pontas.
-PreferredSizeWidget? _accentBarLine(Color? accent) => accent == null
-    ? null
-    : PreferredSize(
-        preferredSize: const Size.fromHeight(2.5),
-        child: Container(
-          height: 2.5,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                accent.withValues(alpha: 0.0),
-                accent.withValues(alpha: 0.85),
-                accent.withValues(alpha: 0.0),
-              ],
-              stops: const [0.0, 0.5, 1.0],
-            ),
-          ),
-        ),
-      );
-
 // ───────────────────────────────────────────────────────────────────────────
 // Header full-bleed reutilizável (padrão das telas do psicólogo).
 // ───────────────────────────────────────────────────────────────────────────
@@ -235,9 +224,8 @@ class AppSectionStat {
   final Color? accent;
 }
 
-/// Scaffold de seção com header full-bleed em gradiente (nav embutida, título,
-/// subtítulo, stats e ação primária), no mesmo padrão das telas do psicólogo.
-/// Substituto quase drop-in do [AppScaffold] para telas de listagem/catálogo.
+/// Tela de seção (admin): no celular, o [AppHeader] de nível seção, que
+/// encolhe com a rolagem; em telas largas, a barra compacta.
 class AppSectionScaffold extends StatelessWidget {
   const AppSectionScaffold({
     super.key,
@@ -257,38 +245,88 @@ class AppSectionScaffold extends StatelessWidget {
   final String title;
   final Widget body;
   final String? subtitle;
-  final List<Widget> actions;
+
+  /// No celular, as duas primeiras fora do menu viram ícones; o resto vai ao
+  /// menu. Em telas largas todas viram ícones.
+  final List<AppHeaderAction> actions;
   final List<AppSectionStat> stats;
   final String? primaryActionLabel;
   final IconData? primaryActionIcon;
   final VoidCallback? onPrimaryAction;
 
-  /// Widget opcional preso ao rodapé do banner (ex.: uma [TabBar]). Quando
-  /// presente, o header fica com base reta (sem a onda).
+  /// Widget opcional preso abaixo do cabeçalho (ex.: uma [TabBar]). Quando
+  /// presente, o cabeçalho não encolhe.
   final Widget? bottom;
   final Widget? floatingActionButton;
   final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
+    if (AppBreakpoints.isWide(context)) {
+      return AppCanopyScaffold(
+        floatingActionButton: floatingActionButton,
+        body: Column(
+          children: [
+            _SectionBanner(
+              title: title,
+              subtitle: subtitle,
+              actions: actions,
+              primaryActionLabel: primaryActionLabel,
+              primaryActionIcon: primaryActionIcon,
+              onPrimaryAction: onPrimaryAction,
+              bottom: bottom,
+              onBack: onBack ?? () => Navigator.of(context).maybePop(),
+            ),
+            Expanded(child: body),
+          ],
+        ),
+      );
+    }
+
+    final primary = primaryActionLabel;
+    final header = AppHeader(
+      level: AppHeaderLevel.section,
+      role: ProfileRole.platformAdmin,
+      title: title,
+      onBack: onBack,
+      actions: [
+        if (primary != null && onPrimaryAction != null)
+          AppHeaderAction(
+            label: primary,
+            icon: primaryActionIcon ?? Icons.add,
+            onPressed: onPrimaryAction,
+          ),
+        ...actions,
+      ],
+      content: subtitle == null && stats.isEmpty
+          ? null
+          : AppHeaderSummary(
+              long: true,
+              text: subtitle,
+              chips: [
+                for (final stat in stats)
+                  AppHeaderChip(stat.label, value: stat.value),
+              ],
+            ),
+    );
+
     return AppCanopyScaffold(
       floatingActionButton: floatingActionButton,
-      body: Column(
-        children: [
-          _SectionBanner(
-            title: title,
-            subtitle: subtitle,
-            actions: actions,
-            stats: stats,
-            primaryActionLabel: primaryActionLabel,
-            primaryActionIcon: primaryActionIcon,
-            onPrimaryAction: onPrimaryAction,
-            bottom: bottom,
-            onBack: onBack ?? () => Navigator.of(context).maybePop(),
-          ),
-          Expanded(child: body),
-        ],
-      ),
+      body: bottom == null
+          ? AppHeaderScroll(header: header, body: body)
+          : Column(
+              children: [
+                header,
+                bottom!,
+                Expanded(
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    child: body,
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }
@@ -298,7 +336,6 @@ class _SectionBanner extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.actions,
-    required this.stats,
     required this.primaryActionLabel,
     required this.primaryActionIcon,
     required this.onPrimaryAction,
@@ -308,8 +345,7 @@ class _SectionBanner extends StatelessWidget {
 
   final String title;
   final String? subtitle;
-  final List<Widget> actions;
-  final List<AppSectionStat> stats;
+  final List<AppHeaderAction> actions;
   final String? primaryActionLabel;
   final IconData? primaryActionIcon;
   final VoidCallback? onPrimaryAction;
@@ -323,143 +359,8 @@ class _SectionBanner extends StatelessWidget {
     stops: [0.0, 0.55, 1.0],
   );
 
-  /// Altura mínima do banner no celular, sem a status bar. É a do header de
-  /// Clínicas (subtítulo + números + botão), para que todas as telas de
-  /// seção tenham o topo do mesmo tamanho.
-  static const minHeight = 280.0;
-
   @override
   Widget build(BuildContext context) {
-    if (AppBreakpoints.isWide(context)) return _buildCompact(context);
-
-    final theme = Theme.of(context);
-    final statusBarTop = MediaQuery.paddingOf(context).top;
-    final tall = stats.isNotEmpty ||
-        (onPrimaryAction != null && primaryActionLabel != null);
-    final hasBody = subtitle != null || tall;
-
-    return ClipPath(
-      clipper: const _SectionWaveClipper(),
-      child: Container(
-        decoration: const BoxDecoration(gradient: _gradient),
-        child: Stack(
-          children: [
-            const Positioned.fill(child: NeuralHeaderBackground()),
-            ConstrainedBox(
-              constraints: BoxConstraints(minHeight: statusBarTop + minHeight),
-              child: IntrinsicHeight(
-                child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(height: statusBarTop),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: onBack,
-                    icon: const Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                    tooltip: 'Voltar',
-                  ),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  if (actions.isNotEmpty)
-                    IconTheme(
-                      data: const IconThemeData(color: Colors.white),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: actions),
-                    ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                hasBody ? AppSpacing.sm : 0,
-                AppSpacing.lg,
-                bottom != null
-                    ? AppSpacing.sm
-                    : (tall ? 48 : (subtitle != null ? 64 : 32)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (subtitle != null)
-                    Text(
-                      subtitle!,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.82),
-                        height: 1.35,
-                      ),
-                    ),
-                  if (stats.isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.1),
-                        borderRadius: AppRadius.smAll,
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.14),
-                        ),
-                      ),
-                      child: IntrinsicHeight(
-                        child: Row(
-                          children: [
-                            for (var i = 0; i < stats.length; i++) ...[
-                              if (i > 0) _SectionStatDivider(),
-                              _SectionStatCell(stat: stats[i]),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (onPrimaryAction != null && primaryActionLabel != null) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: _SectionGlassButton(
-                        onPressed: onPrimaryAction!,
-                        icon: primaryActionIcon ?? Icons.add,
-                        label: primaryActionLabel!,
-                        filled: true,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (bottom != null) ...[
-              const Spacer(),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 38),
-                child: bottom!,
-              ),
-            ],
-          ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCompact(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
       width: double.infinity,
@@ -522,7 +423,17 @@ class _SectionBanner extends StatelessWidget {
             const SizedBox(width: AppSpacing.xs),
             IconTheme(
               data: const IconThemeData(color: Colors.white),
-              child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final action in actions)
+                    IconButton(
+                      tooltip: action.label,
+                      onPressed: action.onPressed,
+                      icon: Icon(action.icon),
+                    ),
+                ],
+              ),
             ),
           ],
         ],
@@ -532,78 +443,6 @@ class _SectionBanner extends StatelessWidget {
       ),
     );
   }
-}
-
-class _SectionStatCell extends StatelessWidget {
-  const _SectionStatCell({required this.stat});
-
-  final AppSectionStat stat;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-        child: Column(
-          children: [
-            Text(
-              stat.value,
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w900,
-                color: stat.accent ?? Colors.white.withValues(alpha: 0.9),
-                height: 1,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              stat.label,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: Colors.white.withValues(alpha: 0.55),
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.4,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SectionStatDivider extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      margin: const EdgeInsets.symmetric(vertical: 12),
-      color: Colors.white.withValues(alpha: 0.15),
-    );
-  }
-}
-
-class _SectionWaveClipper extends CustomClipper<Path> {
-  const _SectionWaveClipper();
-
-  @override
-  Path getClip(Size size) {
-    return Path()
-      ..lineTo(0, size.height - 36)
-      ..cubicTo(
-        size.width * 0.22,
-        size.height + 2,
-        size.width * 0.72,
-        size.height - 30,
-        size.width,
-        size.height - 8,
-      )
-      ..lineTo(size.width, 0)
-      ..close();
-  }
-
-  @override
-  bool shouldReclip(_SectionWaveClipper oldClipper) => false;
 }
 
 class _SectionGlassButton extends StatelessWidget {

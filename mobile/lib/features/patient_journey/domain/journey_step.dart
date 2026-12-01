@@ -52,12 +52,19 @@ List<JourneyStep> buildPatientJourneySteps(
   PatientJourneyProgress? progress, {
   ClinicFeatureEntitlements entitlements = ClinicFeatureEntitlements.empty,
   bool resultsReleased = true,
+  // false = plano ainda não lido (carregando ou com erro): nada que dependa
+  // dele é liberado.
+  bool planKnown = true,
 }) {
   final p = progress;
 
   bool enabled(String featureKey) {
-    return entitlements.isEnabled(featureKey);
+    return planKnown && entitlements.isEnabled(featureKey);
   }
+
+  final planHint = planKnown
+      ? 'Módulo bloqueado pelo plano da clínica.'
+      : 'Indisponível no momento. Puxe a trilha para atualizar.';
 
   JourneyStepAvailability questionnairesStatus() {
     if (!enabled('questionnaires')) return JourneyStepAvailability.blocked;
@@ -94,9 +101,7 @@ List<JourneyStep> buildPatientJourneySteps(
   }
 
   String? questionnairesHint() {
-    if (!enabled('questionnaires')) {
-      return 'Módulo bloqueado pelo plano da clínica.';
-    }
+    if (!enabled('questionnaires')) return planHint;
     if (p == null) return null;
     if (p.activeQuestionnaireCount == 0) {
       return 'Nenhum instrumento foi liberado para você.';
@@ -126,7 +131,7 @@ List<JourneyStep> buildPatientJourneySteps(
   }
 
   String? clinicalDashboardHint() {
-    if (!enabled('reports')) return 'Módulo bloqueado pelo plano da clínica.';
+    if (!enabled('reports')) return planHint;
     if (!resultsReleased) {
       return 'Aguardando a liberação do seu psicólogo.';
     }
@@ -141,7 +146,7 @@ List<JourneyStep> buildPatientJourneySteps(
   }
 
   String? libraryHint() {
-    if (!enabled('resources')) return 'Módulo bloqueado pelo plano da clínica.';
+    if (!enabled('resources')) return planHint;
     if (p == null) return null;
     if (p.releasedResourceCount == 0) {
       return 'Aguardando liberação pelo psicólogo.';

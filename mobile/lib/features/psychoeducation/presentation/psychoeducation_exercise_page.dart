@@ -6,6 +6,7 @@ import '../domain/exercise_definition.dart';
 import '../domain/exercise_definitions_data.dart';
 import '../domain/psychoeducation_module.dart';
 import '../providers/psychoeducation_providers.dart';
+import '../../../shared/widgets/app_header/app_form_bar.dart';
 
 /// Full-screen interactive exercise for a Fase 2 psychoeducation module.
 class PsychoeducationExercisePage extends ConsumerStatefulWidget {
@@ -87,19 +88,10 @@ class _PsychoeducationExercisePageState
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final isSaving = ref.watch(exerciseSaveProvider(widget.module.id)).isLoading;
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        foregroundColor: theme.colorScheme.onSurface,
-        elevation: 0,
-        title: Text(
-          'Exercício',
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-        ),
-      ),
+      appBar: const AppFormBar(title: 'Exercício'),
       body: _submitted
           ? _SuccessView(accentColor: _accentColor, onBack: () => Navigator.of(context).pop())
           : _FormView(

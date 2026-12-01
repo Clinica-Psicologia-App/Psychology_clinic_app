@@ -41,6 +41,7 @@ class LegalDocumentPage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   AppPageHeader(
+                    titleInHeader: true,
                     title: title,
                     subtitle:
                         'Documento legal vigente para uso da plataforma EsquemaCore.',

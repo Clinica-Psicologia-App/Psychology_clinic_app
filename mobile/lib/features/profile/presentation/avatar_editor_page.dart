@@ -173,7 +173,7 @@ class _Preview extends StatelessWidget {
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surface,
           shape: BoxShape.circle,
-          boxShadow: AppShadows.clay(),
+          boxShadow: AppShadows.clay(context),
         ),
         child: AvatarArtwork(config: config, size: 116),
       ),
@@ -426,7 +426,7 @@ class _OptionTile extends StatelessWidget {
               color: selected ? AppColors.turquoise : Colors.transparent,
               width: 2,
             ),
-            boxShadow: AppShadows.clay(selected ? AppColors.turquoise : null),
+            boxShadow: AppShadows.clay(context, selected ? AppColors.turquoise : null),
           ),
           // O rótulo ocupa o que precisar e a miniatura fica com a sobra, em
           // vez de ambos terem tamanho fixo. Assim o cartão não depende de

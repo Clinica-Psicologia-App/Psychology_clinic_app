@@ -52,7 +52,7 @@ class ClayCard extends StatelessWidget {
         color: surfaceColor,
         borderRadius: borderRadius,
         border: hasBorder ? Border.fromBorderSide(side) : null,
-        boxShadow: AppShadows.clay(accentColor),
+        boxShadow: AppShadows.clay(context, accentColor),
       ),
       // O Container pinta um fundo próprio, e isso esconderia o splash de
       // toque de widgets Material colocados dentro (ListTile avisa sobre isso

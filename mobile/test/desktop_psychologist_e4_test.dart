@@ -620,8 +620,8 @@ void main() {
     testWidgets('acesso sem conta: só o texto', (tester) async {
       await _pump(tester, desk, edit);
       expect(
-          find.text('Este paciente ainda não aceitou o convite. '
-              'Reenvie o convite com o e-mail correto.'),
+          find.text('O convite cria uma nova ficha quando o paciente aceita. '
+              'Os dados desta ficha não passam para a nova.'),
           findsOneWidget);
       expect(find.text('Atualizar acesso'), findsNothing);
     });

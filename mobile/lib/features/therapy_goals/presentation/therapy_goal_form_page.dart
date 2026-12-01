@@ -328,6 +328,7 @@ class _TherapyGoalFormPageState extends ConsumerState<TherapyGoalFormPage> {
             ),
             children: [
               AppPageHeader(
+                titleInHeader: true,
                 icon: Icons.flag_outlined,
                 title: widget.isEdit ? 'Editar objetivo' : 'Novo objetivo',
                 subtitle:

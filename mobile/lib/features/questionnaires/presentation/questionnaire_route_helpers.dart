@@ -10,6 +10,7 @@ import 'questionnaire_answer_page.dart';
 import 'questionnaire_intro_page.dart';
 import 'questionnaire_success_page.dart';
 import 'questionnaires_page.dart';
+import '../../../shared/widgets/app_header/app_form_bar.dart';
 
 List<RouteBase> questionnaireRoutesFor({
   required ProfileRole role,
@@ -120,7 +121,7 @@ class _InvalidSessionPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(),
+      appBar: const AppFormBar(title: ''),
       body: Center(child: Text(message)),
     );
   }

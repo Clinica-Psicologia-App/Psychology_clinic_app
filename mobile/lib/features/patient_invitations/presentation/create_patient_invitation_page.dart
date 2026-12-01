@@ -119,6 +119,7 @@ class _CreatePatientInvitationPageState
             ),
             children: [
               const AppPageHeader(
+                titleInHeader: true,
                 icon: Icons.mark_email_unread_outlined,
                 title: 'Convidar paciente',
                 subtitle: _intro,

@@ -58,10 +58,11 @@ class AdminPlansPage extends ConsumerWidget {
       title: 'Planos e permissões',
       subtitle: 'Liberar módulos por clínica',
       actions: [
-        IconButton(
-          tooltip: 'Atualizar',
+        AppHeaderAction(
+          label: 'Atualizar',
           onPressed: () => ref.read(clinicsProvider.notifier).refresh(),
-          icon: const Icon(Icons.refresh),
+          icon: Icons.refresh,
+          inMenu: true,
         ),
       ],
       body: ResponsiveContent(

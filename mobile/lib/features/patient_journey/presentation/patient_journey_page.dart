@@ -8,6 +8,7 @@ import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
 import '../../../shared/widgets/brand_loading.dart';
 import '../../../shared/widgets/status_chip.dart';
+import '../../clinic_entitlements/providers/clinic_entitlements_providers.dart';
 import '../../daily_monitors/providers/daily_monitors_providers.dart';
 import '../../patients/presentation/widgets/patient_context_header.dart';
 import '../../profile/domain/profile_role.dart';
@@ -55,6 +56,7 @@ class PatientJourneyPage extends ConsumerWidget {
                     AsyncStateBody<List<JourneyStep>>(
                       asyncValue: stepsAsync,
                       onRetry: () {
+                        ref.invalidate(currentClinicEntitlementsProvider);
                         ref.invalidate(patientJourneyProgressProvider);
                         ref.invalidate(patientJourneyStepsProvider);
                       },
@@ -62,6 +64,7 @@ class PatientJourneyPage extends ConsumerWidget {
                       emptyIcon: Icons.route_outlined,
                       dataBuilder: (steps) => RefreshIndicator(
                         onRefresh: () async {
+                          ref.invalidate(currentClinicEntitlementsProvider);
                           ref.invalidate(patientJourneyProgressProvider);
                           ref.invalidate(patientJourneyStepsProvider);
                           await ref.read(patientJourneyStepsProvider.future);
@@ -318,10 +321,6 @@ void _showLegend(BuildContext context) {
         ),
         (JourneyStepAvailability.inProgress, 'Você já iniciou esta etapa.'),
         (JourneyStepAvailability.completed, 'Etapa concluída — bom trabalho.'),
-        (
-          JourneyStepAvailability.inDevelopment,
-          'Em breve disponível na sua trilha.'
-        ),
         (
           JourneyStepAvailability.blocked,
           'Aguardando liberação do seu psicólogo.'

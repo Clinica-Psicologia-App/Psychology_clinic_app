@@ -207,10 +207,10 @@ class _AdminPsychoeducationEditorPageState
       subtitle: 'Biblioteca de Psicoeducação',
       actions: [
         if (_isEditing)
-          IconButton(
-            tooltip: 'Remover',
+          AppHeaderAction(
+            label: 'Remover',
             onPressed: _saving ? null : _delete,
-            icon: const Icon(Icons.delete_outline),
+            icon: Icons.delete_outline,
           ),
       ],
       body: _loading

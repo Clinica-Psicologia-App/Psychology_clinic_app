@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/error_banner.dart';
 import '../../../shared/widgets/responsive_content.dart';
 import '../providers/auth_providers.dart';
+import '../../../shared/widgets/app_header/app_form_bar.dart';
 
 class UpdatePasswordPage extends ConsumerStatefulWidget {
   const UpdatePasswordPage({super.key});
@@ -36,7 +37,11 @@ class _UpdatePasswordPageState extends ConsumerState<UpdatePasswordPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Criar nova senha')),
+      // Sem histórico (link de recuperação) não há para onde voltar.
+      appBar: AppFormBar(
+        title: 'Criar nova senha',
+        showBack: Navigator.of(context).canPop(),
+      ),
       body: DecoratedBox(
         decoration:
             const BoxDecoration(gradient: AppGradients.splashBackground),
@@ -52,6 +57,7 @@ class _UpdatePasswordPageState extends ConsumerState<UpdatePasswordPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const AppPageHeader(
+                        titleInHeader: true,
                         title: 'Criar nova senha',
                         subtitle:
                             'Use pelo menos 8 caracteres, com letras maiúsculas, minúsculas e números.',

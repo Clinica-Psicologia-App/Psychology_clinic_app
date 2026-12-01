@@ -144,11 +144,21 @@ String _location() =>
     _router.routerDelegate.currentConfiguration.last.matchedLocation;
 
 /// Toca e devolve o destino aberto (nulo se nada abriu), voltando em seguida.
-Future<String?> _open(WidgetTester tester, Finder target) async {
+Future<String?> _open(WidgetTester tester, Finder target,
+    {bool expectConfirmDialog = false}) async {
   await tester.ensureVisible(target);
   await _settle(tester, 3);
   await tester.tap(target);
   await _settle(tester);
+  if (expectConfirmDialog) {
+    expect(find.text('Continuar'), findsOneWidget,
+        reason: 'diálogo de confirmação esperado mas não apareceu');
+    await tester.tap(find.text('Continuar'));
+    await _settle(tester);
+  } else {
+    expect(find.text('Continuar'), findsNothing,
+        reason: 'diálogo inesperado após tap em alvo sem confirmação');
+  }
   final found = find.textContaining('Destino ');
   if (found.evaluate().isEmpty) return null;
   final text = tester.widget<Text>(found).data!;
@@ -487,16 +497,18 @@ void main() {
                 : find.text(label)),
       'Resumo: Questionários':
           await _open(tester, find.text('Questionários')),
-      'Convidar paciente':
-          await _open(tester, find.byTooltip('Convidar paciente')),
+      'Convidar paciente': await _open(
+          tester, find.byTooltip('Convidar paciente'),
+          expectConfirmDialog: true),
     };
 
     await _pump(tester, desk, patient: patient);
     final desktop = <String, String?>{
       for (final label in common) label: await _open(tester, _text(label)),
       'Resumo: Questionários': await _open(tester, _text('Questionários')),
-      'Convidar paciente':
-          await _open(tester, _in(find.byTooltip('Convidar paciente'))),
+      'Convidar paciente': await _open(
+          tester, _in(find.byTooltip('Convidar paciente')),
+          expectConfirmDialog: true),
     };
 
     expect(mobile.values, everyElement(isNotNull));

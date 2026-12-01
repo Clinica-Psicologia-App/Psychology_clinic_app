@@ -140,7 +140,7 @@ class _HomeGreetingHeaderState extends State<HomeGreetingHeader>
           ),
           borderRadius: AppRadius.xlAll,
           border: Border.all(color: accent.withValues(alpha: 0.16)),
-          boxShadow: AppShadows.clay(),
+          boxShadow: AppShadows.clay(context),
         ),
         child: Stack(
           children: [
@@ -170,7 +170,7 @@ class _HomeGreetingHeaderState extends State<HomeGreetingHeader>
                         decoration: BoxDecoration(
                           color: theme.colorScheme.surface,
                           shape: BoxShape.circle,
-                          boxShadow: AppShadows.clay(accent),
+                          boxShadow: AppShadows.clay(context, accent),
                         ),
                         child: UserAvatar(profile: widget.profile, size: 76),
                       ),

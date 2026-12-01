@@ -66,6 +66,7 @@ class _AssignResourceToPatientPageState
                 children: [
                   patientAsync.when(
                     data: (p) => AppPageHeader(
+                      titleInHeader: true,
                       title: 'Liberar recurso',
                       subtitle: p != null
                           ? 'Confirme a liberação deste material para ${p.fullName}.'
@@ -77,6 +78,7 @@ class _AssignResourceToPatientPageState
                     ),
                     loading: () => const LinearProgressIndicator(),
                     error: (_, __) => AppPageHeader(
+                      titleInHeader: true,
                       title: 'Liberar recurso',
                       subtitle:
                           'Confirme a liberação deste material para o paciente.',

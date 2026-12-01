@@ -178,6 +178,7 @@ class _TherapyResourceFormPageState
             ),
             children: [
               AppPageHeader(
+                titleInHeader: true,
                 icon: _type.icon,
                 title: widget.isEdit ? 'Editar material' : 'Novo material',
                 subtitle:

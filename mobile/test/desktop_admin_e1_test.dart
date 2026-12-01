@@ -272,7 +272,9 @@ void main() {
     testWidgets('celular mantém a tela de hoje (sem casca)', (tester) async {
       await _pump(tester, phone, '/platform');
       expect(find.text('Recolher menu'), findsNothing);
-      expect(find.text('Administrador da plataforma'), findsOneWidget);
+      // No cabeçalho único, o papel vem na mesma frase dos números.
+      expect(find.textContaining('Administrador da plataforma'),
+          findsOneWidget);
       expect(find.text('Atendimento'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

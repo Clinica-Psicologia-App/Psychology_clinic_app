@@ -576,6 +576,10 @@ void main() {
             (tester) async {
           await _pump(tester, size, location: location);
           await _tap(tester, button);
+          if (origin == 'ficha') {
+            await tester.tap(find.text('Continuar'));
+            await _settle(tester);
+          }
           expect(_location(), create);
           if (origin == 'ficha') {
             expect(find.text('usuario3@example.com'), findsOneWidget);
@@ -617,6 +621,10 @@ void main() {
             (tester) async {
           await _pump(tester, size, location: location);
           await _tap(tester, button);
+          if (origin == 'ficha') {
+            await tester.tap(find.text('Continuar'));
+            await _settle(tester);
+          }
           _router.pop();
           await _settle(tester, 12);
           expect(_location(), location);
@@ -625,6 +633,10 @@ void main() {
           expect(_repo.created, isEmpty);
           // Dá para abrir de novo.
           await _tap(tester, button);
+          if (origin == 'ficha') {
+            await tester.tap(find.text('Continuar'));
+            await _settle(tester);
+          }
           expect(_location(), create);
         });
       }

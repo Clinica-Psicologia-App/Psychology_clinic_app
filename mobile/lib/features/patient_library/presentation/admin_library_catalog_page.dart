@@ -92,10 +92,11 @@ class _AdminLibraryCatalogPageState
       title: 'Catálogo da Biblioteca',
       subtitle: 'Curadoria de filmes e séries · liberação para os psicólogos',
       actions: [
-        IconButton(
-          tooltip: 'Atualizar',
+        AppHeaderAction(
+          label: 'Atualizar',
           onPressed: () => ref.invalidate(adminLibraryListProvider),
-          icon: const Icon(Icons.refresh),
+          icon: Icons.refresh,
+          inMenu: true,
         ),
       ],
       floatingActionButton: FloatingActionButton.extended(

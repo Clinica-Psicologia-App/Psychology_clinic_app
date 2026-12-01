@@ -590,7 +590,7 @@ class _AccessNote extends StatelessWidget {
                         color: tk.tx)),
                 const SizedBox(height: 2),
                 Text(
-                  'Profissionais entram após cadastro administrativo. Pacientes entram pelo convite recebido.',
+                  'Profissionais entram após cadastro administrativo. Pacientes entram com o convite ou o acesso criado pelo psicólogo.',
                   style: TextStyle(fontSize: 12.5, height: 1.5, color: tk.tx2),
                 ),
               ],

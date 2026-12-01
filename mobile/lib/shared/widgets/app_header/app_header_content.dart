@@ -433,7 +433,12 @@ class AppHeaderGreeting extends AppHeaderContent {
 // Seção: frase e números
 
 class AppHeaderSummary extends AppHeaderContent {
-  const AppHeaderSummary({this.highlight, this.text, this.chips = const []});
+  const AppHeaderSummary({
+    this.highlight,
+    this.text,
+    this.chips = const [],
+    this.long = false,
+  });
 
   /// Começo da frase, na cor de destaque.
   final String? highlight;
@@ -442,10 +447,17 @@ class AppHeaderSummary extends AppHeaderContent {
   final String? text;
   final List<AppHeaderChip> chips;
 
+  /// Frase comprida (descrição): letra menor e até 4 linhas, sem cortar.
+  final bool long;
+
+  int get _lines => long ? 4 : 2;
+
   bool get _hasSentence => highlight != null || text != null;
 
   TextSpan _sentence(BuildContext context) {
-    final style = _style(context, 21, FontWeight.w700, height: 1.2);
+    final style = long
+        ? _style(context, 14, FontWeight.w500, height: 1.35)
+        : _style(context, 21, FontWeight.w700, height: 1.2);
     return TextSpan(
       style: style,
       children: [
@@ -462,7 +474,7 @@ class AppHeaderSummary extends AppHeaderContent {
   @override
   double heightFor(BuildContext context, double width) {
     final sentence = _hasSentence
-        ? _measure(context, _sentence(context), width, maxLines: 2).height
+        ? _measure(context, _sentence(context), width, maxLines: _lines).height
         : 0.0;
     final labels = _chipsHeight(context, chips, width);
     return sentence + labels + (sentence > 0 && labels > 0 ? 10 : 0);
@@ -476,7 +488,7 @@ class AppHeaderSummary extends AppHeaderContent {
           if (_hasSentence)
             Text.rich(
               _sentence(context),
-              maxLines: 2,
+              maxLines: _lines,
               overflow: TextOverflow.ellipsis,
             ),
           if (_hasSentence && chips.isNotEmpty) const SizedBox(height: 10),
@@ -555,6 +567,27 @@ class AppHeaderPerson extends AppHeaderContent {
             ),
           ),
         ],
+      );
+}
+
+/// No lugar do avatar quando o cabeçalho é de uma coisa (ex.: uma relação).
+class AppHeaderIcon extends StatelessWidget {
+  const AppHeaderIcon(this.icon, {super.key});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: AppHeaderPerson.avatarSize,
+        height: AppHeaderPerson.avatarSize,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(
+            AppHeaderPerson.avatarSize * 0.32,
+          ),
+        ),
+        child: Icon(icon, color: Colors.white, size: 26),
       );
 }
 

@@ -50,7 +50,7 @@ class AppPageHeader extends StatelessWidget {
         decoration: BoxDecoration(
           color: theme.colorScheme.surface,
           borderRadius: AppRadius.xlAll,
-          boxShadow: AppShadows.clay(),
+          boxShadow: AppShadows.clay(context),
         ),
         padding: const EdgeInsets.all(AppSpacing.xl),
         child: LayoutBuilder(
@@ -289,7 +289,7 @@ class AppInfoCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: style.background,
         borderRadius: AppRadius.lgAll,
-        boxShadow: AppShadows.clay(style.foreground),
+        boxShadow: AppShadows.clay(context, style.foreground),
       ),
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Row(
@@ -367,7 +367,7 @@ class _HeaderIcon extends StatelessWidget {
           ],
         ),
         borderRadius: AppRadius.lgAll,
-        boxShadow: AppShadows.clay(AppColors.turquoise),
+        boxShadow: AppShadows.clay(context, AppColors.turquoise),
       ),
       child: Icon(icon, color: Colors.white, size: 26),
     );

@@ -227,7 +227,7 @@ void main() {
       expect(find.text('visualizador true'), findsOneWidget);
 
       // Voltar fecha a prévia sem enviar nada.
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Voltar'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(InfographicPdfPreviewPage), findsNothing);

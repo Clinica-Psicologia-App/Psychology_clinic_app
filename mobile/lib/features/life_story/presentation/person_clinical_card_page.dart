@@ -7,6 +7,7 @@ import '../domain/family_person.dart';
 import '../domain/genogram_relationship_enums.dart';
 import '../domain/life_story_enums.dart';
 import '../providers/life_story_providers.dart';
+import '../../../shared/widgets/app_header/app_form_bar.dart';
 
 /// Cartão da pessoa — visão do terapeuta (spec §40). Síntese só-leitura do que
 /// o paciente registrou sobre essa figura: estrutura, papel de cuidado, vínculo
@@ -26,15 +27,10 @@ class PersonClinicalCardPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.navy,
-        foregroundColor: Colors.white,
-        title: Text(
-          person.role != null
-              ? '${person.fullName} — ${person.role!.label}'
-              : person.fullName,
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-        ),
+      appBar: AppFormBar(
+        title: person.role != null
+            ? '${person.fullName} — ${person.role!.label}'
+            : person.fullName,
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),

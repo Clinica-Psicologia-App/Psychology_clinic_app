@@ -5,6 +5,7 @@ import 'package:printing/printing.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/error_banner.dart';
+import '../../../shared/widgets/app_header/app_form_bar.dart';
 
 /// Função que compartilha o PDF (padrão: folha de compartilhamento do sistema).
 typedef PdfShareFn = Future<void> Function(Uint8List bytes, String fileName);
@@ -61,14 +62,10 @@ class _PreviewState extends State<CaseConceptualizationPdfPreviewPage> {
     return Scaffold(
       key: const Key('pdf_preview_page'),
       backgroundColor: const Color(0xFFE9EDF5),
-      appBar: AppBar(
-        leading: IconButton(
-          key: const Key('pdf_preview_close'),
-          icon: const Icon(Icons.close),
-          tooltip: 'Fechar',
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        title: const Text('Prévia do documento'),
+      appBar: AppFormBar(
+        title: 'Prévia do documento',
+        backKey: const Key('pdf_preview_close'),
+        onBack: () => Navigator.of(context).maybePop(),
       ),
       body: builder != null
           ? builder(context, widget.bytes)

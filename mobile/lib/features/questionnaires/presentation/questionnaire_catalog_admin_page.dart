@@ -72,11 +72,12 @@ class QuestionnaireCatalogAdminPage extends ConsumerWidget {
       title: 'Catálogo de questionários',
       subtitle: 'Instrumentos, versões e governança clínica',
       actions: [
-        IconButton(
-          tooltip: 'Atualizar',
+        AppHeaderAction(
+          label: 'Atualizar',
           onPressed: () =>
               ref.invalidate(questionnaireCatalogAdminListProvider),
-          icon: const Icon(Icons.refresh),
+          icon: Icons.refresh,
+          inMenu: true,
         ),
       ],
       floatingActionButton: FloatingActionButton.extended(

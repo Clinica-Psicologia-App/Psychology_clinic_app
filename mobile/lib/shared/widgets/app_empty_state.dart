@@ -47,7 +47,7 @@ class AppEmptyState extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.surface,
                     shape: BoxShape.circle,
-                    boxShadow: AppShadows.clay(),
+                    boxShadow: AppShadows.clay(context),
                   ),
                 ),
                 BrandConstellation(

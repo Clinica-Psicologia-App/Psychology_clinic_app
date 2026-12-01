@@ -823,8 +823,9 @@ class _PatientAccessSectionState extends ConsumerState<PatientAccessSection> {
     }
   }
 
-  static const _noAccount = 'Este paciente ainda não aceitou o convite. '
-      'Reenvie o convite com o e-mail correto.';
+  static const _noAccount =
+      'O convite cria uma nova ficha quando o paciente aceita. '
+      'Os dados desta ficha não passam para a nova.';
 
   static const _emailWarning =
       'O paciente passará a entrar com o novo e-mail. '

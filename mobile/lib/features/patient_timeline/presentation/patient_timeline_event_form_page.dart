@@ -245,6 +245,7 @@ class _PatientTimelineEventFormPageState
             padding: const EdgeInsets.all(AppSpacing.md),
             children: [
               AppPageHeader(
+                titleInHeader: true,
                 icon: Icons.timeline_outlined,
                 title: widget.isEdit ? 'Editar evento' : 'Novo evento',
                 subtitle:

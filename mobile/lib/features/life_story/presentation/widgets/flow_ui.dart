@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../shared/widgets/app_header/app_header.dart';
+import '../../../profile/domain/profile_role.dart';
 
 /// Componentes visuais compartilhados pelos fluxos em etapas da Linha do Tempo
 /// (registrar e aprofundar). Mantêm as duas telas visualmente idênticas.
@@ -168,60 +170,74 @@ class FlowHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
+    // São fluxos do paciente: o ambiente é o dele.
+    final ambient = AppHeaderTheme.of(context, ProfileRole.patient);
     return Container(
-      padding: EdgeInsets.fromLTRB(16, topInset + 10, 16, 16),
-      decoration: const BoxDecoration(
+      padding: EdgeInsets.only(top: topInset, bottom: 16),
+      decoration: BoxDecoration(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
         gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.turquoise, AppColors.cyan, AppColors.blue],
+          begin: const Alignment(-0.8, -1),
+          end: const Alignment(0.8, 1),
+          colors: [ambient.start, ambient.end],
+          stops: const [0.0, 0.75],
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              InkWell(
-                onTap: onBack,
-                customBorder: const CircleBorder(),
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.22),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.arrow_back_rounded,
-                      color: Colors.white, size: 18),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                title,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: Colors.white, fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              for (var i = 0; i < stepCount; i++) ...[
-                Expanded(
-                  child: Container(
-                    height: 3,
-                    decoration: BoxDecoration(
-                      color: i <= step
-                          ? Colors.white
-                          : Colors.white.withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(2),
+          SizedBox(
+            height: AppHeader.barHeight,
+            // A barra não cresce: o texto dela para em 1,3.
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
+              child: Row(
+                children: [
+                  const SizedBox(width: 14),
+                  AppBackButton(role: ProfileRole.patient, onPressed: onBack),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 18,
+                                ),
+                      ),
                     ),
                   ),
-                ),
-                if (i < stepCount - 1) const SizedBox(width: 4),
+                  const SizedBox(width: 16),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              children: [
+                for (var i = 0; i < stepCount; i++) ...[
+                  Expanded(
+                    child: Container(
+                      height: 3,
+                      decoration: BoxDecoration(
+                        color: i <= step
+                            ? Colors.white
+                            : Colors.white.withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  if (i < stepCount - 1) const SizedBox(width: 4),
+                ],
               ],
-            ],
+            ),
           ),
         ],
       ),

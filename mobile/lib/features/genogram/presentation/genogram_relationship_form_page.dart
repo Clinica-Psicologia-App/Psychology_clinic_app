@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/errors/error_mapper.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
@@ -127,6 +128,38 @@ class _GenogramRelationshipFormPageState
     }
   }
 
+  AppHeader _header() {
+    final title = widget.isEdit ? 'Editar relação' : 'Nova relação';
+    return AppHeader(
+      level: AppHeaderLevel.patient,
+      role: widget.role,
+      title: 'Genograma',
+      subtitle: title,
+      content: AppHeaderPerson(
+        avatar: AppHeaderIcon(
+          _isSensitive ? Icons.lock_outline : Icons.link_outlined,
+        ),
+        name: title,
+        chips: [AppHeaderChip(_type.label)],
+      ),
+    );
+  }
+
+  /// Carregando ou erro: o cabeçalho continua, com o voltar.
+  Widget _state(Widget body) => AppCanopyScaffold(
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppHeader(
+              level: AppHeaderLevel.patient,
+              role: widget.role,
+              title: 'Genograma',
+            ),
+            Expanded(child: body),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     if (widget.isEdit) {
@@ -134,9 +167,9 @@ class _GenogramRelationshipFormPageState
         genogramRelationshipDetailProvider(widget.relationshipId!),
       );
       return relAsync.when(
-        loading: () => const AppCanopyScaffold(body: BrandLoader()),
-        error: (_, __) => AppCanopyScaffold(
-          body: Center(
+        loading: () => _state(const BrandLoader()),
+        error: (_, __) => _state(
+          Center(
             child: FilledButton(
               onPressed: () => ref.invalidate(
                 genogramRelationshipDetailProvider(widget.relationshipId!),
@@ -147,8 +180,8 @@ class _GenogramRelationshipFormPageState
         ),
         data: (rel) {
           if (rel == null) {
-            return const AppCanopyScaffold(
-              body: Center(child: Text('Relação não encontrada.')),
+            return _state(
+              const Center(child: Text('Relação não encontrada.')),
             );
           }
           _populate(rel);
@@ -173,9 +206,9 @@ class _GenogramRelationshipFormPageState
           );
 
     return genogramAsync.when(
-      loading: () => const AppCanopyScaffold(body: BrandLoader()),
-      error: (_, __) => AppCanopyScaffold(
-        body: Center(
+      loading: () => _state(const BrandLoader()),
+      error: (_, __) => _state(
+        Center(
           child: FilledButton(
             onPressed: () {
               if (widget.role == ProfileRole.patient) {
@@ -200,11 +233,7 @@ class _GenogramRelationshipFormPageState
           return AppCanopyScaffold(
             body: Column(
               children: [
-                _RelationshipFormHeader(
-                  isEdit: widget.isEdit,
-                  typeName: _type.label,
-                  isSensitive: _isSensitive,
-                ),
+                _header(),
                 const Expanded(
                   child: Center(
                     child: Padding(
@@ -230,13 +259,7 @@ class _GenogramRelationshipFormPageState
       body: MotionReveal(
         child: CustomScrollView(
           slivers: [
-            SliverToBoxAdapter(
-              child: _RelationshipFormHeader(
-                isEdit: widget.isEdit,
-                typeName: _type.label,
-                isSensitive: _isSensitive,
-              ),
-            ),
+            SliverAppHeader(header: _header()),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.md,
@@ -368,115 +391,5 @@ class _GenogramRelationshipFormPageState
           ),
         )
         .toList();
-  }
-}
-
-// ── Form hero header ──────────────────────────────────────────────────────────
-
-class _RelationshipFormHeader extends StatelessWidget {
-  const _RelationshipFormHeader({
-    required this.isEdit,
-    required this.typeName,
-    required this.isSensitive,
-  });
-
-  final bool isEdit;
-  final String typeName;
-  final bool isSensitive;
-
-  @override
-  Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
-
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF063530), Color(0xFF1D9E75)],
-        ),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
-      ),
-      child: Padding(
-        padding: EdgeInsets.only(top: top),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Top bar
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: AppSpacing.xs,
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => context.pop(),
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                        color: Colors.white70, size: 20),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Genograma',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: Colors.white70,
-                          letterSpacing: 0.5,
-                        ),
-                  ),
-                ],
-              ),
-            ),
-            // Icon + title
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 0),
-              child: Row(
-                children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      isSensitive ? Icons.lock_outline : Icons.link_outlined,
-                      color: Colors.white,
-                      size: 26,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isEdit ? 'Editar relação' : 'Nova relação',
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall
-                              ?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                        Text(
-                          typeName,
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Colors.white70,
-                                  ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-          ],
-        ),
-      ),
-    );
   }
 }

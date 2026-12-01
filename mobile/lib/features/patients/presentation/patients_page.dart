@@ -73,6 +73,10 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
         ? checkinMissingDaysFrom(
             ref.watch(psychologistAlertsProvider).valueOrNull ?? const [])
         : const <String, int>{};
+    final recentCheckins = widget.role == ProfileRole.psychologist
+        ? recentCheckinIdsFrom(
+            ref.watch(psychologistAlertsProvider).valueOrNull ?? const [])
+        : const <String>{};
 
     final isWide = AppBreakpoints.isWide(context);
 
@@ -143,6 +147,7 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
               patient: patient,
               attention: sorted.attentions[patient.id],
               checkinMissingDays: checkinMissingMap[patient.id],
+              checkedInRecently: recentCheckins.contains(patient.id),
               completion: dataCompletionMap?[patient.id],
               onOpen: () => _openPatient(context, patient),
               onQuickAction: _quickActionFor(
@@ -296,6 +301,7 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                     patients: filtered,
                     pendingReleaseIds: pendingReleaseIds,
                     checkinMissingMap: checkinMissingMap,
+                    recentCheckins: recentCheckins,
                     dataCompletionMap: dataCompletionMap,
                     showEmail: normalized.isNotEmpty,
                   );
@@ -390,12 +396,30 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
           ? () => _runQuickAction(context, patient, attention)
           : null;
 
+  /// Ações do menu ⋮ para motivos sem ação direta (noCheckin, fewCheckins).
+  List<({String label, IconData icon, VoidCallback onTap})>? _menuActionsFor(
+    BuildContext context,
+    Patient patient,
+    PatientAttention? attention,
+  ) {
+    if (widget.role != ProfileRole.psychologist) return null;
+    if (attention == null || attention.kind.hasDirectAction) return null;
+    return [
+      (
+        label: 'Abrir ficha',
+        icon: Icons.person_rounded,
+        onTap: () => _openPatient(context, patient),
+      ),
+    ];
+  }
+
   /// Lista plana ordenada pelo modo selecionado (sem agrupamentos).
   List<Widget> _flatSortedSlivers({
     required BuildContext context,
     required List<Patient> patients,
     required Set<String>? pendingReleaseIds,
     required Map<String, int> checkinMissingMap,
+    required Set<String> recentCheckins,
     required Map<String, PatientDataCompletion>? dataCompletionMap,
     required bool showEmail,
   }) {
@@ -418,9 +442,11 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
               patient: patient,
               attention: attention,
               checkinMissingDays: checkinMissingMap[patient.id],
+              checkedInRecently: recentCheckins.contains(patient.id),
               dataCompletion: dataCompletionMap?[patient.id],
               showEmail: showEmail,
               onQuickAction: _quickActionFor(context, patient, attention),
+              menuItems: _menuActionsFor(context, patient, attention),
               onTap: () => _openPatient(context, patient),
             ),
           );

@@ -96,10 +96,11 @@ class ClinicsPage extends ConsumerWidget {
       primaryActionIcon: Icons.add_business_outlined,
       onPrimaryAction: () => _showCreateClinicSheet(context, ref),
       actions: [
-        IconButton(
-          tooltip: 'Atualizar',
+        AppHeaderAction(
+          label: 'Atualizar',
           onPressed: () => ref.read(clinicsProvider.notifier).refresh(),
-          icon: const Icon(Icons.refresh),
+          icon: Icons.refresh,
+          inMenu: true,
         ),
       ],
       body: state.when(
@@ -407,11 +408,15 @@ class _ClinicCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 5),
-                        Text(
-                          clinic.isActive ? 'Ativa' : 'Inativa',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: statusColor,
-                            fontWeight: FontWeight.w600,
+                        Flexible(
+                          child: Text(
+                            clinic.isActive ? 'Ativa' : 'Inativa',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: statusColor,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],

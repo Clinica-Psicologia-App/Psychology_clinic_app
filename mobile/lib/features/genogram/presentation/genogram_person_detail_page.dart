@@ -306,16 +306,18 @@ class _PersonDetailBodyState extends ConsumerState<_PersonDetailBody> {
           child: Column(
             children: [
               Expanded(
-                child: ListView(
-                  padding: EdgeInsets.zero,
-                  children: [
-                    _PersonHeroHeader(
-                      person: person,
-                      onEdit: _navigating
-                          ? null
-                          : () => _push(_editRoute, returnsResult: true),
+                child: CustomScrollView(
+                  slivers: [
+                    SliverAppHeader(
+                      header: _personHeader(
+                        person,
+                        role,
+                        _navigating
+                            ? null
+                            : () => _push(_editRoute, returnsResult: true),
+                      ),
                     ),
-                    bodyContent,
+                    SliverToBoxAdapter(child: bodyContent),
                   ],
                 ),
               ),
@@ -329,126 +331,39 @@ class _PersonDetailBodyState extends ConsumerState<_PersonDetailBody> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Hero header — gradiente com avatar, nome e tags
+// Cabeçalho (lado do paciente) — avatar, nome e etiquetas
 
-class _PersonHeroHeader extends StatelessWidget {
-  const _PersonHeroHeader({
-    required this.person,
-    this.onEdit,
-  });
-
-  final GenogramPerson person;
-  final VoidCallback? onEdit;
-
-  @override
-  Widget build(BuildContext context) {
-    final topInset = MediaQuery.paddingOf(context).top;
-
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF063530), Color(0xFF1D9E75)],
+AppHeader _personHeader(
+  GenogramPerson person,
+  ProfileRole role,
+  VoidCallback? onEdit,
+) =>
+    AppHeader(
+      level: AppHeaderLevel.patient,
+      role: role,
+      title: 'Genograma',
+      subtitle: person.displayName,
+      actions: [
+        AppHeaderAction(
+          label: 'Editar',
+          icon: Icons.edit_outlined,
+          onPressed: onEdit,
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Top bar com back + label + editar
-          Padding(
-            padding: EdgeInsets.fromLTRB(12, topInset + 10, 12, 0),
-            child: Row(
-              children: [
-                _HeroIconButton(
-                  onPressed: () => context.pop(),
-                  child: const Icon(Icons.arrow_back_ios_new_rounded,
-                      size: 16, color: Colors.white),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'Genograma',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.88),
-                        fontWeight: FontWeight.w600,
-                      ),
-                ),
-                const Spacer(),
-                if (onEdit != null)
-                  TextButton.icon(
-                    onPressed: onEdit,
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      backgroundColor: Colors.white.withValues(alpha: 0.15),
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20)),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    icon: const Icon(Icons.edit_outlined, size: 14),
-                    label: const Text('Editar',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          // Avatar + nome + tags
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                _PersonAvatar(person: person),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        person.displayName,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 21,
-                            ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        'Pessoa no genograma',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.white.withValues(alpha: 0.65),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          if (person.relationshipLabel != null)
-                            _HeroChip(person.relationshipLabel!),
-                          if (person.gender != null)
-                            _HeroChip(person.gender!.label),
-                          if (person.lifeSpanLabel != null)
-                            _HeroChip(person.lifeSpanLabel!),
-                          if (person.isDeceased) const _HeroChip('Falecido'),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+      ],
+      content: AppHeaderPerson(
+        avatar: _PersonAvatar(person: person),
+        name: person.displayName,
+        chips: [
+          const AppHeaderChip('Pessoa no genograma'),
+          if (person.relationshipLabel != null)
+            AppHeaderChip(person.relationshipLabel!),
+          if (person.gender != null) AppHeaderChip(person.gender!.label),
+          if (person.lifeSpanLabel != null)
+            AppHeaderChip(person.lifeSpanLabel!),
+          if (person.isDeceased) const AppHeaderChip('Falecido'),
         ],
       ),
     );
-  }
-}
 
 class _PersonAvatar extends StatelessWidget {
   const _PersonAvatar({required this.person});
@@ -459,8 +374,8 @@ class _PersonAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final initials = _initials(person.displayName);
     return Container(
-      width: 56,
-      height: 56,
+      width: AppHeaderPerson.avatarSize,
+      height: AppHeaderPerson.avatarSize,
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.2),
         shape: BoxShape.circle,
@@ -479,49 +394,6 @@ class _PersonAvatar extends StatelessWidget {
             ),
     );
   }
-}
-
-class _HeroChip extends StatelessWidget {
-  const _HeroChip(this.label);
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.18),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(
-            fontSize: 11,
-            color: Colors.white,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      );
-}
-
-class _HeroIconButton extends StatelessWidget {
-  const _HeroIconButton({required this.onPressed, required this.child});
-  final VoidCallback onPressed;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-        onTap: onPressed,
-        child: Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.18),
-            shape: BoxShape.circle,
-          ),
-          alignment: Alignment.center,
-          child: child,
-        ),
-      );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

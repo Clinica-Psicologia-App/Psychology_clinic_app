@@ -212,6 +212,7 @@ class _PatientProblemFormPageState
             ),
             children: [
               AppPageHeader(
+                titleInHeader: true,
                 icon: Icons.report_problem_outlined,
                 title: widget.isEdit ? 'Editar problema' : 'Novo problema',
                 subtitle:

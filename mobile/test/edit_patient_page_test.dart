@@ -123,8 +123,8 @@ void main() {
       await open(
           tester, const Patient(id: 'p2', fullName: 'Ana', email: 'a@b.com'));
       expect(
-          find.text('Este paciente ainda não aceitou o convite. '
-              'Reenvie o convite com o e-mail correto.'),
+          find.text('O convite cria uma nova ficha quando o paciente aceita. '
+              'Os dados desta ficha não passam para a nova.'),
           findsOneWidget);
       expect(field('E-mail de acesso'), findsNothing);
       expect(field('Nova senha'), findsNothing);

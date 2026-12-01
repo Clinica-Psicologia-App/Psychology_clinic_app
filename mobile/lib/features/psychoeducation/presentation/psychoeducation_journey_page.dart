@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/theme/app_breakpoints.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../shared/widgets/responsive_content.dart';
+import '../../profile/domain/profile_role.dart';
 import '../domain/psychoeducation_module.dart';
 import '../providers/psychoeducation_providers.dart';
 import '../../../shared/widgets/brand_loading.dart';
@@ -25,216 +28,52 @@ class PsychoeducationJourneyPage extends ConsumerWidget {
     final async = ref.watch(psychoeducationJourneyProvider);
     final theme = Theme.of(context);
 
+    final body = async.when(
+      loading: () => const BrandLoader(),
+      error: (e, _) => _Error(
+        message: _message(e),
+        onRetry: () => ref.invalidate(psychoeducationJourneyProvider),
+      ),
+      data: (modules) => modules.isEmpty && staffView
+          ? _Empty(staffView: staffView)
+          : _Journey(
+              modules: modules,
+              moduleRouteBuilder: moduleRouteBuilder,
+              staffView: staffView,
+            ),
+    );
+
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
-      body: Column(
-        children: [
-          _CanopyHeader(staffView: staffView),
-          Expanded(
-            child: async.when(
-              loading: () => const BrandLoader(),
-              error: (e, _) => _Error(
-                message: _message(e),
-                onRetry: () => ref.invalidate(psychoeducationJourneyProvider),
-              ),
-              data: (modules) => modules.isEmpty && staffView
-                  ? _Empty(staffView: staffView)
-                  : _Journey(
-                      modules: modules,
-                      moduleRouteBuilder: moduleRouteBuilder,
-                      staffView: staffView,
-                    ),
-            ),
-          ),
-        ],
-      ),
+      // Telas largas: o cabeçalho fica fixo no topo e só a lista rola. No
+      // celular ele encolhe com a rolagem.
+      body: AppBreakpoints.isWide(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [_header(), Expanded(child: body)],
+            )
+          : AppHeaderScroll(header: _header(), body: body),
     );
   }
-}
 
-// ── Canopy header full-bleed ──────────────────────────────────────────────────
-
-class _CanopyHeader extends StatelessWidget {
-  const _CanopyHeader({required this.staffView});
-  final bool staffView;
-
-  static const _top = Color(0xFF4C1D95);
-  static const _mid = Color(0xFF7C3AED);
-  static const _bot = Color(0xFF1E3A5F);
-
-  static const _spines = [
-    (w: 12.0, h: 26.0, c: Color(0xFF14B8A6)),
-    (w: 9.0, h: 21.0, c: Color(0xFF0891B2)),
-    (w: 14.0, h: 30.0, c: Color(0xFF6366F1)),
-    (w: 10.0, h: 20.0, c: Color(0xFF7C3AED)),
-    (w: 12.0, h: 24.0, c: Color(0xFF059669)),
-    (w: 8.0, h: 18.0, c: Color(0xFFD97706)),
-    (w: 13.0, h: 28.0, c: Color(0xFF14B8A6)),
-    (w: 10.0, h: 22.0, c: Color(0xFF6366F1)),
-    (w: 11.0, h: 20.0, c: Color(0xFF7C3AED)),
-    (w: 14.0, h: 30.0, c: Color(0xFF059669)),
-    (w: 9.0, h: 22.0, c: Color(0xFF0891B2)),
-    (w: 12.0, h: 25.0, c: Color(0xFFD97706)),
-    (w: 10.0, h: 26.0, c: Color(0xFF14B8A6)),
-    (w: 13.0, h: 20.0, c: Color(0xFF6366F1)),
-    (w: 11.0, h: 24.0, c: Color(0xFF7C3AED)),
-    (w: 8.0, h: 18.0, c: Color(0xFF059669)),
-    (w: 14.0, h: 28.0, c: Color(0xFF0891B2)),
-    (w: 10.0, h: 22.0, c: Color(0xFFD97706)),
-    (w: 12.0, h: 25.0, c: Color(0xFF14B8A6)),
-    (w: 9.0, h: 21.0, c: Color(0xFF6366F1)),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final topInset = MediaQuery.paddingOf(context).top;
-
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_top, _mid, _bot],
-          stops: [0.0, 0.45, 1.0],
-        ),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x47283593),
-            blurRadius: 24,
-            offset: Offset(0, 10),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
-        child: Stack(
-          children: [
-            // Watermark
-            Positioned(
-              right: -8,
-              top: topInset,
-              bottom: 0,
-              child: Icon(
-                Icons.local_library,
-                size: 116,
-                color: Colors.white.withValues(alpha: 0.09),
-              ),
-            ),
-            // Prateleira de lombadas decorativa
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: SizedBox(
-                height: 34,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: _spines
-                      .map((s) => Container(
-                            width: s.w,
-                            height: s.h,
-                            margin: const EdgeInsets.only(right: 2),
-                            decoration: BoxDecoration(
-                              color: s.c.withValues(alpha: 0.18),
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(2),
-                              ),
-                            ),
-                          ))
-                      .toList(),
-                ),
-              ),
-            ),
-            // Conteúdo
-            Padding(
-              padding: EdgeInsets.fromLTRB(16, topInset + 12, 16, 36),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      GestureDetector(
-                        onTap: () => context.pop(),
-                        child: Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.arrow_back,
-                              size: 16, color: Colors.white),
-                        ),
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          'BIBLIOTECA',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.6,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    staffView
-                        ? 'Biblioteca de\nPsicoeducação'
-                        : 'Sua Jornada de\nAutoconhecimento',
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                      height: 1.15,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    staffView
-                        ? 'Módulos publicados para os pacientes'
-                        : '19 módulos organizados para guiar sua transformação',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.78),
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      _StatBadge(
-                        icon: Icons.menu_book_outlined,
-                        label: '19 módulos',
-                        color: Colors.white,
-                        bgColor: Colors.white.withValues(alpha: 0.18),
-                      ),
-                      const SizedBox(width: 8),
-                      _StatBadge(
-                        icon: Icons.layers_outlined,
-                        label: '4 etapas',
-                        color: Colors.white,
-                        bgColor: Colors.white.withValues(alpha: 0.18),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+  AppHeader _header() => AppHeader(
+        level: AppHeaderLevel.section,
+        role: staffView ? ProfileRole.psychologist : ProfileRole.patient,
+        title: 'Biblioteca',
+        content: AppHeaderSummary(
+          long: true,
+          highlight: staffView
+              ? 'Biblioteca de Psicoeducação'
+              : 'Sua Jornada de Autoconhecimento',
+          text: staffView
+              ? '\nMódulos publicados para os pacientes'
+              : '\n19 módulos organizados para guiar sua transformação',
+          chips: const [
+            AppHeaderChip('19 módulos'),
+            AppHeaderChip('4 etapas'),
           ],
         ),
-      ),
-    );
-  }
+      );
 }
 
 // ── Jornada ──────────────────────────────────────────────────────────────────
@@ -270,47 +109,6 @@ class _Journey extends StatelessWidget {
     );
   }
 }
-
-class _StatBadge extends StatelessWidget {
-  const _StatBadge({
-    required this.icon,
-    required this.label,
-    required this.color,
-    this.bgColor,
-  });
-  final IconData icon;
-  final String label;
-  final Color color;
-  final Color? bgColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: bgColor ?? color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 11, color: color),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Seção por etapa ───────────────────────────────────────────────────────────
 
 class _StageSection extends StatelessWidget {
   const _StageSection({

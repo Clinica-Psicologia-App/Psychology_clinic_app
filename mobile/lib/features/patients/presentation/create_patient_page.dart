@@ -905,12 +905,14 @@ class _SectionCard extends StatelessWidget {
                     shape: BoxShape.circle,
                   ),
                 ),
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.2,
-                      ),
+                Flexible(
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.2,
+                        ),
+                  ),
                 ),
                 if (badge != null) ...[
                   const SizedBox(width: 8),

@@ -837,13 +837,15 @@ class _AccessNotice extends StatelessWidget {
               children: [
                 Text(
                   'Novo acesso?',
+                  // A caixa é clara nos dois temas: a cor é fixa.
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: AppColors.textPrimary,
                         fontWeight: FontWeight.w700,
                       ),
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 Text(
-                  'Profissionais entram após cadastro administrativo. Pacientes entram pelo convite recebido.',
+                  'Profissionais entram após cadastro administrativo. Pacientes entram com o convite ou o acesso criado pelo psicólogo.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: AppColors.textSecondary,
                         height: 1.35,

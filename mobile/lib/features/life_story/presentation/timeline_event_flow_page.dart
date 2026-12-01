@@ -11,6 +11,7 @@ import '../domain/life_timeline_age.dart';
 import '../domain/life_timeline_event.dart';
 import '../domain/timeline_person.dart';
 import '../providers/life_story_providers.dart';
+import 'widgets/flow_ui.dart' show FlowHeader;
 import '../../../shared/widgets/brand_loading.dart';
 
 /// Fluxo em etapas para registrar ou editar um acontecimento.
@@ -200,59 +201,16 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final topInset = MediaQuery.paddingOf(context).top;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: Column(
         children: [
-          // Cabeçalho com progresso.
-          Container(
-            padding: EdgeInsets.fromLTRB(16, topInset + 10, 16, 16),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [AppColors.turquoise, AppColors.cyan, AppColors.blue],
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    _circleIcon(Icons.arrow_back_rounded, () => context.pop()),
-                    const SizedBox(width: 10),
-                    Text(
-                      _isEditing ? 'Editar momento' : 'Minha História',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    for (var i = 0; i < _stepCount; i++) ...[
-                      Expanded(
-                        child: Container(
-                          height: 3,
-                          decoration: BoxDecoration(
-                            color: i <= _step
-                                ? Colors.white
-                                : Colors.white.withValues(alpha: 0.3),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-                      if (i < _stepCount - 1) const SizedBox(width: 4),
-                    ],
-                  ],
-                ),
-              ],
-            ),
+          FlowHeader(
+            title: _isEditing ? 'Editar momento' : 'Minha História',
+            step: _step,
+            stepCount: _stepCount,
+            onBack: () => context.pop(),
           ),
           Expanded(
             child: SingleChildScrollView(
@@ -1072,20 +1030,6 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
           borderSide: const BorderSide(color: AppColors.turquoise, width: 1.5),
-        ),
-      );
-
-  Widget _circleIcon(IconData icon, VoidCallback onTap) => InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.22),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, color: Colors.white, size: 18),
         ),
       );
 }

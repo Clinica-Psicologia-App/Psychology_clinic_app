@@ -8,11 +8,13 @@ import '../../../core/theme/app_animations.dart';
 import '../../../features/profile/domain/profile_role.dart';
 import '../brand_brain_mark.dart';
 import 'app_back_button.dart';
+import 'app_form_bar.dart';
 import 'app_header_content.dart';
 import 'app_header_painters.dart';
 import 'app_header_theme.dart';
 
 export 'app_back_button.dart';
+export 'app_form_bar.dart';
 export 'app_header_content.dart';
 export 'app_header_theme.dart';
 
@@ -91,7 +93,11 @@ class AppHeader extends StatefulWidget implements AppHeaderSource {
     this.pillLabel,
     this.onPillTap,
     this.onBack,
+    this.now,
   });
+
+  /// Hora usada no sol/lua do início (para testes); nulo = agora.
+  final DateTime? now;
 
   final AppHeaderLevel level;
 
@@ -120,9 +126,7 @@ class AppHeader extends StatefulWidget implements AppHeaderSource {
   double collapsedExtent(BuildContext context) {
     final inset = MediaQuery.paddingOf(context).top;
     return inset +
-        (level == AppHeaderLevel.form
-            ? AppHeaderLevel.form.height + 2.5
-            : barHeight);
+        (level == AppHeaderLevel.form ? AppFormBar.height : barHeight);
   }
 
   /// Altura aberta, já com a barra de status; cresce se o texto pedir.
@@ -232,20 +236,6 @@ class _AppHeaderState extends State<AppHeader> with TickerProviderStateMixin {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Tom do ambiente atrás do painel, que some para baixo sem cortar o
-          // fundo da tela.
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  ambient.primary.withValues(alpha: 0.22),
-                  ambient.primary.withValues(alpha: 0),
-                ],
-              ),
-            ),
-          ),
           Positioned(
             left: 0,
             right: 0,
@@ -261,18 +251,6 @@ class _AppHeaderState extends State<AppHeader> with TickerProviderStateMixin {
                   colors: [ambient.start, ambient.end],
                   stops: const [0.0, 0.75],
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: ambient.primary.withValues(alpha: 0.36),
-                    blurRadius: 26,
-                    offset: const Offset(0, 12),
-                  ),
-                  const BoxShadow(
-                    color: Color(0x290D1B3D),
-                    blurRadius: 8,
-                    offset: Offset(0, 3),
-                  ),
-                ],
               ),
               child: ClipRRect(
                 borderRadius: radius,
@@ -291,12 +269,30 @@ class _AppHeaderState extends State<AppHeader> with TickerProviderStateMixin {
             ),
           ),
           if (home && t < 0.5)
+            // Preso ao painel: o brilho do sol ou da lua não vaza para baixo.
             Positioned(
-              right: 40 + 12 * open,
-              top: inset + 78 + 10 * open,
-              child: Opacity(
-                opacity: (1 - 2 * t).clamp(0.0, 1.0),
-                child: const AppHeaderSky(),
+              left: 0,
+              right: 0,
+              top: 0,
+              bottom: AppHeader._bottomGap * open,
+              child: ClipRRect(
+                borderRadius: radius,
+                child: Stack(
+                  children: [
+                    Positioned(
+                      right: 40 + 12 * open,
+                      top: inset + 78 + 10 * open,
+                      child: Opacity(
+                        opacity: (1 - 2 * t).clamp(0.0, 1.0),
+                        child: AppHeaderSky(
+                          period: widget.now == null
+                              ? null
+                              : AppHeaderPeriod.of(widget.now!),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           if (content != null)
@@ -528,51 +524,20 @@ class _AppHeaderState extends State<AppHeader> with TickerProviderStateMixin {
     ];
   }
 
-  /// Nível formulário: barra clara com um fio na cor do ambiente.
-  Widget _form(BuildContext context) {
-    final theme = Theme.of(context);
-    final ambient = AppHeaderTheme.of(context, widget.role);
-    final color = theme.colorScheme.onSurface;
-    return Material(
-      color: theme.colorScheme.surface,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(height: MediaQuery.paddingOf(context).top),
-          SizedBox(
-            height: AppHeaderLevel.form.height,
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.3,
-              child: Row(
-                children: [
-                  const SizedBox(width: 4),
-                  AppBackButton(
-                    role: widget.role,
-                    onPressed: widget.onBack,
-                    color: color,
-                    glass: false,
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      widget.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _style(context, 18, FontWeight.w600)
-                          .copyWith(color: color),
-                    ),
-                  ),
-                  ..._actionButtons(context, color: color, glass: false),
-                  const SizedBox(width: 4),
-                ],
-              ),
-            ),
+  /// Nível formulário: a [AppFormBar], com as mesmas ações.
+  Widget _form(BuildContext context) => SizedBox(
+        height: widget.collapsedExtent(context),
+        child: AppFormBar(
+          title: widget.title,
+          role: widget.role,
+          onBack: widget.onBack,
+          actions: _actionButtons(
+            context,
+            color: Theme.of(context).colorScheme.onSurface,
+            glass: false,
           ),
-          Container(height: 2.5, color: ambient.primary),
-        ],
-      ),
-    );
-  }
+        ),
+      );
 }
 
 /// Título em uma linha: encolhe até 15 px antes de cortar com reticências.

@@ -4,13 +4,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/clinical_module_card.dart';
 import '../../../shared/widgets/desktop_admin/desktop_admin_home.dart';
 import '../../../shared/widgets/desktop_admin/desktop_admin_kit.dart';
-import '../../../shared/widgets/neural_header_background.dart';
 import '../../../shared/widgets/responsive_content.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../clinics/presentation/clinic_routes.dart';
@@ -113,17 +113,17 @@ class PlatformAdminHomePage extends ConsumerWidget {
     }
 
     return AppCanopyScaffold(
-      body: ListView(
+      body: AppHeaderScroll(
+        header: _adminHeader(
+          profile: profile,
+          clinicsCount: clinicsCount,
+          usersCount: usersCount,
+          patientsCount: patientsCount,
+          onProfileTap: () => context.push(ProfileRoutes.me),
+        ),
+        body: ListView(
         padding: EdgeInsets.zero,
         children: [
-          if (profile != null)
-            _AdminHero(
-              profile: profile,
-              clinicsCount: clinicsCount,
-              usersCount: usersCount,
-              patientsCount: patientsCount,
-              onProfileTap: () => context.push(ProfileRoutes.me),
-            ),
           ResponsiveContent(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -260,203 +260,37 @@ class PlatformAdminHomePage extends ConsumerWidget {
           ),
         ],
       ),
+      ),
     );
   }
 }
 
 
-class _AdminHero extends StatelessWidget {
-  const _AdminHero({
-    required this.profile,
-    required this.clinicsCount,
-    required this.usersCount,
-    required this.patientsCount,
-    required this.onProfileTap,
-  });
-
-  final UserProfile profile;
-  final int? clinicsCount;
-  final int? usersCount;
-  final int? patientsCount;
-  final VoidCallback onProfileTap;
-
-  static const _gradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF6B4EE6), Color(0xFF8A63F0), Color(0xFF2A2A6E)],
-    stops: [0.0, 0.5, 1.0],
+AppHeader _adminHeader({
+  required UserProfile? profile,
+  required int? clinicsCount,
+  required int? usersCount,
+  required int? patientsCount,
+  required VoidCallback onProfileTap,
+}) {
+  String n(int? value) => value?.toString() ?? '\u2014';
+  return AppHeader(
+    level: AppHeaderLevel.home,
+    role: ProfileRole.platformAdmin,
+    pillLabel: 'Plataforma',
+    content: profile == null
+        ? null
+        : AppHeaderGreeting(
+            avatar: UserAvatar(
+              profile: profile,
+              size: AppHeaderGreeting.avatarSize,
+            ),
+            name: profile.fullName.trim().split(RegExp(r'\s+')).first,
+            summary: 'Administrador da plataforma\n'
+                '${n(clinicsCount)} cl\u00ednicas \u00b7 '
+                '${n(usersCount)} usu\u00e1rios \u00b7 '
+                '${n(patientsCount)} pacientes',
+            onAvatarTap: onProfileTap,
+          ),
   );
-
-  String _greeting() {
-    final h = DateTime.now().hour;
-    if (h < 12) return 'BOM DIA';
-    if (h < 18) return 'BOA TARDE';
-    return 'BOA NOITE';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final statusBarTop = MediaQuery.paddingOf(context).top;
-
-    Widget pill(int? value, String label) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.16),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: RichText(
-          text: TextSpan(
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: Colors.white.withValues(alpha: 0.92),
-              fontWeight: FontWeight.w600,
-            ),
-            children: [
-              TextSpan(
-                text: value?.toString() ?? '\u2014',
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-              TextSpan(text: ' $label'),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      width: double.infinity,
-      clipBehavior: Clip.antiAlias,
-      decoration: const BoxDecoration(
-        gradient: _gradient,
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-      ),
-      child: Stack(
-        children: [
-          const Positioned.fill(child: NeuralHeaderBackground()),
-          Column(
-            children: [
-              SizedBox(height: statusBarTop),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.sm,
-              AppSpacing.lg,
-              0,
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.psychology_alt_outlined,
-                  color: Colors.white,
-                  size: 18,
-                ),
-                const SizedBox(width: 6),
-                RichText(
-                  text: TextSpan(
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                    children: const [
-                      TextSpan(
-                        text: 'Esquema',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                      TextSpan(
-                        text: 'Core',
-                        style: TextStyle(color: Color(0xFF6FE9DF)),
-                      ),
-                    ],
-                  ),
-                ),
-                const Spacer(),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    'PLATAFORMA',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.md,
-              AppSpacing.lg,
-              AppSpacing.lg,
-            ),
-            child: Column(
-              children: [
-                GestureDetector(
-                  onTap: onProfileTap,
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.5),
-                        width: 2,
-                      ),
-                    ),
-                    child: UserAvatar(profile: profile, size: 72),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  _greeting(),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.7),
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.0,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  profile.fullName,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Administrador da plataforma',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.82),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
-                  children: [
-                    pill(clinicsCount, 'cl\u00ednicas'),
-                    pill(usersCount, 'usu\u00e1rios'),
-                    pill(patientsCount, 'pacientes'),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-        ],
-      ),
-    );
-  }
 }

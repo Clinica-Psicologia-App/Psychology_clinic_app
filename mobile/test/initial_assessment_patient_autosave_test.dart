@@ -11,6 +11,7 @@ import 'package:terapia_esquema/features/initial_assessment/presentation/initial
 import 'package:terapia_esquema/features/initial_assessment/providers/initial_assessment_providers.dart';
 import 'package:terapia_esquema/features/patients/providers/patients_providers.dart';
 import 'package:terapia_esquema/features/profile/domain/profile_role.dart';
+import 'package:terapia_esquema/shared/widgets/app_header/app_header.dart';
 
 class _Gate {
   Completer<void>? gate;
@@ -60,12 +61,6 @@ void main() {
       InitialAssessmentContext(role: ProfileRole.patient, patientId: 'p1');
 
   Future<GoRouter> pump(WidgetTester tester, _Gate g) async {
-    final original = FlutterError.onError;
-    FlutterError.onError = (d) {
-      if (d.exceptionAsString().contains('ListTile background color')) return;
-      original?.call(d);
-    };
-    addTearDown(() => FlutterError.onError = original);
     tester.view.physicalSize = const Size(400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -310,6 +305,19 @@ void main() {
     await tryPop(tester);
     expect(find.text('Salvar e sair'), findsOneWidget,
         reason: 'segue pendente');
+  });
+
+  testWidgets('rolar o formulário encolhe o cabeçalho', (tester) async {
+    await pump(tester, _Gate());
+    final header = find.byType(AppHeader);
+    final open = tester.getSize(header).height;
+    expect(open, greaterThan(AppHeader.barHeight));
+    await tester.drag(pageScrollable(), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(header).height, AppHeader.barHeight);
+    await tester.drag(pageScrollable(), const Offset(0, 6000));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(header).height, open);
   });
 
   testWidgets('indicador de etapas destaca a etapa conforme a rolagem',

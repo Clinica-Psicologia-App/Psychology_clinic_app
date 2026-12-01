@@ -10,13 +10,14 @@ import '../../daily_monitors/providers/daily_monitors_providers.dart';
 import '../../patients/providers/patients_providers.dart';
 import '../domain/coping_card.dart';
 import '../providers/coping_cards_provider.dart';
+import '../../../shared/widgets/app_header/app_form_bar.dart';
 
 class CopingCardsPage extends ConsumerWidget {
   const CopingCardsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-        appBar: AppBar(title: const Text('Cartões de enfrentamento')),
+        appBar: const AppFormBar(title: 'Cartões de enfrentamento'),
         body: AsyncStateBody<List<CopingCard>>(
           asyncValue: ref.watch(myCopingCardsProvider),
           onRetry: () {

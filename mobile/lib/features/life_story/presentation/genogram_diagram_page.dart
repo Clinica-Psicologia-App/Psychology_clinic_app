@@ -16,6 +16,7 @@ import '../../profile/domain/profile_role.dart';
 import '../providers/life_story_providers.dart';
 import 'widgets/genogram_diagram.dart';
 import '../../../shared/widgets/brand_loading.dart';
+import '../../../shared/widgets/app_header/app_form_bar.dart';
 
 /// Resultado visual — Genograma gráfico (spec §36–38). Mostra a estrutura
 /// familiar em gerações, com camadas ligáveis: relações emocionais (camada 2)
@@ -44,12 +45,7 @@ class _GenogramDiagramPageState extends ConsumerState<GenogramDiagramPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.navy,
-        foregroundColor: Colors.white,
-        title: const Text('Genograma',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-      ),
+      appBar: const AppFormBar(title: 'Genograma'),
       body: _body(),
     );
   }

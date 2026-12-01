@@ -313,7 +313,7 @@ class _PickerRow extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: accent.withValues(alpha: 0.12),
-                    boxShadow: AppShadows.clay(accent),
+                    boxShadow: AppShadows.clay(context, accent),
                   ),
                   child: Text(
                     _initials(patient.fullName),

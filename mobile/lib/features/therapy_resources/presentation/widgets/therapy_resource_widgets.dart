@@ -75,7 +75,7 @@ class TherapyResourceTile extends StatelessWidget {
           ],
         ),
         isThreeLine: subtitle != null || status != null,
-        trailing: trailing ?? const Icon(Icons.chevron_right),
+        trailing: trailing ?? (onTap != null ? const Icon(Icons.chevron_right) : null),
         onTap: onTap,
       ),
     );

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_spacing.dart';
+import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
@@ -68,6 +69,19 @@ class _GenogramRelationshipDetailPageState
     }
   }
 
+  /// Carregando ou erro: o cabeçalho continua, com o voltar.
+  Widget _state(Widget body) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppHeader(
+            level: AppHeaderLevel.patient,
+            role: widget.role,
+            title: 'Genograma',
+          ),
+          Expanded(child: body),
+        ],
+      );
+
   @override
   Widget build(BuildContext context) {
     final relAsync =
@@ -86,25 +100,27 @@ class _GenogramRelationshipDetailPageState
 
     return AppCanopyScaffold(
       body: relAsync.when(
-        loading: () => const BrandLoader(),
-        error: (_, __) => Center(
-          child: FilledButton(
-            onPressed: () => ref.invalidate(
-              genogramRelationshipDetailProvider(widget.relationshipId),
+        loading: () => _state(const BrandLoader()),
+        error: (_, __) => _state(
+          Center(
+            child: FilledButton(
+              onPressed: () => ref.invalidate(
+                genogramRelationshipDetailProvider(widget.relationshipId),
+              ),
+              child: const Text('Tentar novamente'),
             ),
-            child: const Text('Tentar novamente'),
           ),
         ),
         data: (relationship) {
           if (relationship == null) {
-            return const Column(
+            return Column(
               children: [
-                _RelationshipHeroHeader(
+                _relationshipHeader(
+                  role: widget.role,
                   typeName: 'Relação',
                   typeIcon: Icons.account_tree_outlined,
-                  onEdit: null,
                 ),
-                Expanded(
+                const Expanded(
                   child: Center(child: Text('Relação não encontrada.')),
                 ),
               ],
@@ -112,9 +128,10 @@ class _GenogramRelationshipDetailPageState
           }
 
           return genogramAsync.when(
-            loading: () => const BrandLoader(),
-            error: (_, __) =>
-                const Center(child: Text('Erro ao carregar nomes.')),
+            loading: () => _state(const BrandLoader()),
+            error: (_, __) => _state(
+              const Center(child: Text('Erro ao carregar nomes.')),
+            ),
             data: (data) {
               final aName = data.personNameById(relationship.personAId);
               final bName = data.personNameById(relationship.personBId);
@@ -122,13 +139,15 @@ class _GenogramRelationshipDetailPageState
               return MotionReveal(
                 child: CustomScrollView(
                   slivers: [
-                    SliverToBoxAdapter(
-                      child: _RelationshipHeroHeader(
+                    SliverAppHeader(
+                      header: _relationshipHeader(
+                        role: widget.role,
                         typeName: relationship.relationshipType.label,
                         typeIcon: Icons.account_tree_outlined,
                         isSensitive: relationship.isSensitive,
                         personA: aName,
                         personB: bName,
+                        editable: true,
                         onEdit: _navigating ? null : _openEdit,
                       ),
                     ),
@@ -192,180 +211,42 @@ class _GenogramRelationshipDetailPageState
   }
 }
 
-// ── Hero header ────────────────────────────────────────────────────────────────
+// ── Cabeçalho ─────────────────────────────────────────────────────────────────
 
-class _RelationshipHeroHeader extends StatelessWidget {
-  const _RelationshipHeroHeader({
-    required this.typeName,
-    required this.typeIcon,
-    this.isSensitive = false,
-    this.personA,
-    this.personB,
-    this.onEdit,
-  });
-
-  final String typeName;
-  final IconData typeIcon;
-  final bool isSensitive;
-  final String? personA;
-  final String? personB;
-  final VoidCallback? onEdit;
-
-  @override
-  Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
-
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF063530), Color(0xFF1D9E75)],
-        ),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
-      ),
-      child: Padding(
-        padding: EdgeInsets.only(top: top),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Top bar
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: AppSpacing.xs,
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => context.pop(),
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                        color: Colors.white70, size: 20),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Genograma',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: Colors.white70,
-                          letterSpacing: 0.5,
-                        ),
-                  ),
-                  const Spacer(),
-                  if (onEdit != null)
-                    TextButton.icon(
-                      onPressed: onEdit,
-                      icon: const Icon(Icons.edit_outlined,
-                          size: 16, color: Colors.white70),
-                      label: const Text('Editar',
-                          style: TextStyle(color: Colors.white70)),
-                    ),
-                ],
-              ),
-            ),
-            // Icon + title
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 0),
-              child: Row(
-                children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      isSensitive ? Icons.lock_outline : typeIcon,
-                      color: Colors.white,
-                      size: 26,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          typeName,
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall
-                              ?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                        Text(
-                          'Relação do genograma',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Colors.white70,
-                                  ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // Person chips
-            if (personA != null || personB != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 0),
-                child: Wrap(
-                  spacing: AppSpacing.xs,
-                  children: [
-                    if (personA != null) _PersonChip(name: personA!),
-                    if (personB != null) _PersonChip(name: personB!),
-                    if (isSensitive)
-                      const _PersonChip(
-                          name: 'Sensível', icon: Icons.lock_outline),
-                  ],
-                ),
-              ),
-            const SizedBox(height: AppSpacing.lg),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PersonChip extends StatelessWidget {
-  const _PersonChip({required this.name, this.icon});
-  final String name;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 12, color: Colors.white),
-            const SizedBox(width: 4),
-          ],
-          Text(
-            name,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
+AppHeader _relationshipHeader({
+  required ProfileRole role,
+  required String typeName,
+  required IconData typeIcon,
+  bool isSensitive = false,
+  String? personA,
+  String? personB,
+  bool editable = false,
+  VoidCallback? onEdit,
+}) =>
+    AppHeader(
+      level: AppHeaderLevel.patient,
+      role: role,
+      title: 'Genograma',
+      subtitle: typeName,
+      actions: [
+        if (editable)
+          AppHeaderAction(
+            label: 'Editar',
+            icon: Icons.edit_outlined,
+            onPressed: onEdit,
           ),
+      ],
+      content: AppHeaderPerson(
+        avatar: AppHeaderIcon(isSensitive ? Icons.lock_outline : typeIcon),
+        name: typeName,
+        chips: [
+          const AppHeaderChip('Relação do genograma'),
+          if (personA != null) AppHeaderChip(personA),
+          if (personB != null) AppHeaderChip(personB),
+          if (isSensitive) const AppHeaderChip('Sensível'),
         ],
       ),
     );
-  }
-}
 
 // ── Info line ─────────────────────────────────────────────────────────────────
 

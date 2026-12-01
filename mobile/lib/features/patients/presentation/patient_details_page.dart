@@ -265,6 +265,30 @@ class _PatientDetailsBodyState extends State<_PatientDetailsBody> {
     if (mounted) await showCreatedInvitation(context, result);
   }
 
+  static const _inviteWarning =
+      'O convite cria uma nova ficha quando o paciente aceita. '
+      'Os dados desta ficha não passam para a nova.';
+
+  Future<void> _inviteWithConfirmation() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: const Text(_inviteWarning),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Continuar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) await _invite();
+  }
+
   @override
   Widget build(BuildContext context) {
     final patient = widget.patient;
@@ -291,7 +315,7 @@ class _PatientDetailsBodyState extends State<_PatientDetailsBody> {
             onTour: onTourTap,
             onRegistration: _openRegistration,
             onReport: _openReport,
-            onInvite: needsInvite ? _invite : null,
+            onInvite: needsInvite ? _inviteWithConfirmation : null,
             onCheckIns: () => _push(_checkInsRoute(role, patient.id)),
             onGoals: () => _push(_goalsRoute(role, patient.id)),
             onQuestionnaires: () =>
@@ -381,7 +405,7 @@ class _PatientDetailsBodyState extends State<_PatientDetailsBody> {
                     'Gere um link para o paciente criar senha e concluir o primeiro acesso.',
                 action: IconButton(
                   tooltip: 'Convidar paciente',
-                  onPressed: _invite,
+                  onPressed: _inviteWithConfirmation,
                   icon: const Icon(Icons.arrow_forward_rounded),
                 ),
               ),
@@ -654,14 +678,15 @@ class _VitalCell extends StatelessWidget {
               const SizedBox(height: 4),
               valueWidget,
               const SizedBox(height: 2),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  fontSize: 11,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: 11,
+                  ),
                 ),
               ),
             ],

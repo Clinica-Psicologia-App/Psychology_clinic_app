@@ -18,9 +18,11 @@ class PatientListTile extends StatelessWidget {
     required this.onTap,
     this.attention,
     this.checkinMissingDays,
+    this.checkedInRecently = false,
     this.dataCompletion,
     this.showEmail = false,
     this.onQuickAction,
+    this.menuItems,
   });
 
   final Patient patient;
@@ -32,6 +34,9 @@ class PatientListTile extends StatelessWidget {
   /// Dias sem check-in (de psychologistAlertsProvider). Null = sem alerta.
   final int? checkinMissingDays;
 
+  /// Fez check-in nas últimas 24 horas (aviso de check-in recente).
+  final bool checkedInRecently;
+
   /// Preenchimento da avaliação inicial + questionários.
   final PatientDataCompletion? dataCompletion;
 
@@ -40,6 +45,10 @@ class PatientListTile extends StatelessWidget {
 
   /// Ação rápida contextual (liberar resultado, abrir avaliação…).
   final VoidCallback? onQuickAction;
+
+  /// Ações extras no menu ⋮ (opções que hoje ficam escondidas).
+  /// Exibido quando [onQuickAction] é nulo e a lista é não-vazia.
+  final List<({String label, IconData icon, VoidCallback onTap})>? menuItems;
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +67,7 @@ class PatientListTile extends StatelessWidget {
     final quick = (a != null && onQuick != null)
         ? (kind: a.kind, run: onQuick)
         : null;
+    final menu = menuItems;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -128,7 +138,11 @@ class PatientListTile extends StatelessWidget {
                             : a != null
                                 ? a.label
                                 : patientCheckInLabel(
-                                    patient, checkinMissingDays),
+                                    patient,
+                                    // Recente = zero dias: "Check-in hoje".
+                                    checkedInRecently
+                                        ? 0
+                                        : checkinMissingDays),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -156,7 +170,12 @@ class PatientListTile extends StatelessWidget {
                               color: accent,
                               onPressed: quick.run,
                             ),
-                          ] else
+                          ] else if (menu != null && menu.isNotEmpty)
+                            _MoreMenu(
+                              items: menu,
+                              patientName: patient.fullName,
+                            )
+                          else
                             Icon(
                               Icons.chevron_right_rounded,
                               size: 20,
@@ -305,6 +324,46 @@ class _QuickActionButton extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Menu ⋮ de ações extras
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _MoreMenu extends StatelessWidget {
+  const _MoreMenu({required this.items, required this.patientName});
+
+  final List<({String label, IconData icon, VoidCallback onTap})> items;
+  final String patientName;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Semantics(
+      button: true,
+      label: 'Mais ações para $patientName',
+      child: PopupMenuButton<VoidCallback>(
+        iconSize: 20,
+        padding: EdgeInsets.zero,
+        icon: Icon(Icons.more_vert_rounded, color: color),
+        tooltip: 'Mais ações',
+        onSelected: (action) => action(),
+        itemBuilder: (_) => [
+          for (final item in items)
+            PopupMenuItem<VoidCallback>(
+              value: item.onTap,
+              child: Row(
+                children: [
+                  Icon(item.icon, size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(item.label)),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

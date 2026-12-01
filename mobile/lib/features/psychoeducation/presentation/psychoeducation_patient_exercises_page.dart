@@ -8,6 +8,7 @@ import '../domain/exercise_definition.dart';
 import '../domain/exercise_definitions_data.dart';
 import '../domain/psychoeducation_module.dart';
 import '../providers/psychoeducation_providers.dart';
+import '../../../shared/widgets/app_header/app_form_bar.dart';
 
 /// Read-only view mounted exclusively under the psychologist patient routes.
 class PsychoeducationPatientExercisesPage extends ConsumerWidget {
@@ -21,7 +22,7 @@ class PsychoeducationPatientExercisesPage extends ConsumerWidget {
     final responses = ref.watch(patientExerciseResponsesProvider(patientId));
     final modules = ref.watch(psychoeducationJourneyProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Exercícios respondidos')),
+      appBar: const AppFormBar(title: 'Exercícios respondidos'),
       body: AsyncStateBody<(List<PsychoeducationModule>,)>(
         asyncValue: modules.whenData((value) => (value,)),
         onRetry: () => ref.invalidate(psychoeducationJourneyProvider),

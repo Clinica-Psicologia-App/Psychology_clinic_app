@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/error_banner.dart';
 import '../../../shared/widgets/responsive_content.dart';
 import '../providers/auth_providers.dart';
+import '../../../shared/widgets/app_header/app_form_bar.dart';
 
 class ForgotPasswordPage extends ConsumerStatefulWidget {
   const ForgotPasswordPage({super.key});
@@ -34,7 +35,7 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Recuperar senha')),
+      appBar: const AppFormBar(title: 'Recuperar senha'),
       body: DecoratedBox(
         decoration:
             const BoxDecoration(gradient: AppGradients.splashBackground),
@@ -53,6 +54,7 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
                         duration: const Duration(milliseconds: 220),
                         child: AppPageHeader(
                           key: ValueKey(_sent),
+                          titleInHeader: !_sent,
                           title: _sent
                               ? 'Verifique seu e-mail'
                               : 'Recuperar senha',

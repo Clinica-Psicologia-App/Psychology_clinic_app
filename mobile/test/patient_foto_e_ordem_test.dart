@@ -1,5 +1,6 @@
 // F2: foto do paciente em círculo perfeito dentro do anel de progresso.
 // F3: cartão "Liberações" aparece antes de Idade/Nascimento na ficha.
+// F5: avatar de personagem (custom) também em círculo dentro do anel.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +8,7 @@ import 'package:terapia_esquema/features/patients/presentation/patient_details_p
 import 'package:terapia_esquema/features/patients/presentation/releases/releases_entry_card.dart';
 import 'package:terapia_esquema/features/patients/presentation/widgets/patient_registration_widgets.dart';
 import 'package:terapia_esquema/features/patients/providers/patients_providers.dart';
+import 'package:terapia_esquema/features/profile/domain/avatar_config.dart';
 import 'package:terapia_esquema/features/profile/domain/avatar_type.dart';
 import 'package:terapia_esquema/features/profile/domain/profile_role.dart';
 import 'package:terapia_esquema/features/profile/presentation/widgets/user_avatar.dart';
@@ -106,6 +108,59 @@ void main() {
         br,
         reason: 'iniciais mantêm o borderRadius — sem mudança de comportamento',
       );
+    });
+  });
+
+  group('F5 — avatar de personagem (custom) é sempre círculo', () {
+    testWidgets('custom ignora borderRadius e usa BoxShape.circle', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: UserAvatar.parts(
+            fullName: 'Marina Exemplo',
+            initials: 'ME',
+            role: ProfileRole.patient,
+            avatarType: AvatarType.custom,
+            avatarConfig: AvatarConfig.initial, // personagem padrão
+            size: 48,
+            borderRadius: BorderRadius.circular(99), // deve ser ignorado para custom
+          ),
+        ),
+      ));
+
+      final container = tester.firstWidget<Container>(
+        find.descendant(
+          of: find.byType(UserAvatar),
+          matching: find.byType(Container),
+        ),
+      );
+      expect(
+        (container.decoration! as BoxDecoration).shape,
+        BoxShape.circle,
+        reason: 'personagem sempre em círculo, igual à foto',
+      );
+    });
+
+    testWidgets('custom sem borderRadius também usa BoxShape.circle', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: UserAvatar.parts(
+            fullName: 'Marina Exemplo',
+            initials: 'ME',
+            role: ProfileRole.patient,
+            avatarType: AvatarType.custom,
+            avatarConfig: AvatarConfig.initial,
+            size: 48,
+          ),
+        ),
+      ));
+
+      final container = tester.firstWidget<Container>(
+        find.descendant(
+          of: find.byType(UserAvatar),
+          matching: find.byType(Container),
+        ),
+      );
+      expect((container.decoration! as BoxDecoration).shape, BoxShape.circle);
     });
   });
 

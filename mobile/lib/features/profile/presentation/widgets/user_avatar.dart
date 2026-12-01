@@ -72,9 +72,12 @@ class UserAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = _accent(context);
-    // Fotos são sempre círculos para acompanhar o AppHeaderRing e os anéis de
-    // progresso; borderRadius só se aplica a iniciais/avatar customizado.
-    final br = effectiveType == AvatarType.photo ? null : borderRadius;
+    // Fotos e personagens (custom) são sempre círculos para acompanhar o
+    // AppHeaderRing e os anéis de progresso; borderRadius só se aplica a iniciais.
+    final br = (effectiveType == AvatarType.photo ||
+            effectiveType == AvatarType.custom)
+        ? null
+        : borderRadius;
     return Semantics(
       label: 'Foto de perfil de $fullName',
       image: true,
@@ -105,18 +108,18 @@ class UserAvatar extends StatelessWidget {
                 ],
               ),
         clipBehavior: Clip.antiAlias,
-        child: _content(context),
+        child: _content(context, br),
       ),
     );
   }
 
-  Widget _content(BuildContext context) {
+  Widget _content(BuildContext context, BorderRadius? br) {
     // O avatar geométrico é desenhado no cliente a partir de `avatarConfig`:
     // não há arquivo no Storage, nem rede envolvida, então também não há
     // estado de carregamento nem de erro para tratar aqui.
     if (effectiveType == AvatarType.custom) {
       final config = avatarConfig;
-      if (config != null) return AvatarArtwork(config: config, size: size, borderRadius: borderRadius);
+      if (config != null) return AvatarArtwork(config: config, size: size, borderRadius: br);
       return _initials();
     }
 

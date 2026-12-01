@@ -78,29 +78,27 @@ BEGIN
     true
   );
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  -- Começa sem aceite deste usuário (tudo é desfeito no fim).
+  DELETE FROM public.legal_consents
+  WHERE profile_id = '11111111-1111-1111-1111-111111111102';
   SET LOCAL ROLE authenticated;
 
-  INSERT INTO public.legal_consents (
-    clinic_id,
-    profile_id,
-    document_type,
-    document_version,
-    source
-  )
-  VALUES (
-    '11111111-1111-1111-1111-111111111101',
-    '11111111-1111-1111-1111-111111111102',
-    'terms',
-    'governance-test',
-    'sql-test'
+  PERFORM public.accept_current_legal_documents(
+    '2026-06-15',
+    '2026-06-15'
   );
 
+  -- Termos e Política (um de cada), com clínica, origem e horário do servidor.
   SELECT count(*) INTO v_consent_count
   FROM public.legal_consents
   WHERE profile_id = '11111111-1111-1111-1111-111111111102'
-    AND document_version = 'governance-test';
+    AND clinic_id = '11111111-1111-1111-1111-111111111101'
+    AND document_type IN ('terms', 'privacy')
+    AND document_version = '2026-06-15'
+    AND source = 'first-login'
+    AND accepted_at = now();
 
-  IF v_consent_count <> 1 THEN
+  IF v_consent_count <> 2 THEN
     RAISE EXCEPTION 'Legal consent was not persisted';
   END IF;
 

@@ -25,6 +25,10 @@ const UNAVAILABLE = "Convite não está mais disponível.";
 const RELEASE_FAILED =
   "Não foi possível concluir o cadastro. Peça um novo convite à clínica.";
 const STUCK = "Não foi possível concluir o cadastro. Fale com a clínica.";
+const OUTDATED_CONSENT =
+  "Não foi possível registrar o aceite dos Termos de Uso e da Política de Privacidade. Atualize o aplicativo e tente novamente.";
+// Escrita por extenso: o teste acusa se a vigente mudar sem querer.
+const VERSION = "2026-06-15";
 
 type Db = ReturnType<typeof makeDb>;
 
@@ -47,7 +51,10 @@ async function accept(
           token: TOKEN,
           password: PASSWORD,
           profile: {},
-          legal_consent: { terms_version: "1", privacy_version: "1" },
+          legal_consent: {
+            terms_version: VERSION,
+            privacy_version: VERSION,
+          },
           ...body,
         }),
       }),
@@ -106,6 +113,76 @@ Deno.test("aceite normal: reserva antes de criar a conta e vincula os ids", asyn
     "reservou depois de criar",
   );
 });
+
+// ---------- só a versão vigente dos Termos e da Política ----------
+Deno.test("versão vigente (com espaços nas pontas): grava os dois aceites", async () => {
+  const db = await setup();
+  const out = await accept(db, {
+    legal_consent: {
+      terms_version: ` ${VERSION} `,
+      privacy_version: `${VERSION}\n`,
+    },
+  });
+  assertEquals(out.status, 200);
+  assertEquals(
+    db.tables.legal_consents.map((c) =>
+      `${c.document_type}:${c.document_version}:${c.source}`
+    ),
+    [
+      `terms:${VERSION}:patient-invitation`,
+      `privacy:${VERSION}:patient-invitation`,
+    ],
+  );
+});
+
+const REFUSED_VERSIONS: Array<[string, unknown, unknown]> = [
+  ["futura nas duas", "2027-01-01", "2027-01-01"],
+  ["futura só nos termos", "2027-01-01", VERSION],
+  ["futura só na política", VERSION, "2027-01-01"],
+  ["antiga nas duas", "2025-01-01", "2025-01-01"],
+  ["antiga só na política", VERSION, "2025-01-01"],
+  ["inventada", "qualquer-coisa", "qualquer-coisa"],
+  ["vigente com sufixo", `${VERSION}x`, VERSION],
+  ["65 caracteres", "9".repeat(65), VERSION],
+  ["vigente seguida de 100 caracteres", VERSION, VERSION + "a".repeat(100)],
+];
+for (const [label, terms_version, privacy_version] of REFUSED_VERSIONS) {
+  Deno.test(`versão ${label}: 400 sem tocar no convite nem criar usuário`, async () => {
+    const db = await setup();
+    const before = structuredClone(invitation(db));
+    const out = await accept(db, {
+      legal_consent: { terms_version, privacy_version },
+    });
+    assertEquals(out.status, 400);
+    assertEquals(out.body, {
+      ok: false,
+      error: { code: "VALIDATION_ERROR", message: OUTDATED_CONSENT },
+    });
+    assertEquals(db.calls, [], "acessou o banco ou o Auth");
+    assertEquals(invitation(db), before);
+    assertNothingCreated(db);
+    assertEquals(out.pushes, []);
+    // o convite não foi consumido
+    assertEquals((await accept(db)).status, 200);
+  });
+}
+
+for (
+  const [label, legal_consent] of [
+    ["número no lugar do texto", { terms_version: 1, privacy_version: 1 }],
+    ["só espaços", { terms_version: "  ", privacy_version: VERSION }],
+    ["sem a política", { terms_version: VERSION }],
+  ] as const
+) {
+  Deno.test(`aceite ausente (${label}): 400 sem tocar em nada`, async () => {
+    const db = await setup();
+    const out = await accept(db, { legal_consent });
+    assertEquals(out.status, 400);
+    assertEquals(out.body.error.code, "VALIDATION_ERROR");
+    assertEquals(db.calls, []);
+    assertNothingCreated(db);
+  });
+}
 
 for (const state of ["revoked", "accepted", "expired"]) {
   Deno.test(`convite ${state}: recusa e não cria nada`, async () => {

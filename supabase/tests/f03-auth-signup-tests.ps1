@@ -185,7 +185,7 @@ try {
       token = $invitationToken; password = $fixturePassword
       profile = @{ full_name = "$fixturePrefix-invited"; role = 'platform_admin'
         clinic_id = 'b1000000-0000-0000-0000-000000000099'; is_active = $false }
-      legal_consent = @{ terms_version = 'f03-test'; privacy_version = 'f03-test' }
+      legal_consent = @{ terms_version = '2026-06-15'; privacy_version = '2026-06-15' }
     }
     Assert-Test ($accepted.Status -eq 200 -and $accepted.Data.ok) 'patient accepts invitation through Edge Function'
     Verify-Provisioned $accepted.Data.data.profile_id 'patient' 'invitation controls role/clinic, not submitted profile extras'

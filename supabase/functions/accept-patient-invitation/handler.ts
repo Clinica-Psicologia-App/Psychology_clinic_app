@@ -11,6 +11,7 @@ import {
   hashInvitationToken,
   invalidInvitationError,
 } from "../_shared/invitations.ts";
+import { CURRENT_LEGAL_VERSIONS } from "../_shared/legal_versions.ts";
 import { logger } from "../_shared/logger.ts";
 import type { sendPushToUser } from "../_shared/push.ts";
 
@@ -51,6 +52,11 @@ const RELEASE_FAILED_MSG =
   "Não foi possível concluir o cadastro. Peça um novo convite à clínica.";
 const ACCOUNT_STUCK_MSG =
   "Não foi possível concluir o cadastro. Fale com a clínica.";
+
+/** Texto sem espaços nas pontas; qualquer outro tipo vale como ausente. */
+function trimmedText(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
+}
 
 /** Apaga o usuário criado neste aceite; `false` se não der (erro conferido). */
 async function deleteCreatedUser(
@@ -136,12 +142,23 @@ export async function handleAcceptPatientInvitation(
       );
     }
 
-    const termsVersion = body.legal_consent?.terms_version?.trim();
-    const privacyVersion = body.legal_consent?.privacy_version?.trim();
+    const termsVersion = trimmedText(body.legal_consent?.terms_version);
+    const privacyVersion = trimmedText(body.legal_consent?.privacy_version);
     if (!termsVersion || !privacyVersion) {
       throw new AppError(
         "VALIDATION_ERROR",
         "Aceite dos Termos de Uso e da Política de Privacidade é obrigatório.",
+        400,
+      );
+    }
+    // Só a versão vigente vale como prova; recusa antes de acessar o banco.
+    if (
+      termsVersion !== CURRENT_LEGAL_VERSIONS.terms ||
+      privacyVersion !== CURRENT_LEGAL_VERSIONS.privacy
+    ) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Não foi possível registrar o aceite dos Termos de Uso e da Política de Privacidade. Atualize o aplicativo e tente novamente.",
         400,
       );
     }

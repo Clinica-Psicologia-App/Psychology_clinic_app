@@ -12,7 +12,9 @@ import '../../features/platform_admin/presentation/patient_overview_page.dart';
 import '../../features/auth/presentation/splash_page.dart';
 import '../../features/auth/presentation/forgot_password_page.dart';
 import '../../features/auth/presentation/update_password_page.dart';
+import '../../features/legal/presentation/legal_consent_gate_page.dart';
 import '../../features/legal/presentation/legal_document_page.dart';
+import '../../features/legal/providers/legal_consent_providers.dart';
 import '../../features/onboarding/presentation/onboarding_page.dart';
 import '../../features/onboarding/providers/onboarding_providers.dart';
 import '../../features/auth/providers/auth_providers.dart';
@@ -76,6 +78,7 @@ import '../../features/patient_invitations/presentation/create_patient_invitatio
 import '../../features/patient_invitations/presentation/patient_invitation_routes.dart';
 import '../../features/patient_invitations/presentation/patient_invitations_page.dart';
 import '../../features/profile/domain/profile_role.dart';
+import '../../features/profile/domain/user_profile.dart';
 import '../../features/profile/presentation/avatar_editor_page.dart';
 import '../../features/profile/presentation/profile_page.dart';
 import '../../features/profile/presentation/profile_routes.dart';
@@ -102,6 +105,7 @@ abstract final class AppRoutes {
   static const updatePassword = '/update-password';
   static const terms = '/terms';
   static const privacy = '/privacy';
+  static const legalConsent = '/legal-consent';
   static const platformHome = '/platform';
   static const psychologistHome = '/psychologist';
   static const patientHome = '/patient';
@@ -163,6 +167,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return AppRoutes.login;
       }
 
+      // Sem o aceite das versões vigentes dos Termos e da Política o app não
+      // abre, qualquer que seja o papel. Carregando ou erro não libera.
+      final consent = ref.read(legalConsentProvider(profile.id));
+      if (!consent.grantsAccess) {
+        if (location == AppRoutes.legalConsent) return null;
+        // Enquanto consulta, quem está na splash ou no login espera ali.
+        if (consent.isLoading && (isSplash || isLogin)) return null;
+        // Termos, Política e demais telas públicas continuam abrindo.
+        if (isPublicRoute && !isSplash && !isLogin && !isOnboarding) {
+          return null;
+        }
+        return AppRoutes.legalConsent;
+      }
+      if (location == AppRoutes.legalConsent) {
+        return RouteAccess.homeFor(profile.role);
+      }
+
       // Usuário autenticado nunca permanece no onboarding.
       if (isOnboarding) {
         return RouteAccess.homeFor(profile.role);
@@ -212,6 +233,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.privacy,
         builder: (_, __) =>
             const LegalDocumentPage(type: LegalDocumentType.privacy),
+      ),
+      GoRoute(
+        path: AppRoutes.legalConsent,
+        builder: (_, __) => const LegalConsentGatePage(),
       ),
       // Perfil do usuário — mesma rota para os três papéis.
       GoRoute(
@@ -626,8 +651,8 @@ List<RouteBase> _staffPatientRoutes(ProfileRole role) {
                 path: 'releases',
                 builder: (_, state) => ReleasesPage(
                   patientId: state.pathParameters['patientId']!,
-                  openQuestionnaires: state.uri.queryParameters[
-                          PatientRoutes.releasesOpenParam] ==
+                  openQuestionnaires: state.uri
+                          .queryParameters[PatientRoutes.releasesOpenParam] ==
                       PatientRoutes.releasesOpenQuestionnaires,
                 ),
               ),
@@ -677,9 +702,11 @@ List<RouteBase> _staffPatientRoutes(ProfileRole role) {
 
 class _RouterRefresh extends ChangeNotifier {
   _RouterRefresh(this._ref) {
-    _ref.listen<AsyncValue<dynamic>>(authControllerProvider, (_, __) {
+    _ref.listen<AsyncValue<UserProfile?>>(authControllerProvider, (_, next) {
+      _followConsent(next);
       notifyListeners();
     });
+    _followConsent(_ref.read(authControllerProvider), entering: false);
     _ref.listen<String?>(authRedirectMessageProvider, (_, __) {
       notifyListeners();
     });
@@ -692,4 +719,34 @@ class _RouterRefresh extends ChangeNotifier {
   }
 
   final Ref _ref;
+  ProviderSubscription<AsyncValue<bool>>? _consent;
+  String? _consentUser;
+
+  /// Reavalia o redirect quando chega a resposta do aceite de quem está logado.
+  /// Cada nova entrada descarta a resposta guardada daquela conta. Não na saída:
+  /// ali a tela e o push ainda a observam, e descartá-la consultaria o servidor
+  /// já sem sessão.
+  void _followConsent(
+    AsyncValue<UserProfile?> auth, {
+    bool entering = true,
+  }) {
+    final userId = auth.valueOrNull?.id;
+    if (userId == null) {
+      // Carregando ou erro não é saída: mantém o que já foi consultado.
+      if (auth.isLoading || auth.hasError) return;
+      _consent?.close();
+      _consent = null;
+      _consentUser = null;
+      return;
+    }
+    if (userId == _consentUser) return;
+    _consent?.close();
+    _consentUser = userId;
+    // Na criação do roteador ainda não há resposta guardada.
+    if (entering) _ref.invalidate(legalConsentProvider(userId));
+    _consent = _ref.listen<AsyncValue<bool>>(
+      legalConsentProvider(userId),
+      (_, __) => notifyListeners(),
+    );
+  }
 }

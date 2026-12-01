@@ -13,6 +13,7 @@ import 'package:terapia_esquema/features/auth/providers/auth_providers.dart';
 import 'package:terapia_esquema/features/clinic_entitlements/domain/clinic_feature_entitlement.dart';
 import 'package:terapia_esquema/features/clinic_entitlements/providers/clinic_entitlements_providers.dart';
 import 'package:terapia_esquema/features/daily_monitors/providers/daily_monitors_providers.dart';
+import 'package:terapia_esquema/features/legal/providers/legal_consent_providers.dart';
 import 'package:terapia_esquema/features/patient_check_ins/domain/patient_check_in.dart';
 import 'package:terapia_esquema/features/patient_check_ins/providers/patient_check_ins_providers.dart';
 import 'package:terapia_esquema/features/patient_invitations/providers/patient_invitations_providers.dart';
@@ -312,6 +313,8 @@ Future<void> _pumpApp(
   await tester.pumpWidget(ProviderScope(
     overrides: [
       authControllerProvider.overrideWith((ref) => _Auth()),
+      // Já aceitou os Termos: o portão não entra neste teste.
+      legalConsentProvider.overrideWith((ref, id) => true),
       patientsListProvider.overrideWith(_Patients.new),
       patientInvitationsListProvider.overrideWith(_Invitations.new),
       psychologistAlertsProvider

@@ -15,7 +15,7 @@ class TerapiaEsquemaApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
     final themeMode = ref.watch(themeModeProvider);
-    ref.watch(pushTokenSyncProvider); // sincroniza token FCM ao fazer login
+    ref.watch(pushTokenSyncProvider); // token FCM: só após login e aceite
 
     return MaterialApp.router(
       title: AppTheme.appName,

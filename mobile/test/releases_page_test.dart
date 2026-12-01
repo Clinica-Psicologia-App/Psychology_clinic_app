@@ -15,6 +15,7 @@ import 'package:terapia_esquema/features/initial_assessment/data/patient_history
 import 'package:terapia_esquema/features/initial_assessment/domain/patient_history.dart';
 import 'package:terapia_esquema/features/initial_assessment/domain/timeline_entry.dart';
 import 'package:terapia_esquema/features/initial_assessment/providers/patient_history_providers.dart';
+import 'package:terapia_esquema/features/legal/providers/legal_consent_providers.dart';
 import 'package:terapia_esquema/features/patient_journey/domain/journey_step.dart';
 import 'package:terapia_esquema/features/patient_journey/domain/journey_step_availability.dart';
 import 'package:terapia_esquema/features/patient_journey/domain/journey_step_id.dart';
@@ -863,6 +864,8 @@ void main() {
       await tester.pumpWidget(ProviderScope(
         overrides: [
           authControllerProvider.overrideWith((ref) => _Auth(_psi)),
+          // Já aceitou os Termos: o portão não entra neste teste.
+          legalConsentProvider.overrideWith((ref, id) => true),
           questionnairesRepositoryProvider
               .overrideWithValue(_Questionnaires(w)),
           therapyResourcesRepositoryProvider.overrideWithValue(_Resources(w)),

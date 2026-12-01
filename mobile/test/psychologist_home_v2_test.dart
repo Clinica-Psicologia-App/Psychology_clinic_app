@@ -19,6 +19,7 @@ import 'package:terapia_esquema/core/theme/app_theme.dart';
 import 'package:terapia_esquema/features/auth/presentation/psychologist_library_page.dart';
 import 'package:terapia_esquema/features/auth/presentation/widgets/home_library_section.dart';
 import 'package:terapia_esquema/features/auth/providers/auth_providers.dart';
+import 'package:terapia_esquema/features/legal/providers/legal_consent_providers.dart';
 import 'package:terapia_esquema/features/patient_invitations/domain/patient_invitation.dart';
 import 'package:terapia_esquema/features/patient_invitations/domain/patient_invitation_status.dart';
 import 'package:terapia_esquema/features/patients/domain/patient.dart';
@@ -146,6 +147,8 @@ Future<GoRouter> _pumpApp(WidgetTester tester) async {
   await tester.pumpWidget(ProviderScope(
     overrides: [
       authControllerProvider.overrideWith((ref) => _Auth()),
+      // Já aceitou os Termos: o portão não entra neste teste.
+      legalConsentProvider.overrideWith((ref, id) => true),
     ],
     child: Consumer(
       builder: (context, ref, _) {

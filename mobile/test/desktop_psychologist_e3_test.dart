@@ -106,6 +106,8 @@ Future<void> _pump(
     outside: [
       GoRoute(
           path: '/psychologist/genogram-panel/:id', builder: _destination),
+      GoRoute(
+          path: '/psychologist/genogram/diagram', builder: _destination),
       GoRoute(path: '/psychologist/psychoeducation', builder: _destination),
     ],
   );

@@ -172,8 +172,10 @@ class _FutureModulesSectionState extends ConsumerState<FutureModulesSection> {
             title: 'Genograma',
             subtitle: 'Pessoas e relações familiares.',
             accentColor: AppColors.cyan,
+            // Abre direto no diagrama; lista e painel ficam no topo dele.
             onTap: () => _push(
-              LifeStoryRoutes.genogramPanelFor(patientId),
+              LifeStoryRoutes.genogramDiagram,
+              extra: patientId,
             ),
           ),
           PatientModuleSpec(

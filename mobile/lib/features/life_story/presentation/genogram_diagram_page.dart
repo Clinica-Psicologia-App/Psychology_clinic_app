@@ -14,9 +14,20 @@ import '../../genogram/presentation/widgets/motor_genogram_diagram.dart';
 import '../../genogram/providers/genogram_providers.dart';
 import '../../profile/domain/profile_role.dart';
 import '../providers/life_story_providers.dart';
+import 'life_story_routes.dart';
 import 'widgets/genogram_diagram.dart';
 import '../../../shared/widgets/brand_loading.dart';
 import '../../../shared/widgets/app_header/app_form_bar.dart';
+
+/// Chaves dos controles do diagrama (testes).
+abstract final class GenogramDiagramPageKeys {
+  static const listAndPanel = ValueKey('genograma-lista-e-painel');
+  static const addPerson = ValueKey('genograma-nova-pessoa');
+  static const relations = ValueKey('genograma-relacoes');
+  static const addBond = ValueKey('genograma-novo-vinculo');
+  static const editPerson = ValueKey('genograma-editar-pessoa');
+  static const personDetail = ValueKey('genograma-ver-vinculos');
+}
 
 /// Resultado visual — Genograma gráfico (spec §36–38). Mostra a estrutura
 /// familiar em gerações, com camadas ligáveis: relações emocionais (camada 2)
@@ -41,11 +52,76 @@ class _GenogramDiagramPageState extends ConsumerState<GenogramDiagramPage> {
   bool _highlightCaregivers = false;
   bool _navigating = false;
 
+  bool get _isPatient => widget.role == ProfileRole.patient;
+
+  /// "Lista e painel" no topo: com texto na tela larga; só o ícone (com o nome
+  /// no leitor de tela e na dica) quando falta largura (360 px ou texto 1,3).
+  Widget _listAndPanelAction() {
+    final media = MediaQuery.of(context);
+    final compact = media.size.width < 380 || media.textScaler.scale(10) > 11.5;
+    if (compact) {
+      return IconButton(
+        key: GenogramDiagramPageKeys.listAndPanel,
+        onPressed: _openListAndPanel,
+        tooltip: 'Lista e painel',
+        icon: const Icon(Icons.view_list_outlined),
+      );
+    }
+    return TextButton.icon(
+      key: GenogramDiagramPageKeys.listAndPanel,
+      onPressed: _openListAndPanel,
+      icon: const Icon(Icons.view_list_outlined, size: 18),
+      label: const Text('Lista e painel'),
+    );
+  }
+
+  /// Lista e painel: o acesso secundário (antes era a porta de entrada).
+  Future<void> _openListAndPanel() async {
+    if (_navigating || !mounted) return;
+    setState(() => _navigating = true);
+    try {
+      await context.push(
+        _isPatient
+            ? GenogramRoutes.patientList
+            : LifeStoryRoutes.genogramPanelFor(widget.patientId),
+      );
+      if (mounted) {
+        ref.invalidate(genogramDataForPatientProvider(widget.patientId));
+      }
+    } finally {
+      if (mounted) setState(() => _navigating = false);
+    }
+  }
+
+  /// "+ Pessoa": o cadastro que já existe, sem fluxo novo.
+  Future<void> _addPerson() async {
+    if (_navigating || !mounted) return;
+    setState(() => _navigating = true);
+    try {
+      await context.push(
+        _isPatient
+            ? GenogramRoutes.patientPersonCreate
+            : GenogramRoutes.personCreateFor(widget.patientId),
+      );
+      if (mounted) {
+        ref.invalidate(genogramDataForPatientProvider(widget.patientId));
+      }
+    } finally {
+      if (mounted) setState(() => _navigating = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: const AppFormBar(title: 'Genograma'),
+      appBar: AppFormBar(
+        title: 'Genograma',
+        role: widget.role,
+        actions: [
+          _listAndPanelAction(),
+        ],
+      ),
       body: _body(),
     );
   }
@@ -148,13 +224,34 @@ class _GenogramDiagramPageState extends ConsumerState<GenogramDiagramPage> {
   /// Ao voltar, revalida os dados do diagrama.
   Future<void> _openPerson(String personId) async {
     if (_navigating || !mounted) return;
+    GenogramPerson? person;
+    final people =
+        ref.read(genogramDataForPatientProvider(widget.patientId)).valueOrNull;
+    for (final p in people?.people ?? const <GenogramPerson>[]) {
+      if (p.id == personId) person = p;
+    }
+    // Toque na pessoa: folha com "Editar pessoa" e "Ver vínculos e linha do
+    // tempo" (o detalhe de antes).
+    final action = await showModalBottomSheet<_PersonAction>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => _PersonSheet(person: person),
+    );
+    if (action == null || !mounted) return;
     setState(() => _navigating = true);
     try {
-      final route = widget.role == ProfileRole.patient
-          ? GenogramRoutes.patientPersonDetail(personId)
-          : GenogramRoutes.personDetailFor(widget.patientId, personId);
+      final route = switch (action) {
+        _PersonAction.edit => _isPatient
+            ? GenogramRoutes.patientPersonEdit(personId)
+            : GenogramRoutes.personEditFor(widget.patientId, personId),
+        _PersonAction.details => _isPatient
+            ? GenogramRoutes.patientPersonDetail(personId)
+            : GenogramRoutes.personDetailFor(widget.patientId, personId),
+      };
       await context.push(route);
-      if (mounted) ref.invalidate(genogramDataForPatientProvider(widget.patientId));
+      if (mounted) {
+        ref.invalidate(genogramDataForPatientProvider(widget.patientId));
+      }
     } finally {
       if (mounted) setState(() => _navigating = false);
     }
@@ -179,32 +276,39 @@ class _GenogramDiagramPageState extends ConsumerState<GenogramDiagramPage> {
   Widget _motorControls({required int bondCount, required GenogramData gdata}) {
     final hasEmotional = bondCount > 0;
     return Container(
+      width: double.infinity,
       decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(
           bottom: BorderSide(color: Color(0x14000000)),
         ),
       ),
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      // Wrap: com texto grande ou tela estreita os botões descem de linha.
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           _RelationsToggle(
+            key: GenogramDiagramPageKeys.relations,
             active: _showBonds,
             count: bondCount,
             onChanged: (v) => setState(() => _showBonds = v),
           ),
-          const SizedBox(width: 8),
           if (_showBonds && !hasEmotional)
-            const Expanded(
-              child: Text(
-                'Nenhum vínculo ainda',
-                style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-              ),
-            )
-          else
-            const Spacer(),
+            const Text(
+              'Nenhum vínculo ainda',
+              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+            ),
+          _AddBondButton(
+            key: GenogramDiagramPageKeys.addPerson,
+            label: 'Pessoa',
+            onTap: _addPerson,
+          ),
           Builder(
             builder: (ctx) => _AddBondButton(
+              key: GenogramDiagramPageKeys.addBond,
               onTap: () => _openAddBondSheet(ctx, gdata),
             ),
           ),
@@ -274,6 +378,11 @@ class _GenogramDiagramPageState extends ConsumerState<GenogramDiagramPage> {
             selectedColor: AppColors.turquoise.withValues(alpha: 0.18),
             checkmarkColor: AppColors.turquoise,
           ),
+          _AddBondButton(
+            key: GenogramDiagramPageKeys.addPerson,
+            label: 'Pessoa',
+            onTap: _addPerson,
+          ),
         ],
       ),
     );
@@ -288,10 +397,12 @@ class _GenogramDiagramPageState extends ConsumerState<GenogramDiagramPage> {
         spacing: 14,
         runSpacing: 4,
         children: [
-          _LegendItem(color: Color(0xFF2E7D6B), text: 'Próxima/afeto (linha dupla)'),
+          _LegendItem(
+              color: Color(0xFF2E7D6B), text: 'Próxima/afeto (linha dupla)'),
           _LegendItem(color: Color(0xFF6B7A90), text: 'Distante (tracejada)'),
           _LegendItem(color: Color(0xFFB5651D), text: 'Conflito (ziguezague)'),
-          _LegendItem(color: Color(0xFFB03A3A), text: 'Rompimento (com traços)'),
+          _LegendItem(
+              color: Color(0xFFB03A3A), text: 'Rompimento (com traços)'),
         ],
       ),
     );
@@ -560,6 +671,7 @@ class _LegendItem extends StatelessWidget {
 /// ligado mostra o olho aberto, a cor da marca e a contagem de vínculos.
 class _RelationsToggle extends StatelessWidget {
   const _RelationsToggle({
+    super.key,
     required this.active,
     required this.count,
     required this.onChanged,
@@ -576,89 +688,99 @@ class _RelationsToggle extends StatelessWidget {
       button: true,
       toggled: active,
       label: 'Mostrar relações',
+      onTap: () => onChanged(!active),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(999),
           onTap: () => onChanged(!active),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOut,
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            decoration: BoxDecoration(
-              color: active
-                  ? accent.withValues(alpha: 0.13)
-                  : Colors.white,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: active
-                    ? accent.withValues(alpha: 0.55)
-                    : AppColors.border,
-                width: active ? 1.4 : 1,
-              ),
-              boxShadow: active
-                  ? [
-                      BoxShadow(
-                        color: accent.withValues(alpha: 0.22),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  transitionBuilder: (child, anim) => ScaleTransition(
-                    scale: anim,
-                    child: FadeTransition(opacity: anim, child: child),
-                  ),
-                  child: Icon(
-                    active
-                        ? Icons.visibility_rounded
-                        : Icons.visibility_off_rounded,
-                    key: ValueKey(active),
-                    size: 17,
-                    color: active ? accent : AppColors.textMuted,
-                  ),
-                ),
-                const SizedBox(width: 7),
-                AnimatedDefaultTextStyle(
-                  duration: const Duration(milliseconds: 220),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+          // Alvo de toque de 48 px; a pílula desenhada continua do mesmo tamanho.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            child: Center(
+              widthFactor: 1,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOut,
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                decoration: BoxDecoration(
+                  color: active ? accent.withValues(alpha: 0.13) : Colors.white,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
                     color: active
-                        ? const Color(0xFF0A6E68) // turquesa escurecido: contraste do texto
-                        : AppColors.textSecondary,
+                        ? accent.withValues(alpha: 0.55)
+                        : AppColors.border,
+                    width: active ? 1.4 : 1,
                   ),
-                  child: const Text('Relações'),
+                  boxShadow: active
+                      ? [
+                          BoxShadow(
+                            color: accent.withValues(alpha: 0.22),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ]
+                      : null,
                 ),
-                if (count > 0) ...[
-                  const SizedBox(width: 7),
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: active
-                          ? accent
-                          : AppColors.textMuted.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      '$count',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: active ? Colors.white : AppColors.textMuted,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      transitionBuilder: (child, anim) => ScaleTransition(
+                        scale: anim,
+                        child: FadeTransition(opacity: anim, child: child),
+                      ),
+                      child: Icon(
+                        active
+                            ? Icons.visibility_rounded
+                            : Icons.visibility_off_rounded,
+                        key: ValueKey(active),
+                        size: 17,
+                        color: active ? accent : AppColors.textMuted,
                       ),
                     ),
-                  ),
-                ],
-              ],
+                    const SizedBox(width: 7),
+                    AnimatedDefaultTextStyle(
+                      duration: const Duration(milliseconds: 220),
+                      // Herda a fonte do tema (antes caía na fonte do sistema).
+                      style: (Theme.of(context).textTheme.bodyMedium ??
+                              const TextStyle())
+                          .copyWith(
+                        fontSize: 13,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                        color: active
+                            ? const Color(
+                                0xFF0A6E68) // turquesa escurecido: contraste do texto
+                            : AppColors.textSecondary,
+                      ),
+                      child: const Text('Relações'),
+                    ),
+                    if (count > 0) ...[
+                      const SizedBox(width: 7),
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: active
+                              ? accent
+                              : AppColors.textMuted.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '$count',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: active ? Colors.white : AppColors.textMuted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -669,38 +791,103 @@ class _RelationsToggle extends StatelessWidget {
 
 /// Ação de adicionar vínculo — botão tonal, par visual do alternador.
 class _AddBondButton extends StatelessWidget {
-  const _AddBondButton({required this.onTap});
+  const _AddBondButton(
+      {super.key, required this.onTap, this.label = 'Vínculo'});
 
   final VoidCallback onTap;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
-          decoration: BoxDecoration(
-            color: AppColors.navy,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.add_rounded, size: 17, color: Colors.white),
-              SizedBox(width: 5),
-              Text(
-                'Vínculo',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
+    return Semantics(
+      button: true,
+      label: 'Adicionar ${label.toLowerCase()}',
+      // Com excludeSemantics o toque do InkWell some: a ação vai aqui.
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: onTap,
+          // Alvo de toque de 48 px; a pílula desenhada continua do mesmo tamanho.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            child: Center(
+              widthFactor: 1,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
+                decoration: BoxDecoration(
+                  color: AppColors.navy,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.add_rounded,
+                        size: 17, color: Colors.white),
+                    const SizedBox(width: 5),
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+enum _PersonAction { edit, details }
+
+/// Folha do toque numa pessoa do diagrama.
+class _PersonSheet extends StatelessWidget {
+  const _PersonSheet({required this.person});
+
+  final GenogramPerson? person;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final p = person;
+    final subtitle = [
+      if (p?.relationshipToPatient != null) p!.relationshipToPatient!,
+      if (p?.birthYear != null) '${p!.birthYear}',
+    ].join(' · ');
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(p?.fullName ?? 'Pessoa', style: theme.textTheme.titleMedium),
+            if (subtitle.isNotEmpty)
+              Text(subtitle,
+                  style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              key: GenogramDiagramPageKeys.editPerson,
+              onPressed: () => Navigator.of(context).pop(_PersonAction.edit),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Editar pessoa'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: GenogramDiagramPageKeys.personDetail,
+              onPressed: () => Navigator.of(context).pop(_PersonAction.details),
+              icon: const Icon(Icons.timeline_outlined),
+              label: const Text('Ver vínculos e linha do tempo'),
+            ),
+          ],
         ),
       ),
     );

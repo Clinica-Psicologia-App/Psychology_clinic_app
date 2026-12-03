@@ -195,6 +195,10 @@ MentalMapScoreHighlight _fromSchema(ScoringSchemaResult schema) {
     score: score,
     scoreLabel: score != null ? null : '-',
     severityColorKey: schema.severity?.colorKey,
+    severityLabel: schema.hasSeverity ? schema.severity!.label : null,
+    // o máximo vale para a soma ponderada (mesma escala do escore)
+    maxPossibleScore:
+        schema.weightedScore != null ? schema.maxPossibleScore : null,
   );
 }
 

@@ -44,7 +44,7 @@ void main() {
 
     expect(find.text('Abandono'), findsOneWidget);
 
-    await tester.tap(find.text('Plano'));
+    await tester.tap(find.text('Plano de tratamento'));
     await tester.pumpAndSettle();
 
     expect(find.text('Abrir objetivos'), findsOneWidget);

@@ -55,6 +55,28 @@ class MentalCaseMapCenter {
 /// Espelha [AvatarType] do domínio de perfil sem criar dependência direta.
 enum MentalCaseMapAvatarType { photo, custom, initials }
 
+/// Escore estruturado de um item de nó (mesma ordem de `items`): o máximo e o
+/// nível chegam como dados, não dentro do texto.
+class MentalMapItemScore {
+  const MentalMapItemScore({
+    required this.name,
+    this.score,
+    this.maxPossibleScore,
+    this.severityColorKey,
+    this.levelLabel,
+  });
+
+  final String name;
+  final double? score;
+
+  /// Máximo possível do escore; nulo = desconhecido (sem trilha).
+  final double? maxPossibleScore;
+  final String? severityColorKey;
+
+  /// Texto de nível ("Baixo", "Moderado", "Elevado", ...); nulo sem severidade.
+  final String? levelLabel;
+}
+
 class MentalCaseMapNode {
   const MentalCaseMapNode({
     required this.id,
@@ -67,6 +89,7 @@ class MentalCaseMapNode {
     this.responseId,
     this.aggregateSeverityColorKey,
     this.itemKeys = const [],
+    this.itemScores = const [],
   });
 
   final String id;
@@ -77,6 +100,10 @@ class MentalCaseMapNode {
   /// Chave de cada item, na mesma ordem de [items] (ex.: código do domínio de
   /// personalidade). Vazia quando os itens não são navegáveis.
   final List<String> itemKeys;
+
+  /// Escore estruturado de cada item (mesma ordem de [items]); vazio quando
+  /// os itens não têm escore.
+  final List<MentalMapItemScore?> itemScores;
   final String emptyLabel;
   final String dataSource;
   final DateTime? lastUpdatedAt;

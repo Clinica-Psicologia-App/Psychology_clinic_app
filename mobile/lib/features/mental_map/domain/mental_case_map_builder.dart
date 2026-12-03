@@ -103,6 +103,7 @@ MentalCaseMapNode _buildSchemaNode(
     shortLabel: _buildFilledStatusLabel(items.isNotEmpty),
     items: items,
     itemKeys: [for (final pair in pairs) pair.code],
+    itemScores: [for (final pair in pairs) pair.score],
     emptyLabel: 'Pendente',
     dataSource: 'Questionário de Esquemas (YSQ)',
     lastUpdatedAt: block?.completedAt,
@@ -122,6 +123,10 @@ MentalCaseMapNode _buildModeNode(
     title: 'Modos',
     shortLabel: _buildFilledStatusLabel(items.isNotEmpty),
     items: items,
+    itemScores: [
+      for (final pair in _topHighlightPairs(questionnaires, _yamiCodeMarker))
+        pair.score,
+    ],
     emptyLabel: 'Pendente',
     dataSource: 'Inventário de Modos (YAMI)',
     lastUpdatedAt: block?.completedAt,
@@ -185,6 +190,7 @@ MentalCaseMapNode _buildAttachmentNode(
     title: 'Apego',
     shortLabel: _buildFilledStatusLabel(items.isNotEmpty),
     items: items,
+    itemScores: _topScoresForCodes(questionnaires, [_attachmentCode]),
     emptyLabel: 'Pendente',
     dataSource: 'Questionário de Estilos de Apego',
     lastUpdatedAt: block?.completedAt,
@@ -214,6 +220,7 @@ MentalCaseMapNode _buildCopingNode(
     title: 'Enfrentamento',
     shortLabel: _buildFilledStatusLabel(items.isNotEmpty),
     items: items,
+    itemScores: _topScoresForCodes(questionnaires, [_yciCode, _yraiCode]),
     emptyLabel: 'Pendente',
     dataSource: 'Inventário de Estilos de Coping (YCI / YRAI)',
     lastUpdatedAt: latest,
@@ -368,7 +375,8 @@ List<String> _topHighlightItems(
 
 /// Rótulo e código de cada destaque, na mesma ordem e com o mesmo filtro dos
 /// itens do nó (o código permite ligar o item a algo, como o card do esquema).
-List<({String label, String code})> _topHighlightPairs(
+List<({String label, String code, MentalMapItemScore score})>
+    _topHighlightPairs(
   List<MentalMapQuestionnaireBlock> questionnaires,
   String marker, {
   int limit = _nodeItemLimit,
@@ -384,7 +392,11 @@ List<({String label, String code})> _topHighlightPairs(
   return [
     for (final highlight in source.take(limit))
       if (_highlightLabel(highlight).isNotEmpty)
-        (label: _highlightLabel(highlight), code: highlight.code),
+        (
+          label: _highlightLabel(highlight),
+          code: highlight.code,
+          score: _itemScore(highlight),
+        ),
   ];
 }
 
@@ -426,13 +438,57 @@ List<String> _topHighlightItemsForCodes(
   return items;
 }
 
+/// Escore estruturado do destaque (máximo e nível como dados).
+MentalMapItemScore _itemScore(MentalMapScoreHighlight highlight) =>
+    MentalMapItemScore(
+      name: highlight.name.trim(),
+      score: highlight.score,
+      maxPossibleScore: highlight.maxPossibleScore,
+      severityColorKey: highlight.severityColorKey,
+      levelLabel: _levelText(highlight),
+    );
+
+/// Escores dos itens de [_topHighlightItemsForCodes] (mesma seleção e ordem).
+List<MentalMapItemScore?> _topScoresForCodes(
+  List<MentalMapQuestionnaireBlock> questionnaires,
+  List<String> questionnaireCodes,
+) {
+  final labels = <String>[];
+  final scores = <MentalMapItemScore?>[];
+  for (final code in questionnaireCodes) {
+    final selected = _findQuestionnaireBlockByCode(questionnaires, code);
+    if (selected == null) continue;
+    final schemaOnly = selected.highlights
+        .where((highlight) => highlight.kind == 'schema')
+        .toList(growable: false);
+    final source = schemaOnly.isNotEmpty ? schemaOnly : selected.highlights;
+    for (final highlight in source.take(_nodeItemLimit)) {
+      final label = _highlightLabel(highlight);
+      if (label.trim().isEmpty || labels.contains(label)) continue;
+      labels.add(label);
+      scores.add(_itemScore(highlight));
+      if (labels.length >= _nodeItemLimit) return scores;
+    }
+  }
+  return scores;
+}
+
 String _highlightLabel(MentalMapScoreHighlight highlight) {
   final name = highlight.name.trim();
   if (name.isEmpty) return '';
-  final severity = _severityLabel(highlight.severityColorKey);
+  final severity = _levelText(highlight);
   if (severity != null) return '$name — $severity';
   if (highlight.score == null) return name;
   return '$name ${highlight.displayScore}';
+}
+
+/// Texto do nível: o rótulo do snapshot quando existe (chaves novas e
+/// antigas); só na falta dele, o texto histórico das chaves antigas. Chave
+/// nova sem rótulo = sem texto (não inventa).
+String? _levelText(MentalMapScoreHighlight highlight) {
+  final label = highlight.severityLabel?.trim();
+  if (label != null && label.isNotEmpty) return label;
+  return _severityLabel(highlight.severityColorKey);
 }
 
 String? _severityLabel(String? colorKey) => switch (colorKey) {

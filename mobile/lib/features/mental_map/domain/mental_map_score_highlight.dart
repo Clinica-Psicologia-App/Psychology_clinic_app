@@ -7,6 +7,8 @@ class MentalMapScoreHighlight {
     this.score,
     this.scoreLabel,
     this.severityColorKey,
+    this.maxPossibleScore,
+    this.severityLabel,
   });
 
   final String name;
@@ -20,6 +22,14 @@ class MentalMapScoreHighlight {
   /// Chave de cor de severidade do backend: `green`, `yellow`, `amber`,
   /// `orange` ou `red`. Nulo quando não disponível.
   final String? severityColorKey;
+
+  /// Máximo possível do escore (somas ponderadas do snapshot); nulo quando
+  /// desconhecido: sem máximo não há escala inventada.
+  final double? maxPossibleScore;
+
+  /// Rótulo da faixa de severidade vindo do snapshot (texto do banco); nulo
+  /// quando não há: o app não inventa texto de nível.
+  final String? severityLabel;
 
   String get displayScore {
     if (scoreLabel != null && scoreLabel!.isNotEmpty) return scoreLabel!;

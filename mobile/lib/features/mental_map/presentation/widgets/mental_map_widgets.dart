@@ -18,6 +18,7 @@ import '../mental_map_node_state.dart';
 import '../../domain/mental_map_case_summary.dart';
 import '../../domain/mental_map_node_detail.dart';
 import '../../domain/mental_map_validation_summary.dart';
+import 'glass/map_night.dart';
 import 'mental_map_art_icon.dart';
 import 'package:terapia_esquema/shared/widgets/clay_card.dart';
 
@@ -32,7 +33,7 @@ class MentalMapDisclaimerBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const HomologationInfoBanner(
+    return const MapInfoBanner(
       title: 'Visão integrada',
       icon: Icons.hub_outlined,
       message: 'Mapa mental em construção. Esta visão organiza informações '
@@ -51,6 +52,7 @@ class MentalMapSectionCard extends StatelessWidget {
     required this.child,
     this.emptyHint,
     this.onViewDetails,
+    this.accent = kMapTeal,
   });
 
   final String title;
@@ -61,19 +63,22 @@ class MentalMapSectionCard extends StatelessWidget {
   final Widget child;
   final VoidCallback? onViewDetails;
 
+  /// Cor do módulo (mini-nó, linha de luz e halo do painel).
+  final Color accent;
+
   @override
   Widget build(BuildContext context) {
-    return ClayCard(
-      margin: const EdgeInsets.only(bottom: 16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+    return MapReveal(
+      child: GlassPanel(
+        accent: accent,
+        margin: const EdgeInsets.only(bottom: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            HomologationSectionHeader(icon: icon, title: title),
+            MapSectionHeader(icon: icon, title: title, accent: accent),
             const SizedBox(height: 16),
             if (isEmpty)
-              HomologationEmptyPanel(
+              MapEmptyPanel(
                 icon: icon,
                 title: 'Nada por aqui ainda',
                 message: emptyMessage,
@@ -87,6 +92,7 @@ class MentalMapSectionCard extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
                   onPressed: onViewDetails,
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                   icon: const Icon(Icons.open_in_new, size: 18),
                   label: const Text('Ver detalhes'),
                 ),
@@ -106,47 +112,85 @@ class MentalMapScoreHighlightTile extends StatelessWidget {
     required this.code,
     required this.kind,
     required this.displayScore,
+    this.score,
+    this.maxScore,
+    this.severityColorKey,
+    this.neutral,
   });
 
+  /// Paciente: tom único (sem severidade); a cor da severidade é ignorada.
+  final Color? neutral;
+
   final String name;
+
+  /// Código técnico (chave lógica); não é exibido.
   final String code;
   final String kind;
   final String displayScore;
+  final double? score;
+
+  /// Máximo real do instrumento; sem ele não há trilha.
+  final double? maxScore;
+  final String? severityColorKey;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final severity = mapSeverityOf(severityColorKey);
+    final tone = neutral ??
+        (severity.hasSeverity ? severity.color : theme.colorScheme.primary);
+    final fraction = mapTrailFraction(score, maxScore);
+    final nameText = Text(
+      name,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        fontWeight: FontWeight.w500,
+      ),
+    );
+
+    if (score == null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: nameText),
+            Text(
+              displayScore,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                Text(
-                  '$kind · $code',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(child: nameText),
+              const SizedBox(width: 8),
+              ScoreBadge(
+                text: mapFormatNumber(score!),
+                suffix: maxScore == null || maxScore! <= 0
+                    ? null
+                    : 'de ${mapFormatNumber(maxScore!)}',
+                color: tone,
+              ),
+            ],
           ),
-          Text(
-            displayScore,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w600,
+          if (fraction != null)
+            LightTrailBar(
+              fraction: fraction,
+              color: tone,
+              glow: fraction,
+              compact: true,
             ),
-          ),
         ],
       ),
     );
@@ -166,6 +210,7 @@ class MentalMapCaseSummaryCard extends StatelessWidget {
     return MentalMapSectionCard(
       title: 'Síntese clínica',
       icon: Icons.psychology_alt_outlined,
+      accent: kMapViolet,
       isEmpty: !summary.hasContent,
       emptyMessage:
           'Ainda não há material suficiente para consolidar a síntese.',
@@ -191,11 +236,13 @@ class MentalMapCaseSummaryCard extends StatelessWidget {
           if (summary.centralHypotheses.isNotEmpty)
             _SummaryChipBlock(
               title: 'Hipóteses centrais',
+              accent: kMapViolet,
               items: summary.centralHypotheses,
             ),
           if (summary.currentFocuses.isNotEmpty)
             _SummaryChipBlock(
               title: 'Focos atuais de acompanhamento',
+              accent: kMapTeal,
               items: summary.currentFocuses,
             ),
         ],
@@ -238,10 +285,12 @@ class _SummaryChipBlock extends StatelessWidget {
   const _SummaryChipBlock({
     required this.title,
     required this.items,
+    required this.accent,
   });
 
   final String title;
   final List<String> items;
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
@@ -261,10 +310,7 @@ class _SummaryChipBlock extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final item in items)
-                Chip(
-                  label: Text(item),
-                ),
+              for (final item in items) StarChip(label: item, accent: accent),
             ],
           ),
         ],
@@ -287,7 +333,7 @@ class MentalMapValidationBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return HomologationInfoBanner(
+    return MapInfoBanner(
       title: summary.title,
       icon: Icons.verified_user_outlined,
       message: summary.message,
@@ -381,8 +427,7 @@ class MentalMapRadialHub extends StatelessWidget {
               Rect.fromLTWH(leftX, hubHeight * 0.36, nodeWidth, nodeHeight),
           'parental': Rect.fromLTWH(leftX, lowerY, nodeWidth, nodeHeight),
           'history': Rect.fromLTWH(leftX, bottomY, nodeWidth, nodeHeight),
-          'personality':
-              Rect.fromLTWH(rightX, bottomY, nodeWidth, nodeHeight),
+          'personality': Rect.fromLTWH(rightX, bottomY, nodeWidth, nodeHeight),
         };
 
         return SizedBox(
@@ -767,7 +812,8 @@ class _MentalMapMobileOrbitState extends State<_MentalMapMobileOrbit>
     final labelPainter = TextPainter(
       text: TextSpan(
         text: 'Ág',
-        style: theme.textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700),
+        style:
+            theme.textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700),
       ),
       textScaler: MediaQuery.textScalerOf(context),
       textDirection: Directionality.of(context),
@@ -796,8 +842,8 @@ class _MentalMapMobileOrbitState extends State<_MentalMapMobileOrbit>
             boxHeight / 2 - (nodeHeight - circleAnchor) - floatAmplitude,
             (width / 2 - nodeWidth / 2) /
                 slots
-                    .map((slot) =>
-                        math.cos(slot.angleDeg * math.pi / 180).abs())
+                    .map(
+                        (slot) => math.cos(slot.angleDeg * math.pi / 180).abs())
                     .reduce(math.max),
           ),
         );
@@ -1036,6 +1082,7 @@ class MentalMapHubNodeData {
     required this.visualState,
     this.severityColor,
     this.onTap,
+    this.openDetail,
   });
 
   final String id;
@@ -1051,6 +1098,10 @@ class MentalMapHubNodeData {
   final bool isFilled;
   final MentalMapNodeVisualState visualState;
   final VoidCallback? onTap;
+
+  /// Abre a folha de detalhe do nó e completa quando ela fecha (a constelação
+  /// usa isso para soltar o foco). Quando nulo, vale [onTap].
+  final Future<void> Function()? openDetail;
 
   bool get isEmpty => items.isEmpty;
 }
@@ -1183,7 +1234,8 @@ class MentalMapHubNode extends StatelessWidget {
                                         item,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodySmall?.copyWith(
+                                        style:
+                                            theme.textTheme.bodySmall?.copyWith(
                                           color: data.id == 'personality'
                                               ? personalitySummaryColor(item)
                                               : null,
@@ -1376,6 +1428,10 @@ Future<void> showMentalMapNodeDetailSheet({
   Widget? libraryLink,
   void Function(String itemKey)? onItemTap,
   Widget? Function(String itemKey)? itemTrailingBuilder,
+  IconData? icon,
+  Color? accent,
+  String? stateLabel,
+  bool showSeverity = true,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -1388,6 +1444,10 @@ Future<void> showMentalMapNodeDetailSheet({
       libraryLink: libraryLink,
       onItemTap: onItemTap,
       itemTrailingBuilder: itemTrailingBuilder,
+      icon: icon,
+      accent: accent,
+      stateLabel: stateLabel,
+      showSeverity: showSeverity,
     ),
   );
 }
@@ -1401,7 +1461,22 @@ class MentalMapNodeDetailSheet extends StatelessWidget {
     this.libraryLink,
     this.onItemTap,
     this.itemTrailingBuilder,
+    this.icon,
+    this.accent,
+    this.stateLabel,
+    this.showSeverity = true,
   });
+
+  /// Ícone e cor do nó na constelação (o cabeçalho da folha repete o orbe).
+  final IconData? icon;
+  final Color? accent;
+
+  /// Estado do nó ("Preenchido", "Parcial", "Pendente", "Bloqueado"); sem ele
+  /// vale o que o detalhe sabe (Preenchido/Pendente).
+  final String? stateLabel;
+
+  /// Só a psicóloga vê a cor de severidade; a paciente vê um tom neutro único.
+  final bool showSeverity;
 
   final MentalMapNodeDetail detail;
   final VoidCallback? onPrimaryTap;
@@ -1416,155 +1491,127 @@ class MentalMapNodeDetailSheet extends StatelessWidget {
   /// esquema). Quando devolve nulo, o item fica sem ação à direita.
   final Widget? Function(String itemKey)? itemTrailingBuilder;
 
+  static final RegExp _scoreAtEnd =
+      RegExp(r'^(.*\S)\s+(-?\d+(?:[.,]\d+)?)(?:/(\d+(?:[.,]\d+)?))?$');
+
+  /// Rótulo de nível do domínio → chave de cor de severidade. Normaliza
+  /// (minúsculas, sem acentos, hífen/espaços colapsados); desconhecido = null.
+  static String? _levelColorKey(String label) {
+    const from = 'áàâãäéèêëíìîïóòôõöúùûüç';
+    const to = 'aaaaaeeeeiiiiooooouuuuc';
+    var t = label.trim().toLowerCase();
+    for (var i = 0; i < from.length; i++) {
+      t = t.replaceAll(from[i], to[i]);
+    }
+    t = t.replaceAll(RegExp(r'\s*[-–—]\s*'), '-').replaceAll(RegExp(r'\s+'), ' ');
+    return switch (t) {
+      'baixo' => 'green',
+      'moderado-baixo' => 'yellow',
+      'moderado' => 'amber',
+      'elevado' => 'orange',
+      'muito elevado' => 'red',
+      _ => null,
+    };
+  }
+
+  /// "Nome — Rótulo" (o rótulo de severidade vira o badge, sem trilha).
+  static final RegExp _labelAtEnd = RegExp(r'^(.*\S)\s+—\s+(.+)$');
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final loc = MaterialLocalizations.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final base = accent ?? theme.colorScheme.primary;
+    // Paciente: tom único (cor de destaque do app), sem severidade.
+    final tone = showSeverity ? base : theme.colorScheme.primary;
+    final severity =
+        mapSeverityOf(showSeverity ? detail.severityColorKey : null);
+    final barTone = severity.hasSeverity ? severity.color : tone;
+    final label = stateLabel ?? (detail.isFilled ? 'Preenchido' : 'Pendente');
+    final isPersonality = detail.id == 'personality';
 
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 8, 20, 16 + bottomInset),
+    // itens com escore no fim ("Abandono 5,80", "Ansiedade 7/10")
+    final parsed = [
+      for (final item in detail.items) _scoreAtEnd.firstMatch(item),
+    ];
+
+    final children = <Widget>[
+      _SheetHeader(
+        title: detail.title,
+        icon: icon,
+        tone: tone,
+        label: label,
+        filled: detail.isFilled,
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+        child: _InfoBlocks(
+          tone: tone,
+          origin: detail.dataSource,
+          updated: detail.lastUpdatedAt == null
+              ? null
+              : loc.formatFullDate(detail.lastUpdatedAt!.toLocal()),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+        child: Text(
+          'Itens principais',
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+      if (detail.items.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: _EmptyNode(tone: tone, icon: icon ?? Icons.hub_outlined),
+        )
+      else
+        for (final entry in detail.items.asMap().entries)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: _buildItem(
+              context,
+              index: entry.key,
+              item: entry.value,
+              match: parsed[entry.key],
+              tone: tone,
+              barTone: barTone,
+              isPersonality: isPersonality,
+            ),
+          ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              detail.title,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Chip(
-              avatar: Icon(
-                detail.isFilled ? Icons.check_circle : Icons.schedule,
-                size: 18,
-              ),
-              label: Text(detail.isFilled ? 'Preenchido' : 'Pendente'),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Origem dos dados',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              detail.dataSource,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (detail.lastUpdatedAt != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                'Última atualização',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(loc.formatFullDate(detail.lastUpdatedAt!.toLocal())),
-            ],
-            const SizedBox(height: 16),
-            Text(
-              'Itens principais',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 8),
-            if (detail.items.isEmpty)
-              Text(
-                'Nenhum dado registrado neste nó ainda.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              )
-            else
-              ...detail.items.asMap().entries.map(
-                (entry) {
-                  final item = entry.value;
-                  final key = entry.key < detail.itemKeys.length
-                      ? detail.itemKeys[entry.key]
-                      : null;
-                  final trailing = (itemTrailingBuilder != null && key != null)
-                      ? itemTrailingBuilder!(key)
-                      : null;
-                  final tap = (onItemTap != null && key != null)
-                      ? () {
-                          Navigator.of(context).pop();
-                          onItemTap!(key);
-                        }
-                      : null;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: InkWell(
-                      onTap: tap,
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
-                        padding:
-                            EdgeInsets.symmetric(vertical: tap != null ? 6 : 0),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.circle,
-                              size: 8,
-                              color: (detail.id == 'personality'
-                                      ? personalitySummaryColor(item)
-                                      : null) ??
-                                  _resolveSeverityDotColor(
-                                    detail.severityColorKey,
-                                    theme.colorScheme.primary,
-                                  ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(child: Text(item)),
-                            if (trailing != null)
-                              Padding(
-                                padding: const EdgeInsets.only(left: 8),
-                                child: trailing,
-                              )
-                            else if (tap != null)
-                              Icon(
-                                Icons.chevron_right,
-                                size: 20,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            const SizedBox(height: 16),
             if (onPrimaryTap != null)
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    onPrimaryTap!();
-                  },
-                  icon: const Icon(Icons.open_in_new),
-                  label: Text(detail.ctaLabel),
-                ),
+              _GradientButton(
+                label: detail.ctaLabel,
+                onTap: () {
+                  Navigator.of(context).pop();
+                  onPrimaryTap!();
+                },
               ),
             if (onSecondaryTap != null && detail.secondaryCtaLabel != null) ...[
               const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    onSecondaryTap!();
-                  },
-                  icon: const Icon(Icons.open_in_new),
-                  label: Text(detail.secondaryCtaLabel!),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  side:
+                      BorderSide(color: tone.withValues(alpha: .7), width: 1.5),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                 ),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  onSecondaryTap!();
+                },
+                icon: const Icon(Icons.open_in_new),
+                label: Text(detail.secondaryCtaLabel!),
               ),
             ],
             if (libraryLink != null) ...[
@@ -1572,6 +1619,676 @@ class MentalMapNodeDetailSheet extends StatelessWidget {
               Align(alignment: Alignment.center, child: libraryLink),
             ],
           ],
+        ),
+      ),
+    ];
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: 16 + bottomInset),
+        child: _SheetCascade(children: children),
+      ),
+    );
+  }
+
+  Widget _buildItem(
+    BuildContext context, {
+    required int index,
+    required String item,
+    required RegExpMatch? match,
+    required Color tone,
+    required Color barTone,
+    required bool isPersonality,
+  }) {
+    final theme = Theme.of(context);
+    final key = index < detail.itemKeys.length ? detail.itemKeys[index] : null;
+    final trailing = (itemTrailingBuilder != null && key != null)
+        ? itemTrailingBuilder!(key)
+        : null;
+    final tap = (onItemTap != null && key != null)
+        ? () {
+            Navigator.of(context).pop();
+            onItemTap!(key);
+          }
+        : null;
+
+    Widget end() {
+      if (trailing != null) {
+        return Padding(
+          padding: const EdgeInsets.only(left: 8),
+          child: trailing,
+        );
+      }
+      if (tap != null) {
+        return Icon(
+          Icons.chevron_right,
+          size: 20,
+          color: theme.colorScheme.onSurfaceVariant,
+        );
+      }
+      return const SizedBox.shrink();
+    }
+
+    // Personalidade: nível por domínio (cor do domínio, não é severidade).
+    // Escore estruturado (do builder): número, "de N", trilha e nível.
+    final meta =
+        index < detail.itemScores.length ? detail.itemScores[index] : null;
+    if (!isPersonality && meta != null && meta.score != null) {
+      final sev = showSeverity
+          ? mapSeverityOf(meta.severityColorKey)
+          : AppSeverity.none;
+      final c = sev.hasSeverity ? sev.color : tone;
+      final max = meta.maxPossibleScore;
+      final f = mapTrailFraction(meta.score, max);
+      final level = meta.levelLabel;
+      // leitor de tela: nome, escore pt-BR, "de N" e nível (sem cor)
+      final spoken = [
+        meta.name,
+        '${mapFormatNumber(meta.score!)}'
+            '${max == null || max <= 0 ? '' : ' de ${mapFormatNumber(max)}'}',
+        if (level != null) level,
+      ].join(', ');
+      return _ItemCard(
+        tap: tap,
+        tone: tone,
+        semanticLabel: spoken,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                RankNode(rank: index + 1, color: c),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(meta.name),
+                      if (level != null)
+                        Text(
+                          level,
+                          key: const ValueKey('sheet-level-text'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: showSeverity && sev.hasSeverity
+                                ? mapInkOnLight(c)
+                                : theme.colorScheme.onSurfaceVariant,
+                            fontWeight: showSeverity && sev.hasSeverity
+                                ? FontWeight.w700
+                                : null,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ScoreBadge(
+                  text: mapFormatNumber(meta.score!),
+                  suffix: max == null || max <= 0
+                      ? null
+                      : 'de ${mapFormatNumber(max)}',
+                  color: c,
+                ),
+                end(),
+              ],
+            ),
+            if (f != null)
+              LightTrailBar(fraction: f, color: c, glow: f, compact: true),
+          ],
+        ),
+      );
+    }
+
+    final labelMatch = isPersonality ? null : _labelAtEnd.firstMatch(item);
+    if (labelMatch != null) {
+      final level = labelMatch.group(2)!;
+      // psicóloga: cor da severidade de CADA nível; paciente: texto discreto
+      final levelKey = _levelColorKey(level);
+      // rótulo desconhecido: cor do nó (não cinza)
+      final levelTone = showSeverity && levelKey != null
+          ? mapSeverityOf(levelKey).color
+          : tone;
+      return _ItemCard(
+        tap: tap,
+        tone: tone,
+        semanticLabel: item,
+        child: Row(
+          children: [
+            RankNode(rank: index + 1, color: levelTone),
+            const SizedBox(width: 10),
+            Expanded(child: Text(labelMatch.group(1)!)),
+            const SizedBox(width: 8),
+            if (showSeverity)
+              ScoreBadge(text: level, color: levelTone)
+            else
+              Text(
+                level,
+                key: const ValueKey('sheet-level-text'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            end(),
+          ],
+        ),
+      );
+    }
+    if (isPersonality || match == null) {
+      final dot = (isPersonality ? personalitySummaryColor(item) : null) ??
+          _resolveSeverityDotColor(
+            showSeverity ? detail.severityColorKey : null,
+            theme.colorScheme.primary,
+          );
+      return _ItemCard(
+        tap: tap,
+        tone: tone,
+        child: Row(
+          children: [
+            if (isPersonality)
+              Icon(Icons.circle, size: 10, color: dot)
+            else
+              RankNode(rank: index + 1, color: barTone),
+            const SizedBox(width: 10),
+            Expanded(child: Text(item)),
+            end(),
+          ],
+        ),
+      );
+    }
+
+    final name = match.group(1)!;
+    final value = double.tryParse(match.group(2)!.replaceAll(',', '.')) ?? 0;
+    final max = match.group(3) == null
+        ? null
+        : double.tryParse(match.group(3)!.replaceAll(',', '.'));
+    final f = mapTrailFraction(value, max);
+    return _ItemCard(
+      tap: tap,
+      tone: tone,
+      semanticLabel: item,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              RankNode(rank: index + 1, color: barTone),
+              const SizedBox(width: 10),
+              Expanded(child: Text(name)),
+              const SizedBox(width: 8),
+              ScoreBadge(
+                text: mapFormatNumber(value),
+                suffix: max == null ? null : 'de ${mapFormatNumber(max)}',
+                color: barTone,
+              ),
+              end(),
+            ],
+          ),
+          if (f != null)
+            LightTrailBar(
+              fraction: f,
+              color: barTone,
+              glow: f,
+              compact: true,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Entrada em cascata (≤ 300 ms no total): cada bloco sobe 14 px e aparece em
+/// sequência; reduzir movimento mostra tudo direto, sem controller.
+class _SheetCascade extends StatefulWidget {
+  const _SheetCascade({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  State<_SheetCascade> createState() => _SheetCascadeState();
+}
+
+class _SheetCascadeState extends State<_SheetCascade>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _c;
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    _c = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 300),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _c?.dispose();
+    super.dispose();
+  }
+
+  Widget _wrap(int i, int n, AnimationController c) {
+    // blocos espalhados nos primeiros 60% do tempo; cada um usa 40% para entrar
+    final start = n <= 1 ? 0.0 : 0.6 * i / (n - 1);
+    final a = CurvedAnimation(
+      parent: c,
+      curve: Interval(start, start + .4, curve: Curves.easeOutCubic),
+    );
+    return FadeTransition(
+      opacity: a,
+      child: AnimatedBuilder(
+        animation: a,
+        builder: (_, child) => Transform.translate(
+          offset: Offset(0, 14 * (1 - a.value)),
+          child: child,
+        ),
+        child: widget.children[i],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _c;
+    final n = widget.children.length;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < n; i++)
+          if (c == null) widget.children[i] else _wrap(i, n, c),
+      ],
+    );
+  }
+}
+
+class _SheetHeader extends StatelessWidget {
+  const _SheetHeader({
+    required this.title,
+    required this.icon,
+    required this.tone,
+    required this.label,
+    required this.filled,
+  });
+
+  final String title;
+  final IconData? icon;
+  final Color tone;
+  final String label;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = mapInkOnLight(tone);
+    return Container(
+      key: const ValueKey('sheet-band'),
+      margin: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [tone.withValues(alpha: .20), tone.withValues(alpha: .05)],
+        ),
+        border: Border.all(color: tone.withValues(alpha: .25)),
+      ),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 14,
+        runSpacing: 10,
+        children: [
+          if (icon != null)
+            Container(
+              key: const ValueKey('sheet-orb'),
+              width: 64,
+              height: 64,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: tone.withValues(alpha: .40)),
+                boxShadow: [
+                  BoxShadow(color: tone.withValues(alpha: .35), blurRadius: 18),
+                ],
+              ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color.lerp(tone, Colors.white, .30)!, tone],
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: .7),
+                    width: 2,
+                  ),
+                ),
+                child: Icon(icon, color: Colors.white, size: 28),
+              ),
+            ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 140),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  key: const ValueKey('sheet-state-chip'),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: tone.withValues(alpha: .14),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: tone.withValues(alpha: .5)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        filled ? Icons.check_circle : Icons.schedule,
+                        size: 16,
+                        color: ink,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: ink,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Origem dos dados" e "Última atualização" lado a lado; empilham em tela
+/// estreita ou com texto grande.
+class _InfoBlocks extends StatelessWidget {
+  const _InfoBlocks({required this.tone, required this.origin, this.updated});
+
+  final Color tone;
+  final String origin;
+  final String? updated;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final a = _InfoTile(
+          tone: tone,
+          icon: Icons.source_outlined,
+          label: 'Origem dos dados',
+          value: origin,
+        );
+        final b = updated == null
+            ? null
+            : _InfoTile(
+                tone: tone,
+                icon: Icons.event_available_outlined,
+                label: 'Última atualização',
+                value: updated!,
+              );
+        if (b == null) return a;
+        if (box.maxWidth < 420 || scale > 1.15) {
+          return Column(children: [a, const SizedBox(height: 8), b]);
+        }
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: a),
+              const SizedBox(width: 8),
+              Expanded(child: b),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _InfoTile extends StatelessWidget {
+  const _InfoTile({
+    required this.tone,
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final Color tone;
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: tone.withValues(alpha: .25)),
+        boxShadow: [
+          BoxShadow(
+            color: tone.withValues(alpha: .08),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: tone.withValues(alpha: .14),
+            ),
+            child: Icon(icon, size: 18, color: mapInkOnLight(tone)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ItemCard extends StatelessWidget {
+  const _ItemCard({
+    required this.child,
+    required this.tone,
+    this.tap,
+    this.semanticLabel,
+  });
+
+  final Widget child;
+  final Color tone;
+  final VoidCallback? tap;
+
+  /// Lê o item inteiro ("Abandono 5,80") quando o texto foi separado em
+  /// nome + badge.
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final card = Material(
+      color: tone.withValues(alpha: .05),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: tap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: theme.colorScheme.outlineVariant.withValues(alpha: .6),
+            ),
+          ),
+          child: child,
+        ),
+      ),
+    );
+    if (semanticLabel == null) return card;
+    return Semantics(
+      container: true,
+      label: semanticLabel,
+      child: ExcludeSemantics(child: card),
+    );
+  }
+}
+
+class _EmptyNode extends StatelessWidget {
+  const _EmptyNode({required this.tone, required this.icon});
+
+  final Color tone;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      key: const ValueKey('sheet-empty'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [tone.withValues(alpha: .09), tone.withValues(alpha: .02)],
+        ),
+        border: Border.all(color: tone.withValues(alpha: .25)),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border:
+                  Border.all(color: tone.withValues(alpha: .55), width: 1.5),
+              color: tone.withValues(alpha: .08),
+            ),
+            child: Icon(icon, color: mapInkOnLight(tone), size: 24),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Nenhum dado registrado neste nó ainda.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Botão primário: degradê do app (AA com texto branco) e ícone.
+class _GradientButton extends StatelessWidget {
+  const _GradientButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: const LinearGradient(colors: kMapPillGradient),
+          boxShadow: [
+            BoxShadow(
+              color: kMapPillGradient[1].withValues(alpha: .35),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 52),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              alignment: Alignment.center,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.open_in_new, color: Colors.white, size: 20),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

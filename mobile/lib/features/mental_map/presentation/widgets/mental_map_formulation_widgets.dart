@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../shared/widgets/homologation_ui.dart';
 import '../../../profile/domain/profile_role.dart';
 import '../../../psychoeducation/presentation/schema_card_link.dart';
 import '../../../psychoeducation/presentation/transformar_library_link.dart';
@@ -13,7 +12,8 @@ import '../../domain/mental_map_goal_summary.dart';
 import '../../domain/mental_map_problem_summary.dart';
 import '../../domain/mental_map_therapy_plan.dart';
 import '../mental_map_navigation_targets.dart';
-import 'package:terapia_esquema/shared/widgets/clay_card.dart';
+import '../../../../core/theme/app_severity.dart';
+import 'glass/map_night.dart';
 
 enum MentalMapFormulationTab { nucleus, history, plan }
 
@@ -25,6 +25,8 @@ class MentalMapFormulationTabs extends StatefulWidget {
     required this.therapyPlan,
     required this.role,
     this.patientId,
+    this.selected,
+    this.onSelected,
   });
 
   final MentalMapClinicalCore clinicalCore;
@@ -33,36 +35,48 @@ class MentalMapFormulationTabs extends StatefulWidget {
   final ProfileRole role;
   final String? patientId;
 
+  /// Aba controlada de fora (a constelação move a câmera junto com a aba).
+  /// Nulo = a própria tela guarda a aba, como antes.
+  final MentalMapFormulationTab? selected;
+  final ValueChanged<MentalMapFormulationTab>? onSelected;
+
   @override
   State<MentalMapFormulationTabs> createState() =>
       _MentalMapFormulationTabsState();
 }
 
 class _MentalMapFormulationTabsState extends State<MentalMapFormulationTabs> {
-  MentalMapFormulationTab _selected = MentalMapFormulationTab.nucleus;
+  MentalMapFormulationTab _inner = MentalMapFormulationTab.nucleus;
+
+  MentalMapFormulationTab get _selected => widget.selected ?? _inner;
 
   @override
   Widget build(BuildContext context) {
-    return ClayCard(
-      margin: const EdgeInsets.only(bottom: 16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+    return MapReveal(
+      child: GlassPanel(
+        accent: kMapBlue,
+        margin: const EdgeInsets.only(bottom: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const HomologationSectionHeader(
+            const MapSectionHeader(
               icon: Icons.layers_outlined,
               title: 'Camadas da formulação',
               subtitle: 'Núcleo clínico, história/vínculos e plano terapêutico',
+              accent: kMapBlue,
+              connector: true,
             ),
             const SizedBox(height: 12),
             _FormulationTabBar(
               selected: _selected,
-              onSelected: (tab) => setState(() => _selected = tab),
+              onSelected: (tab) {
+                setState(() => _inner = tab);
+                widget.onSelected?.call(tab);
+              },
             ),
             const SizedBox(height: 16),
             AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
+              duration: const Duration(milliseconds: 220),
               child: switch (_selected) {
                 MentalMapFormulationTab.nucleus => MentalMapClinicalCoreSection(
                     key: const ValueKey('tab-nucleus'),
@@ -100,115 +114,28 @@ class _FormulationTabBar extends StatelessWidget {
   final MentalMapFormulationTab selected;
   final ValueChanged<MentalMapFormulationTab> onSelected;
 
-  @override
-  Widget build(BuildContext context) {
-    final tabs = const [
-      _FormulationTabButton(
-        tab: MentalMapFormulationTab.nucleus,
-        label: 'Nucleo',
-        icon: Icons.psychology_outlined,
-      ),
-      _FormulationTabButton(
-        tab: MentalMapFormulationTab.history,
-        label: 'Historia',
-        icon: Icons.timeline_outlined,
-      ),
-      _FormulationTabButton(
-        tab: MentalMapFormulationTab.plan,
-        label: 'Plano',
-        icon: Icons.flag_outlined,
-      ),
-    ];
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
-        ),
-      ),
-      child: Row(
-        children: tabs
-            .map(
-              (tab) => Expanded(
-                child: _FormulationTabItem(
-                  button: tab,
-                  selected: selected == tab.tab,
-                  onSelected: onSelected,
-                ),
-              ),
-            )
-            .toList(growable: false),
-      ),
-    );
-  }
-}
-
-class _FormulationTabButton {
-  const _FormulationTabButton({
-    required this.tab,
-    required this.label,
-    required this.icon,
-  });
-
-  final MentalMapFormulationTab tab;
-  final String label;
-  final IconData icon;
-}
-
-class _FormulationTabItem extends StatelessWidget {
-  const _FormulationTabItem({
-    required this.button,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  final _FormulationTabButton button;
-  final bool selected;
-  final ValueChanged<MentalMapFormulationTab> onSelected;
+  static const _labels = {
+    MentalMapFormulationTab.nucleus: 'Esquemas',
+    MentalMapFormulationTab.history: 'Linha do tempo',
+    MentalMapFormulationTab.plan: 'Plano de tratamento',
+  };
 
   @override
   Widget build(BuildContext context) {
-    final color = selected
-        ? Theme.of(context).colorScheme.secondary
-        : Theme.of(context).colorScheme.onSurfaceVariant;
-
-    return InkWell(
-      onTap: () => onSelected(button.tab),
-      borderRadius: BorderRadius.circular(16),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: selected
-                  ? Theme.of(context).colorScheme.secondary
-                  : Colors.transparent,
-              width: 2.5,
-            ),
+    final dark = MapNight.isDark(context);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final tab in MentalMapFormulationTab.values)
+          MapLayerPill(
+            label: _labels[tab]!,
+            selected: selected == tab,
+            dark: dark,
+            height: 48,
+            onTap: () => onSelected(tab),
           ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(button.icon, color: color, size: 18),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                button.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: color,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                    ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      ],
     );
   }
 }
@@ -227,6 +154,8 @@ class MentalMapClinicalCoreSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Só a psicóloga vê severidade; a paciente vê um tom neutro único.
+    final neutral = role == ProfileRole.patient;
     final libraries = role == ProfileRole.psychologist
         ? const Padding(
             padding: EdgeInsets.only(bottom: 12),
@@ -245,7 +174,7 @@ class MentalMapClinicalCoreSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           libraries,
-          const HomologationEmptyPanel(
+          const MapEmptyPanel(
             icon: Icons.psychology_outlined,
             title: 'Núcleo clínico vazio',
             message:
@@ -266,12 +195,14 @@ class MentalMapClinicalCoreSection extends StatelessWidget {
           highlights: core.topSchemas,
           emptyMessage: 'Nenhum resultado YSQ disponível.',
           cardRole: role,
+          neutral: neutral,
         );
         final modePanel = _InstrumentScorePanel(
           title: 'Modos (YAMI)',
           completedAt: core.yamiCompletedAt,
           highlights: core.topModes,
           emptyMessage: 'Nenhum resultado YAMI disponível.',
+          neutral: neutral,
         );
 
         return Column(
@@ -293,7 +224,10 @@ class MentalMapClinicalCoreSection extends StatelessWidget {
               modePanel,
             ],
             const SizedBox(height: 12),
-            _ActiveProblemsPanel(problems: core.topProblemsByIntensity),
+            _ActiveProblemsPanel(
+              problems: core.topProblemsByIntensity,
+              neutral: neutral,
+            ),
             if (core.hasAttachment || core.hasCoping) ...[
               const SizedBox(height: 12),
               if (core.hasAttachment)
@@ -303,6 +237,7 @@ class MentalMapClinicalCoreSection extends StatelessWidget {
                   highlights: core.attachmentStyles,
                   emptyMessage: 'Instrumento de apego pendente.',
                   compact: true,
+                  neutral: neutral,
                 ),
               if (core.hasCoping) ...[
                 const SizedBox(height: 12),
@@ -312,6 +247,7 @@ class MentalMapClinicalCoreSection extends StatelessWidget {
                   highlights: core.copingStyles,
                   emptyMessage: 'YCI/YRAI pendente.',
                   compact: true,
+                  neutral: neutral,
                 ),
               ],
             ],
@@ -353,8 +289,10 @@ class _InstrumentScorePanel extends StatelessWidget {
     this.completedAt,
     this.compact = false,
     this.cardRole,
+    this.neutral = false,
   });
 
+  final bool neutral;
   final String title;
   final List<MentalMapScoreHighlight> highlights;
   final String emptyMessage;
@@ -369,33 +307,11 @@ class _InstrumentScorePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = MaterialLocalizations.of(context);
     final rows = highlights.where((h) => h.score != null).toList();
-    final maxScore = rows.isEmpty
-        ? 10.0
-        : rows.map((r) => r.score!).reduce((a, b) => a > b ? a : b);
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Theme.of(context)
-            .colorScheme
-            .surfaceContainerLowest
-            .withValues(alpha: 0.96),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: Theme.of(context)
-              .colorScheme
-              .outlineVariant
-              .withValues(alpha: 0.45),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.navy.withValues(alpha: 0.05),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
+      decoration: mapSubPanelDecoration(context, radius: 20),
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -432,7 +348,7 @@ class _InstrumentScorePanel extends StatelessWidget {
               ...rows.asMap().entries.map(
                     (entry) => _MentalMapProgressScoreRow(
                       highlight: entry.value,
-                      maxScore: maxScore <= 0 ? 10 : maxScore,
+                      neutral: neutral,
                       rank: compact ? null : entry.key + 1,
                       color: Theme.of(context).colorScheme.primary,
                       cardRole: cardRole,
@@ -448,22 +364,28 @@ class _InstrumentScorePanel extends StatelessWidget {
 class _MentalMapProgressScoreRow extends StatelessWidget {
   const _MentalMapProgressScoreRow({
     required this.highlight,
-    required this.maxScore,
     required this.color,
     this.rank,
     this.cardRole,
+    this.neutral = false,
   });
 
+  final bool neutral;
   final MentalMapScoreHighlight highlight;
-  final double maxScore;
   final Color color;
   final int? rank;
   final ProfileRole? cardRole;
 
   @override
   Widget build(BuildContext context) {
-    final score = highlight.score ?? 0;
-    final progress = (score / maxScore).clamp(0.0, 1.0);
+    final max = highlight.maxPossibleScore;
+    // trilha = escore / máximo real; sem máximo = sem trilha
+    final progress = mapTrailFraction(highlight.score, max);
+    final severity = neutral
+        ? AppSeverity.none
+        : mapSeverityOf(highlight.severityColorKey);
+    // cor pura na barra; o texto da pontuação é clareado no escuro (AA)
+    final barColor = severity.hasSeverity ? severity.color : color;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
@@ -473,35 +395,27 @@ class _MentalMapProgressScoreRow extends StatelessWidget {
           Row(
             children: [
               if (rank != null) ...[
-                CircleAvatar(
-                  radius: 11,
-                  backgroundColor: color.withValues(alpha: 0.1),
-                  child: Text(
-                    '$rank',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: color,
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                ),
+                RankNode(rank: rank!, color: barColor),
                 const SizedBox(width: 8),
               ],
               Expanded(
                 child: Text(
                   highlight.name,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                 ),
               ),
-              Text(
-                highlight.displayScore,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
-                      fontWeight: FontWeight.w700,
-                    ),
+              ScoreBadge(
+                text: highlight.score == null
+                    ? highlight.displayScore
+                    : mapFormatNumber(highlight.score!),
+                suffix: max == null || max <= 0
+                    ? null
+                    : 'de ${mapFormatNumber(max)}',
+                color: severity.hasSeverity ? severity.color : color,
               ),
               if (cardRole != null) ...[
                 const SizedBox(width: 8),
@@ -509,17 +423,14 @@ class _MentalMapProgressScoreRow extends StatelessWidget {
               ],
             ],
           ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              minHeight: 8,
-              value: progress,
-              color: color,
-              backgroundColor:
-                  Theme.of(context).colorScheme.surfaceContainerHighest,
+          if (progress != null) ...[
+            const SizedBox(height: 8),
+            LightTrailBar(
+              fraction: progress,
+              color: barColor,
+              glow: progress,
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -527,20 +438,15 @@ class _MentalMapProgressScoreRow extends StatelessWidget {
 }
 
 class _ActiveProblemsPanel extends StatelessWidget {
-  const _ActiveProblemsPanel({required this.problems});
+  const _ActiveProblemsPanel({required this.problems, this.neutral = false});
 
+  final bool neutral;
   final List<MentalMapProblemSummary> problems;
 
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Theme.of(context)
-            .colorScheme
-            .primaryContainer
-            .withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: mapSubPanelDecoration(context, accent: kMapTeal),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -563,24 +469,39 @@ class _ActiveProblemsPanel extends StatelessWidget {
             else
               ...problems.map((problem) {
                 final intensity = problem.intensity;
+                // cor pela intensidade: baixa teal, média âmbar, alta vermelha
+                final tone = intensity == null || neutral
+                    ? Theme.of(context).colorScheme.primary
+                    : intensity >= 7
+                        ? const Color(0xFFDC2626)
+                        : intensity >= 4
+                            ? const Color(0xFFD97706)
+                            : kMapTeal;
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          problem.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              problem.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (intensity != null) ...[
+                            const SizedBox(width: 8),
+                            ScoreBadge(text: '$intensity/10', color: tone),
+                          ],
+                        ],
                       ),
                       if (intensity != null)
-                        Text(
-                          '$intensity/10',
-                          style:
-                              Theme.of(context).textTheme.labelLarge?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                        LightTrailBar(
+                          fraction: intensity / 10,
+                          color: tone,
+                          glow: intensity / 10,
                         ),
                     ],
                   ),
@@ -610,7 +531,7 @@ class MentalMapHistoryLinksSection extends StatelessWidget {
     if (!history.hasContent) {
       return Column(
         children: [
-          const HomologationEmptyPanel(
+          const MapEmptyPanel(
             icon: Icons.timeline_outlined,
             title: 'História e vínculos vazios',
             message: 'Registre eventos, genograma e instrumentos de vínculo.',
@@ -672,7 +593,7 @@ class MentalMapHistoryLinksSection extends StatelessWidget {
         ],
         if (history.sensitiveItemCount > 0) ...[
           const SizedBox(height: 12),
-          HomologationInfoBanner(
+          MapInfoBanner(
             title: 'Itens sensíveis',
             icon: Icons.lock_outline,
             message:
@@ -835,9 +756,9 @@ class _ParentalPanel extends StatelessWidget {
         runSpacing: 8,
         children: [
           for (final figure in figures)
-            Chip(
-              avatar: const Icon(Icons.family_restroom_outlined, size: 18),
-              label: Text('${figure.figureLabel}: ${figure.dominantStyle}'),
+            StarChip(
+              label: '${figure.figureLabel}: ${figure.dominantStyle}',
+              accent: kMapViolet,
             ),
         ],
       ),
@@ -885,12 +806,13 @@ class MentalMapTherapyPlanSection extends StatelessWidget {
     if (!plan.hasContent) {
       return Column(
         children: [
-          const HomologationEmptyPanel(
+          const MapEmptyPanel(
             icon: Icons.flag_outlined,
             title: 'Plano terapêutico vazio',
             message:
                 'Defina objetivos e faça check-ins para acompanhar o plano.',
-            hint: 'Objetivos e demandas terapêuticas aparecem lado a lado, sem inferência.',
+            hint:
+                'Objetivos e demandas terapêuticas aparecem lado a lado, sem inferência.',
           ),
           if (_route(
             MentalMapNavigationTargets.therapyGoals(
@@ -1025,7 +947,7 @@ class _PlanProblemsPanel extends StatelessWidget {
                   .map(
                     (problem) => ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: Icon(
+                      leading: const Icon(
                         Icons.assignment_late_outlined,
                         color: AppColors.blue,
                       ),
@@ -1259,13 +1181,7 @@ class _LayerPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Theme.of(context)
-            .colorScheme
-            .surfaceContainerHighest
-            .withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: mapSubPanelDecoration(context),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(

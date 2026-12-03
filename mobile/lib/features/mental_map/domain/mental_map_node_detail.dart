@@ -1,4 +1,6 @@
-﻿/// Metadados de um nó do hub para o bottom sheet (M5).
+import 'mental_case_map.dart' show MentalMapItemScore;
+
+/// Metadados de um nó do hub para o bottom sheet (M5).
 class MentalMapNodeDetail {
   const MentalMapNodeDetail({
     required this.id,
@@ -12,6 +14,7 @@ class MentalMapNodeDetail {
     this.secondaryRoute,
     this.severityColorKey,
     this.itemKeys = const [],
+    this.itemScores = const [],
   });
 
   final String id;
@@ -20,6 +23,9 @@ class MentalMapNodeDetail {
 
   /// Chave de cada item (mesma ordem de [items]); ver [MentalCaseMapNode].
   final List<String> itemKeys;
+
+  /// Escore estruturado de cada item (mesma ordem de [items]).
+  final List<MentalMapItemScore?> itemScores;
   final String dataSource;
   final String ctaLabel;
   final DateTime? lastUpdatedAt;

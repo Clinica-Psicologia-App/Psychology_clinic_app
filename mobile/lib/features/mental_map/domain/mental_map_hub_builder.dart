@@ -21,6 +21,7 @@ MentalMapNodeDetail buildMentalMapNodeDetail({
     title: node.title,
     items: node.items,
     itemKeys: node.itemKeys,
+    itemScores: node.itemScores,
     dataSource: node.dataSource,
     lastUpdatedAt: node.lastUpdatedAt,
     responseId: node.responseId,

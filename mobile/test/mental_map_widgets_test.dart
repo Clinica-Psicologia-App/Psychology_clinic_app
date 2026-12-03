@@ -404,7 +404,9 @@ void main() {
     expect(find.text('Esquemas'), findsOneWidget);
     expect(find.text('Origem dos dados'), findsOneWidget);
     expect(find.text('YSQ - última resposta concluída'), findsOneWidget);
-    expect(find.text('Abandono 5.80'), findsOneWidget);
+    // item com escore: nome + badge (o rótulo semântico lê o item inteiro)
+    expect(find.text('Abandono'), findsOneWidget);
+    expect(find.text('5,8'), findsOneWidget);
     expect(find.text('Abrir dashboard clínico'), findsOneWidget);
   });
 }

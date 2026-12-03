@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -24,6 +26,7 @@ class ConstellationBadge {
 const double _worldHalf = 1000; // o mundo é um Stack de 2000 × 2000
 const double _focusZoom = 1.6;
 const double _focusCenterY = 205;
+const double _fillMaxHeight = 1400;
 
 /// Palco do Mapa mental: constelação em tela cheia com os 9 nós em camadas
 /// (= abas Núcleo / História / Plano), câmera (pan, pinça, duplo toque,
@@ -42,6 +45,7 @@ class MentalMapConstellationStage extends StatefulWidget {
     required this.layer,
     required this.onLayerChanged,
     this.onBack,
+    this.fillViewport = false,
   });
 
   final MentalCaseMapCenter center;
@@ -55,6 +59,11 @@ class MentalMapConstellationStage extends StatefulWidget {
   final ValueChanged<MentalMapFormulationTab?> onLayerChanged;
   final VoidCallback? onBack;
 
+  /// Abertura sem a seção clara à vista: o palco ocupa no mínimo a altura da
+  /// tela (inclusive sob a barra de gestos) e ganha a setinha "Ver mais
+  /// conteúdo". Em tela baixa ou letra grande vale a altura de sempre.
+  final bool fillViewport;
+
   /// Só para testes: estado interno do último palco montado.
   @visibleForTesting
   static ConstellationStageProbe? debugProbe;
@@ -63,6 +72,10 @@ class MentalMapConstellationStage extends StatefulWidget {
   State<MentalMapConstellationStage> createState() =>
       _MentalMapConstellationStageState();
 }
+
+/// Chaves e rótulo da setinha de rolagem (testes e leitor de tela).
+const kStageScrollHintKey = ValueKey('map-stage-scroll-hint');
+const kStageScrollHintLabel = 'Ver mais conteúdo';
 
 /// Leitura (só em teste) do que está em curso no palco.
 @visibleForTesting
@@ -101,6 +114,8 @@ class _MentalMapConstellationStageState
   double _lastInset = -1;
   bool _camInit = false;
   ScrollPosition? _scroll;
+  bool _hintVisible = true;
+  double _stageHeight = 0;
 
   final Map<int, Offset> _pointers = {};
   double? _pinchStartDist;
@@ -202,6 +217,8 @@ class _MentalMapConstellationStageState
 
   // ---- atividade (relógio, nebulosa) ------------------------------------
   void _onScroll() {
+    final hint = (_scroll?.pixels ?? 0) < 8;
+    if (hint != _hintVisible && mounted) setState(() => _hintVisible = hint);
     final off = (_scroll?.pixels ?? 0) > kConstellationMapHeight + _inset - 40;
     if (off != _offscreen) {
       _offscreen = off;
@@ -220,6 +237,23 @@ class _MentalMapConstellationStageState
     } else {
       if (_ticker.isActive) _ticker.muted = true;
       _ambient.stop();
+    }
+  }
+
+  /// Setinha: rola até a seção clara, logo abaixo do palco.
+  void _scrollToContent() {
+    final pos = _scroll;
+    if (pos == null) return;
+    // Pára um inset de status antes: o título da seção clara fica abaixo do
+    // relógio; no recuo do topo só aparece o fundo escuro do palco.
+    final top = MediaQuery.paddingOf(context).top;
+    final to = (_stageHeight - top).clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    if (_reduce) {
+      pos.jumpTo(to.toDouble());
+    } else {
+      pos.animateTo(to.toDouble(),
+          duration: const Duration(milliseconds: 380),
+          curve: Curves.easeOutCubic);
     }
   }
 
@@ -360,7 +394,26 @@ class _MentalMapConstellationStageState
     // por cima deles.
     final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
     final hudRoom = 56 + 300 * (textScale - 1).clamp(0.0, 1.0);
-    final height = kConstellationMapHeight + _inset + hudRoom;
+    final baseHeight = kConstellationMapHeight + _inset + hudRoom;
+    // Abertura da psicóloga: o palco cobre a tela toda (até o teto). A faixa de
+    // baixo (setinha + barra de gestos) empurra o HUD para cima pelo mesmo tanto
+    // que aumenta o palco, então o HUD nunca chega aos nós. Tudo é medido a
+    // partir da base do próprio palco.
+    final fill = widget.fillViewport;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final screenH = MediaQuery.sizeOf(context).height;
+    const hintBand = 56.0; // 48 da setinha + 8 de respiro
+    final extra = fill ? hintBand + bottomInset - 36 : 0.0;
+    final height = fill
+        ? math.max(baseHeight + extra, math.min(screenH, _fillMaxHeight))
+        : baseHeight;
+    _stageHeight = height;
+    // A setinha só existe quando a base do palco coincide com a base da tela
+    // (ela fica logo acima da barra de gestos). Tela baixa, letra grande ou
+    // tela mais alta que o teto: sem setinha, o HUD continua na base do palco.
+    final showHint = fill && (height - screenH).abs() <= .5;
+    final hintBottom = bottomInset;
+    final hudBottom = fill ? hintBand + bottomInset : 36.0;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -547,7 +600,7 @@ class _MentalMapConstellationStageState
                         left: 12,
                         right: 12,
                         // 22 px a mais: a folha de conteúdo sobe sobre o palco
-                        bottom: 36,
+                        bottom: hudBottom,
                         child: IgnorePointer(
                           ignoring: _focus != null,
                           child: AnimatedOpacity(
@@ -571,6 +624,20 @@ class _MentalMapConstellationStageState
                           ),
                         ),
                       ),
+                      if (showHint)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: hintBottom,
+                          child: Center(
+                            child: _ScrollHint(
+                              dark: dark,
+                              visible: _hintVisible && _focus == null,
+                              reduce: _reduce,
+                              onTap: _scrollToContent,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -579,6 +646,56 @@ class _MentalMapConstellationStageState
           ),
         );
       },
+    );
+  }
+}
+
+/// Setinha discreta na base do palco: indica que há mais conteúdo abaixo.
+class _ScrollHint extends StatelessWidget {
+  const _ScrollHint({
+    required this.dark,
+    required this.visible,
+    required this.reduce,
+    required this.onTap,
+  });
+
+  final bool dark;
+  final bool visible;
+  final bool reduce;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = dark ? Colors.white : const Color(0xFF0D1B3D);
+    return ExcludeSemantics(
+      excluding: !visible,
+      child: IgnorePointer(
+        ignoring: !visible,
+        child: AnimatedOpacity(
+          duration: Duration(milliseconds: reduce ? 0 : 200),
+          opacity: visible ? 1 : 0,
+          child: Semantics(
+            button: true,
+            label: kStageScrollHintLabel,
+            onTap: onTap,
+            excludeSemantics: true,
+            child: GestureDetector(
+              key: kStageScrollHintKey,
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 30,
+                  color: ink.withValues(alpha: .6),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

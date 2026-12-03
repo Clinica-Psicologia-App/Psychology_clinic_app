@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -25,6 +26,26 @@ import 'widgets/map_entry_state.dart';
 import 'widgets/mental_map_formulation_widgets.dart';
 import 'widgets/mental_map_widgets.dart';
 
+/// Cor da base do mapa (a mesma do fundo da página): o mapa vai até a borda
+/// inferior, sob a barra de gestos, sem faixa do fundo padrão das telas.
+Color _mapBaseColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? kMapNavy
+        : const Color(0xFFEFF6FF);
+
+/// Ícones da barra de status: claros sobre o mapa escuro, escuros sobre o
+/// claro (carga, erro e mapa pronto).
+SystemUiOverlayStyle _statusStyle({required bool darkSurface}) =>
+    SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness:
+          darkSurface ? Brightness.light : Brightness.dark,
+      statusBarBrightness: darkSurface ? Brightness.dark : Brightness.light,
+    );
+
+bool _mapIsDark(BuildContext context, {required bool patientView}) =>
+    !patientView || Theme.of(context).brightness == Brightness.dark;
+
 class PatientMentalMapPage extends ConsumerWidget {
   const PatientMentalMapPage({super.key});
 
@@ -40,21 +61,27 @@ class PatientMentalMapPage extends ConsumerWidget {
             patientIdAsync.error!, StackTrace.empty)
         : mapAsync;
 
-    return AppCanopyScaffold(
-      body: MapEntryGate(
-        async: async,
-        patientView: true,
-        onRetry: () {
-          ref.invalidate(myPatientIdProvider);
-          ref.read(myMentalMapProvider.notifier).refresh();
-        },
-        builder: (context, data) => RefreshIndicator(
-          onRefresh: () async {
-            await ref.read(myMentalMapProvider.notifier).refresh();
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: _statusStyle(
+          darkSurface: _mapIsDark(context, patientView: true)),
+      child: AppCanopyScaffold(
+        safeAreaBottom: false,
+        backgroundColor: _mapBaseColor(context),
+        body: MapEntryGate(
+          async: async,
+          patientView: true,
+          onRetry: () {
+            ref.invalidate(myPatientIdProvider);
+            ref.read(myMentalMapProvider.notifier).refresh();
           },
-          child: _MentalMapBody(
-            data: data,
-            role: ProfileRole.patient,
+          builder: (context, data) => RefreshIndicator(
+            onRefresh: () async {
+              await ref.read(myMentalMapProvider.notifier).refresh();
+            },
+            child: _MentalMapBody(
+              data: data,
+              role: ProfileRole.patient,
+            ),
           ),
         ),
       ),
@@ -77,20 +104,27 @@ class StaffPatientMentalMapPage extends ConsumerWidget {
     final ctx = StaffMentalMapContext(role: role, patientId: patientId);
     final mapAsync = ref.watch(staffMentalMapProvider(ctx));
 
-    return AppCanopyScaffold(
-      body: MapEntryGate(
-        async: mapAsync,
-        patientView: role == ProfileRole.patient,
-        onRetry: () => ref.invalidate(staffMentalMapProvider(ctx)),
-        builder: (context, data) => RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(staffMentalMapProvider(ctx));
-            await ref.read(staffMentalMapProvider(ctx).future);
-          },
-          child: _MentalMapBody(
-            data: data,
-            role: role,
-            patientId: patientId,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: _statusStyle(
+          darkSurface:
+              _mapIsDark(context, patientView: role == ProfileRole.patient)),
+      child: AppCanopyScaffold(
+        safeAreaBottom: false,
+        backgroundColor: _mapBaseColor(context),
+        body: MapEntryGate(
+          async: mapAsync,
+          patientView: role == ProfileRole.patient,
+          onRetry: () => ref.invalidate(staffMentalMapProvider(ctx)),
+          builder: (context, data) => RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(staffMentalMapProvider(ctx));
+              await ref.read(staffMentalMapProvider(ctx).future);
+            },
+            child: _MentalMapBody(
+              data: data,
+              role: role,
+              patientId: patientId,
+            ),
           ),
         ),
       ),
@@ -215,7 +249,8 @@ class _MentalMapBodyState extends State<_MentalMapBody> {
     return ColoredBox(
       color: ink,
       child: ListView(
-        padding: EdgeInsets.zero,
+        // O fundo chega à borda; o fim do conteúdo sobe acima da barra do sistema.
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         children: [
           MentalMapConstellationStage(
             center: data.caseMap.center,
@@ -235,8 +270,13 @@ class _MentalMapBodyState extends State<_MentalMapBody> {
             ],
             layer: _layer,
             onLayerChanged: _setLayer,
+            fillViewport: !patientView,
           ),
-          below,
+          // Ao rolar até a seção do tema, os ícones da barra seguem legíveis.
+          AnnotatedRegion<SystemUiOverlayStyle>(
+            value: _statusStyle(darkSurface: dark),
+            child: below,
+          ),
         ],
       ),
     );

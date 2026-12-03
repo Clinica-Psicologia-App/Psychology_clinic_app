@@ -137,18 +137,29 @@ class AppCanopyScaffold extends StatelessWidget {
     super.key,
     required this.body,
     this.floatingActionButton,
+    this.safeAreaBottom = true,
+    this.backgroundColor,
   });
 
   final Widget body;
   final Widget? floatingActionButton;
 
+  /// `false`: o fundo vai até a borda inferior e o [body] cuida do inset de
+  /// baixo (ex.: Mapa mental, de fundo escuro).
+  final bool safeAreaBottom;
+
+  /// Cor de fundo; padrão `surfaceContainerLow`.
+  final Color? backgroundColor;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+      backgroundColor:
+          backgroundColor ?? Theme.of(context).colorScheme.surfaceContainerLow,
       body: SafeArea(
         top: false,
+        bottom: safeAreaBottom,
         child: AppBlobBackground(child: body),
       ),
       floatingActionButton: floatingActionButton,

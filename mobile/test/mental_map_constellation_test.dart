@@ -260,7 +260,8 @@ void main() {
     });
 
     testWidgets('as abas viram camadas: HUD e abas andam juntos', (t) async {
-      await _pump(t, patient: false);
+      // viewport alto: o palco agora cobre a tela, a seção clara vem depois
+      await _pump(t, patient: false, height: 2600);
       // acentos corretos nas abas
       expect(find.text('Esquemas'), findsWidgets);
       expect(find.text('Linha do tempo'), findsWidgets);

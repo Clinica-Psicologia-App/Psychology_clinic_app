@@ -310,6 +310,14 @@ void main() {
         (t) async {
       final handle = t.ensureSemantics();
       await _pump(t, patient: false, height: 800, frames: 12);
+      // O palco cobre a tela (800): rola um pouco para a seção entrar no que é
+      // montado sem ficar à vista (o item continua fora da tela).
+      final lista = t.state<ScrollableState>(find
+          .descendant(
+              of: find.byType(ListView).first, matching: find.byType(Scrollable))
+          .first);
+      lista.position.jumpTo(300);
+      await t.pump();
       final far = find.ancestor(
         of: find.text('Genograma'),
         matching: find.byKey(kMapRevealFadeKey),

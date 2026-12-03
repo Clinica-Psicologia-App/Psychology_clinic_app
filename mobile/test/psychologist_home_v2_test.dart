@@ -563,7 +563,7 @@ void main() {
         expect(_section, findsNothing, reason: '$width');
         expect(_fab, findsNothing, reason: '$width');
         // O desktop segue com os dois blocos.
-        expect(find.text('Avaliação e recursos'), findsOneWidget);
+        expect(_shortcuts, findsOneWidget);
         expect(tester.takeException(), isNull);
       }
       // Cruzando os 768 px nos dois sentidos.
@@ -658,9 +658,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('não aparece no desktop', (tester) async {
+    testWidgets('aparece no desktop', (tester) async {
       await _pump(tester, size: const Size(768, 900));
-      expect(_shortcuts, findsNothing);
+      expect(_shortcuts, findsOneWidget);
     });
   });
 

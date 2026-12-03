@@ -48,7 +48,6 @@ import '../../patients/presentation/widgets/home_patients_section.dart';
 import '../../profile/domain/profile_role.dart';
 import '../../profile/domain/user_profile.dart';
 import '../../profile/presentation/profile_routes.dart';
-import '../../questionnaires/domain/questionnaire.dart';
 import '../../questionnaires/domain/questionnaire_patient_status.dart';
 import '../../questionnaires/presentation/questionnaire_routes.dart';
 import '../../questionnaires/providers/questionnaires_providers.dart';
@@ -251,7 +250,7 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
           CoachStep(
             id: 'avaliacao-recursos',
             text:
-                'Em Avaliação e recursos ficam os questionários (inclusive a liberação para o paciente), os resultados e os recursos terapêuticos.',
+                'Na Biblioteca ficam os questionários, os recursos terapêuticos e os resultados dos questionários.',
             pose: MascotPose.celebrate,
             targetKey: _assessmentSectionKey,
           )
@@ -537,12 +536,6 @@ String _patientsMenuSubtitle(
         : '${_count(patients.where((p) => p.isActive).length, 'paciente', 'pacientes')}'
             ' · ${_count(invitations.where((i) => i.isPending).length, 'convite', 'convites')}';
 
-String _assessmentMenuSubtitle(List<Questionnaire>? questionnaires) =>
-    questionnaires == null
-        ? 'Questionários, resultados e recursos terapêuticos'
-        : questionnaires.length == 1
-            ? '1 questionário liberado'
-            : '${questionnaires.length} questionários liberados';
 
 List<_HomeMenuItem> _patientsMenuItems(BuildContext context) => [
       _HomeMenuItem(
@@ -571,34 +564,6 @@ List<_HomeMenuItem> _patientsMenuItems(BuildContext context) => [
       ),
     ];
 
-List<_HomeMenuItem> _assessmentMenuItems(BuildContext context) => [
-      _HomeMenuItem(
-        icon: Icons.assignment_outlined,
-        title: 'Questionários',
-        subtitle: 'Instrumentos e liberação',
-        onTap: () => context.push(
-          QuestionnaireRoutes.psychologistCatalog,
-        ),
-      ),
-      _HomeMenuItem(
-        icon: Icons.insights_outlined,
-        title: 'Resultados',
-        subtitle: 'Respostas e revisão',
-        onTap: () => context.push(
-          PatientRoutes.list(ProfileRole.psychologist),
-          extra: PatientSelectionIntent.results,
-        ),
-      ),
-      _HomeMenuItem(
-        icon: Icons.library_books_outlined,
-        title: 'Recursos terapêuticos',
-        subtitle: 'Materiais e exercícios',
-        onTap: () => context.push(
-          PatientRoutes.list(ProfileRole.psychologist),
-          extra: PatientSelectionIntent.therapyResources,
-        ),
-      ),
-    ];
 
 /// Início da psicóloga a partir de 768 px: os mesmos dados, textos e destinos
 /// do celular, no painel de desktop.
@@ -641,14 +606,12 @@ class _PsychologistDesktopHome extends ConsumerWidget {
         );
 
     final patientItems = _patientsMenuItems(context);
-    final assessmentItems = _assessmentMenuItems(context);
     final patientCounts = [active, pending, null];
     final patientColors = [
       DesktopAdminTokens.blue,
       DesktopAdminTokens.purple,
       const Color(0xFF00A39B),
     ];
-    final assessmentCounts = [released, null, null];
     final hour = DateTime.now().hour;
 
     return DesktopPsychologistHome(
@@ -711,17 +674,11 @@ class _PsychologistDesktopHome extends ConsumerWidget {
               shortcut(patientItems[i], patientColors[i], patientCounts[i]),
           ],
         ),
-        DesktopPsychologistSection(
-          anchor: assessmentSectionKey,
-          title: 'Avaliação e recursos',
-          subtitle: _assessmentMenuSubtitle(questionnaires),
-          items: [
-            for (var i = 0; i < assessmentItems.length; i++)
-              shortcut(assessmentItems[i], const Color(0xFFD97706),
-                  assessmentCounts[i]),
-          ],
-        ),
       ],
+      librarySection: KeyedSubtree(
+        key: assessmentSectionKey,
+        child: const HomeLibrarySection(),
+      ),
     );
   }
 }
@@ -1927,7 +1884,7 @@ class _PatientProgressSummary extends ConsumerWidget {
         ),
         _WorkspaceMetric(
           icon: Icons.analytics_outlined,
-          label: 'Resultados',
+          label: 'Resultados dos questionários',
           value: results.length,
           accent: AppColors.blue,
           // Mesma rota usada pela trilha para o passo "Meus resultados".

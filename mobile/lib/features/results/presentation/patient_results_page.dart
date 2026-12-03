@@ -54,7 +54,7 @@ class PatientResultsPage extends ConsumerWidget {
       body: AppHeaderScroll(
         header: PatientContextHeader(
           patientId: patientId,
-          pageTitle: 'Resultados',
+          pageTitle: 'Resultados dos questionários',
           role: role,
         ),
         body: AsyncStateBody<ClinicalDashboardData>(

@@ -861,6 +861,6 @@ void main() {
     final steps = buildPatientJourneySteps(progress);
     final dash = steps.firstWhere((s) => s.id == JourneyStepId.results);
     expect(dash.availability, JourneyStepAvailability.completed);
-    expect(dash.title, 'Meus resultados');
+    expect(dash.title, 'Meus resultados dos questionários');
   });
 }

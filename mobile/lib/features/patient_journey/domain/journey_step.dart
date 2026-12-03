@@ -477,7 +477,7 @@ List<JourneyStep> buildPatientJourneySteps(
     ),
     JourneyStep(
       id: JourneyStepId.results,
-      title: 'Meus resultados',
+      title: 'Meus resultados dos questionários',
       subtitle: 'Resultados liberados e gráficos dos instrumentos.',
       icon: Icons.analytics_outlined,
       availability: clinicalDashboardStatus(),

@@ -29,8 +29,8 @@ class DesktopPsychologistAlert {
   final VoidCallback onTap;
 }
 
-/// Bloco de atalhos da coluna lateral ("Meus pacientes", "Avaliação e
-/// recursos"). [anchor] é o alvo do tutorial.
+/// Bloco de atalhos da coluna lateral ("Meus pacientes"). [anchor] é o alvo
+/// do tutorial.
 class DesktopPsychologistSection {
   const DesktopPsychologistSection({
     required this.anchor,
@@ -60,6 +60,7 @@ class DesktopPsychologistHome extends StatelessWidget {
     required this.alerts,
     required this.alertsLoading,
     required this.sections,
+    this.librarySection,
   });
 
   final String name;
@@ -74,6 +75,9 @@ class DesktopPsychologistHome extends StatelessWidget {
   final List<DesktopPsychologistAlert> alerts;
   final bool alertsLoading;
   final List<DesktopPsychologistSection> sections;
+
+  /// Widget livre exibido após as [sections] (ex.: [HomeLibrarySection]).
+  final Widget? librarySection;
 
   @override
   Widget build(BuildContext context) {
@@ -103,6 +107,13 @@ class DesktopPsychologistHome extends StatelessWidget {
           if (i > 0) const SizedBox(height: 24),
           section(i),
         ],
+        if (librarySection != null) ...[
+          if (sections.isNotEmpty) const SizedBox(height: 24),
+          MotionReveal(
+            delay: staggerDelay(3 + sections.length),
+            child: librarySection!,
+          ),
+        ],
       ],
     );
 
@@ -130,13 +141,22 @@ class DesktopPsychologistHome extends StatelessWidget {
         ],
       );
     } else {
-      // Sem notificações, os dois blocos dividem a largura.
+      // Sem notificações, os blocos dividem a largura.
       work = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (var i = 0; i < sections.length; i++) ...[
             if (i > 0) SizedBox(width: big ? 32 : 24),
             Expanded(child: section(i)),
+          ],
+          if (librarySection != null) ...[
+            if (sections.isNotEmpty) SizedBox(width: big ? 32 : 24),
+            Expanded(
+              child: MotionReveal(
+                delay: staggerDelay(3 + sections.length),
+                child: librarySection!,
+              ),
+            ),
           ],
         ],
       );

@@ -48,7 +48,7 @@ void main() {
     expect(find.text('2'), findsOneWidget); // resultados
     expect(find.text('Metas ativas'), findsOneWidget);
     expect(find.text('Check-ins na semana'), findsOneWidget);
-    expect(find.text('Resultados'), findsOneWidget);
+    expect(find.text('Resultados dos questionários'), findsOneWidget);
   });
 
   testWidgets('atalhos de exploração levam aos módulos certos', (tester) async {

@@ -803,11 +803,11 @@ void main() {
         const waiting = 'Aguardando a liberação do seu psicólogo.';
         const locked = 'Módulo bloqueado pelo plano da clínica.';
         line(
-            'Resultados',
+            'Resultados dos questionários',
             !reports
                 ? locked
                 : released
-                    ? 'Resultados disponíveis.'
+                    ? 'Resultados dos questionários disponíveis.'
                     : waiting,
             visible: reports && released);
         // O mapa mental não depende do plano.

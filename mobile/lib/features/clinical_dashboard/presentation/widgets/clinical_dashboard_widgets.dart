@@ -383,7 +383,7 @@ class ClinicalCaseSummaryCard extends StatelessWidget {
               runSpacing: 12,
               children: [
                 _SummaryChip(
-                  label: 'Resultados estruturados',
+                  label: 'Resultados dos questionários',
                   value: '${summary.structuredResultCount}',
                 ),
                 _SummaryChip(
@@ -825,7 +825,7 @@ class ClinicalExecutiveHeader extends StatelessWidget {
                     children: [
                       Expanded(
                         child: _SummaryChip(
-                          label: 'Resultados',
+                          label: 'Resultados dos questionários',
                           value: '${summary.structuredResultCount}',
                           icon: Icons.analytics_outlined,
                           accentColor: AppColors.blue,

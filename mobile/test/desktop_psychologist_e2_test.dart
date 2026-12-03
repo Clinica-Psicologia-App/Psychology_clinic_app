@@ -529,7 +529,7 @@ void main() {
   testWidgets('escolha de paciente (atalho) segue como antes, com entrada',
       (tester) async {
     await _pump(tester, desk, location: '/psychologist');
-    await tester.tap(find.text('Respostas e revisão'));
+    await tester.tap(find.text('Resultados dos questionários'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
     final picker = find.textContaining('Escolher paciente');

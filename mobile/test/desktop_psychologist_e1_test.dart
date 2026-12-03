@@ -13,6 +13,7 @@ import 'package:terapia_esquema/shared/widgets/app_canopy_header.dart';
 import 'package:terapia_esquema/shared/widgets/app_scaffold.dart';
 import 'package:terapia_esquema/shared/widgets/desktop_admin/desktop_admin_shell.dart';
 import 'package:terapia_esquema/shared/widgets/desktop_admin/desktop_side_menu.dart';
+import 'package:terapia_esquema/features/auth/presentation/widgets/home_library_section.dart';
 import 'package:terapia_esquema/shared/widgets/desktop_psychologist/desktop_psychologist_menu.dart';
 
 import 'desktop_admin_hover_helper.dart';
@@ -169,21 +170,20 @@ void main() {
       expect(_content(text), findsOneWidget, reason: text);
     }
 
-    // Os dois blocos já abertos, com as seis ações e os textos de hoje.
+    // Meus pacientes + Biblioteca (substituiu 'Avaliação e recursos').
     expect(_content('Meus pacientes'), findsOneWidget);
     expect(_content('5 pacientes · 1 convite'), findsOneWidget);
-    expect(_content('Avaliação e recursos'), findsOneWidget);
-    expect(_content('6 questionários liberados'), findsOneWidget);
+    expect(_content('Avaliação e recursos'), findsNothing);
+    expect(_content('Biblioteca'), findsOneWidget);
+    expect(_content('Questionários e recursos'), findsOneWidget);
     for (final text in [
       'Lista e plano terapêutico',
       'Enviar e acompanhar o aceite',
       'Cadastrar um paciente',
+      // Atalhos da Biblioteca (mesmas rotas que antes):
       'Questionários',
-      'Instrumentos e liberação',
-      'Resultados',
-      'Respostas e revisão',
+      'Resultados dos questionários',
       'Recursos terapêuticos',
-      'Materiais e exercícios',
     ]) {
       expect(_content(text), findsOneWidget, reason: text);
     }
@@ -246,7 +246,7 @@ void main() {
       ),
       ('Cadastrar um paciente', '/psychologist/patients/new', 'Pacientes'),
       (
-        'Instrumentos e liberação',
+        'Questionários',
         '/psychologist/questionnaires',
         'Questionários'
       ),
@@ -272,9 +272,10 @@ void main() {
       await _settle(tester);
       expect(_selected(tester, 'Início'), isTrue, reason: 'voltar de $title');
     }
+    // Atalhos da Biblioteca navegam para as mesmas rotas de antes.
     for (final (title, intent) in [
-      ('Respostas e revisão', 'results'),
-      ('Materiais e exercícios', 'therapyResources'),
+      ('Resultados dos questionários', 'results'),
+      ('Recursos terapêuticos', 'therapyResources'),
     ]) {
       await tester.tap(_content(title));
       await _settle(tester);
@@ -326,7 +327,7 @@ void main() {
     await _pump(tester, desk, alerts: () async => const []);
     expect(_content('Notificações'), findsNothing);
     final a = tester.getTopLeft(_content('Meus pacientes'));
-    final b = tester.getTopLeft(_content('Avaliação e recursos'));
+    final b = tester.getTopLeft(_content('Biblioteca'));
     expect(a.dy, b.dy);
     expect(b.dx, greaterThan(a.dx + 300));
     expect(tester.takeException(), isNull);
@@ -432,7 +433,7 @@ void main() {
     for (final size in const [tablet, Size(768, 1024), Size(1366, 560)]) {
       await _pump(tester, size);
       expect(_label('Convites'), findsOneWidget);
-      expect(_content('Avaliação e recursos'), findsOneWidget);
+      expect(_content('Biblioteca'), findsOneWidget);
       expect(tester.takeException(), isNull, reason: '$size');
       if (size.width < 1024) {
         expect(tester.getSize(_menu).width, 76);
@@ -473,7 +474,36 @@ void main() {
     await expectSmoothRowHover(tester, _label('Novo paciente'),
         bases: const [Color(0xFF00A39B), Color(0xFF2F6FE4)]);
     await expectSmoothRowHover(tester, _content('Rafael Modelo'));
-    await expectSmoothRowHover(tester, _content('Respostas e revisão'));
+    await expectSmoothRowHover(tester, _content('Lista e plano terapêutico'));
+  });
+
+  testWidgets('Biblioteca: atalho é botão e navega ao clicar', (tester) async {
+    // HomeLibrarySection usa InkWell (sem AnimatedContainer), portanto o
+    // cursor de clique e a semântica de botão são o indicador correto de
+    // interatividade. O teste verifica isso e o destino real do toque.
+    await _pump(tester, desk);
+    final section = find.byType(HomeLibrarySection);
+    expect(section, findsOneWidget);
+
+    final cardText = find.descendant(
+      of: section,
+      matching: find.text('Resultados dos questionários'),
+    );
+    expect(cardText, findsOneWidget);
+
+    // O cartão deve declarar semântica de botão (focável por teclado/leitor).
+    final sem = find
+        .ancestor(of: cardText, matching: find.byType(Semantics))
+        .evaluate()
+        .where((e) => (e.widget as Semantics).properties.button == true)
+        .first;
+    expect((sem.widget as Semantics).properties.button, isTrue);
+
+    // Toque navega para a seleção de paciente com a intenção correta.
+    await tester.tap(cardText);
+    await _settle(tester);
+    expect(find.textContaining('Escolher paciente'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('tutorial: aponta os dois blocos e o botão de ajuda o reabre',

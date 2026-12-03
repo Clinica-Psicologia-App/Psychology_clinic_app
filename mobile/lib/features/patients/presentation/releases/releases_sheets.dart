@@ -435,8 +435,8 @@ class ReleasePreviewSheet extends ConsumerWidget {
         _trailLine(
           summary,
           JourneyStepId.results,
-          title: 'Resultados',
-          available: 'Resultados disponíveis.',
+          title: 'Resultados dos questionários',
+          available: 'Resultados dos questionários disponíveis.',
         ),
         _trailLine(
           summary,

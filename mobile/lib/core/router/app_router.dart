@@ -111,10 +111,18 @@ abstract final class AppRoutes {
   static const patientHome = '/patient';
 }
 
+/// Onde o roteador começa quando a conta anterior saiu (nulo: abertura do app,
+/// que parte da splash).
+final appInitialLocationProvider = Provider<String?>((_) => null);
+
 final appRouterProvider = Provider<GoRouter>((ref) {
+  final start = ref.read(appInitialLocationProvider);
+  final refresh = _RouterRefresh(ref);
   final router = GoRouter(
-    initialLocation: AppRoutes.splash,
-    refreshListenable: _RouterRefresh(ref),
+    initialLocation: start ?? AppRoutes.splash,
+    // Na web, o endereço aberto pela conta anterior não é retomado.
+    overridePlatformDefaultLocation: start != null,
+    refreshListenable: refresh,
     redirect: (context, state) {
       // State is read here (not watched at provider level) so GoRouter is
       // created once and _RouterRefresh triggers re-evaluation of redirect
@@ -544,7 +552,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
-  ref.onDispose(router.dispose);
+  ref.onDispose(() {
+    router.dispose();
+    refresh.dispose();
+  });
   return router;
 });
 

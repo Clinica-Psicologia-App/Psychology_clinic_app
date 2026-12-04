@@ -147,14 +147,17 @@ class _UpdatePasswordPageState extends ConsumerState<UpdatePasswordPage> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _submitting = true);
     try {
-      await ref.read(authRepositoryProvider).updatePassword(
-            _passwordController.text,
-          );
-      await ref.read(authRepositoryProvider).signOut();
+      final repo = ref.read(authRepositoryProvider);
+      final auth = ref.read(authControllerProvider.notifier);
+      await repo.updatePassword(_passwordController.text);
+      if (!mounted) return;
+      await auth.removePushRegistration();
+      if (!mounted) return;
+      // Antes de sair: a saída descarta esta tela junto com a conta.
+      auth.announceSignOut('Senha alterada com sucesso.');
+      await repo.signOut();
       if (!mounted) return;
       ref.read(passwordRecoveryActiveProvider.notifier).state = false;
-      ref.read(authRedirectMessageProvider.notifier).state =
-          'Senha alterada com sucesso.';
       context.go(AppRoutes.login);
     } catch (error) {
       if (mounted) showErrorBanner(context, mapToAppException(error));

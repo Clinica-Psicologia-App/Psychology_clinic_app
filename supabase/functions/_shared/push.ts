@@ -6,6 +6,12 @@ export type PushNotification = {
   data?: Record<string, string>;
 };
 
+export type PushDevice = {
+  token: string;
+  platform: string;
+  push_format?: number | null;
+};
+
 type ServiceAccount = {
   project_id: string;
   client_email: string;
@@ -109,6 +115,46 @@ async function fcmAccessToken(sa: ServiceAccount): Promise<string> {
   return json.access_token as string;
 }
 
+/// Mensagem do FCM para um aparelho.
+///
+/// Android com `push_format` 2 ou mais recebe **só dados**: o app confere se
+/// `recipient_profile_id` é quem está logado antes de mostrar (com bloco
+/// `notification`, o sistema mostraria sozinho). APK anterior não informa o
+/// formato e continua recebendo como antes, assim como iOS e web.
+export function buildFcmMessage(
+  device: PushDevice,
+  userId: string,
+  notification: PushNotification,
+) {
+  if (device.platform === "android" && (device.push_format ?? 0) >= 2) {
+    return {
+      token: device.token,
+      data: {
+        ...(notification.data ?? {}),
+        title: notification.title,
+        body: notification.body,
+        recipient_profile_id: userId,
+      },
+      android: { priority: "high" },
+    };
+  }
+  return {
+    token: device.token,
+    notification: { title: notification.title, body: notification.body },
+    data: notification.data ?? {},
+    android: {
+      priority: "high",
+      notification: {
+        icon: "ic_notification",
+        color: "#00B2A9",
+      },
+    },
+    apns: {
+      payload: { aps: { sound: "default", badge: 1 } },
+    },
+  };
+}
+
 /// Envia push para todos os dispositivos registrados de um usuário.
 /// Falha silenciosamente — nunca interrompe o fluxo principal.
 export async function sendPushToUser(
@@ -132,7 +178,7 @@ export async function sendPushToUser(
 
   const { data: tokens, error: tokensError } = await serviceClient
     .from("device_tokens")
-    .select("token")
+    .select("token, platform, push_format")
     .eq("profile_id", userId);
 
   if (tokensError) {
@@ -154,7 +200,7 @@ export async function sendPushToUser(
   }
 
   const results = await Promise.allSettled(
-    tokens.map(async (row: { token: string }) => {
+    tokens.map(async (row: PushDevice) => {
       const res = await fetch(
         `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`,
         {
@@ -164,21 +210,7 @@ export async function sendPushToUser(
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            message: {
-              token: row.token,
-              notification: { title: notification.title, body: notification.body },
-              data: notification.data ?? {},
-              android: {
-                priority: "high",
-                notification: {
-                  icon: "ic_notification",
-                  color: "#00B2A9",
-                },
-              },
-              apns: {
-                payload: { aps: { sound: "default", badge: 1 } },
-              },
-            },
+            message: buildFcmMessage(row, userId, notification),
           }),
         },
       );

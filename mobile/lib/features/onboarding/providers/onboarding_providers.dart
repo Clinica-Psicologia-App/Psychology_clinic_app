@@ -6,15 +6,25 @@ final onboardingStoreProvider = Provider<OnboardingStore>((ref) {
   return const OnboardingStore();
 });
 
+/// Valor já lido, passado de uma conta para a seguinte (nulo: ler do disco).
+final onboardingSeedProvider = Provider<bool?>((_) => null);
+
 /// Estado do onboarding: `AsyncLoading` enquanto lê o disco, depois
 /// `AsyncData(true|false)` indicando se já foi visto.
 final onboardingSeenProvider =
     StateNotifierProvider<OnboardingController, AsyncValue<bool>>((ref) {
-  return OnboardingController(ref.read(onboardingStoreProvider))..load();
+  final seed = ref.read(onboardingSeedProvider);
+  final controller =
+      OnboardingController(ref.read(onboardingStoreProvider), seed: seed);
+  if (seed == null) controller.load();
+  return controller;
 });
 
 class OnboardingController extends StateNotifier<AsyncValue<bool>> {
-  OnboardingController(this._store) : super(const AsyncValue.loading());
+  OnboardingController(this._store, {bool? seed})
+      : super(seed == null
+            ? const AsyncValue.loading()
+            : AsyncValue.data(seed));
 
   final OnboardingStore _store;
 

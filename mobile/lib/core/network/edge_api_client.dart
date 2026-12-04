@@ -30,6 +30,9 @@ class EdgeApiClient {
             : errorOverride?.call(error, status)) ??
         mapEdgeErrorPayload(error, httpStatus: status);
 
+    // De quem é esta chamada: a resposta pode voltar depois de a conta mudar.
+    final owner = _currentUserId();
+
     try {
       final response = await _client.functions.invoke(
         functionName,
@@ -71,7 +74,9 @@ class EdgeApiClient {
       // signedOut automaticamente para chamadas de Functions — ao contrário das
       // queries PostgREST. Forçar signOut aqui dispara o evento que o
       // AuthController já ouve e redireciona para /login com a mensagem correta.
-      if (ex.code == AppExceptionCodes.sessionExpired) {
+      // Só derruba a sessão se ela ainda for a de quem fez a chamada.
+      if (ex.code == AppExceptionCodes.sessionExpired &&
+          _currentUserId() == owner) {
         _client.auth.signOut().ignore();
       }
       rethrow;
@@ -87,6 +92,15 @@ class EdgeApiClient {
         }
       }
       throw mapToAppException(e);
+    }
+  }
+
+  /// Nulo sem sessão ou quando o cliente não expõe o usuário.
+  String? _currentUserId() {
+    try {
+      return _client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
     }
   }
 }

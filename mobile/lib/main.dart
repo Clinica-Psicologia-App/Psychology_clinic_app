@@ -1,11 +1,11 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'app.dart';
 import 'core/notifications/notification_service.dart';
+import 'core/session/session_scope.dart';
 import 'core/supabase/supabase_bootstrap.dart';
 
 Future<void> main() async {
@@ -34,11 +34,8 @@ Future<void> main() async {
     return;
   }
 
-  runApp(
-    const ProviderScope(
-      child: TerapiaEsquemaApp(),
-    ),
-  );
+  // Um escopo de providers por conta: sair ou trocar descarta tudo.
+  runApp(const SessionScope(child: TerapiaEsquemaApp()));
 }
 
 class _BootstrapErrorApp extends StatelessWidget {

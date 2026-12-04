@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_exception.dart';
 import '../../../core/errors/error_mapper.dart';
+import '../../../core/session/session_scope.dart';
 import '../../../core/theme/app_animations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
@@ -125,6 +126,23 @@ class ClinicsPage extends ConsumerWidget {
     );
   }
 
+  /// Executa a gravação e diz se a conta ainda é a mesma. Se ela já saiu, nada
+  /// é gravado (iria na sessão de quem entrou). Se saiu no meio, o notificador
+  /// já foi descartado: nem o resultado nem o erro interessam.
+  Future<bool> _write(
+    BuildContext context,
+    Future<void> Function() write,
+  ) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    if (isAccountOver(container)) return false;
+    try {
+      await write();
+    } catch (_) {
+      if (!isAccountOver(container)) rethrow;
+    }
+    return !isAccountOver(container);
+  }
+
   Future<void> _showCreateClinicSheet(
     BuildContext context,
     WidgetRef ref,
@@ -153,15 +171,18 @@ class ClinicsPage extends ConsumerWidget {
       const SnackBar(content: Text('Criando clínica...')),
     );
 
-    await ref.read(clinicsProvider.notifier).createClinic(
-          name: result.name,
-          clinicType: result.clinicType,
-          document: result.document,
-          email: result.email,
-          phone: result.phone,
-        );
+    final current = await _write(
+      context,
+      () => ref.read(clinicsProvider.notifier).createClinic(
+            name: result.name,
+            clinicType: result.clinicType,
+            document: result.document,
+            email: result.email,
+            phone: result.phone,
+          ),
+    );
 
-    if (!context.mounted) return;
+    if (!current || !context.mounted) return;
     final error = ref.read(clinicsProvider).error;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -204,12 +225,15 @@ class ClinicsPage extends ConsumerWidget {
 
     if (confirmed != true || !context.mounted) return;
 
-    await ref.read(clinicsProvider.notifier).setActive(
-          clinicId: clinic.id,
-          isActive: nextActive,
-        );
+    final current = await _write(
+      context,
+      () => ref.read(clinicsProvider.notifier).setActive(
+            clinicId: clinic.id,
+            isActive: nextActive,
+          ),
+    );
 
-    if (!context.mounted) return;
+    if (!current || !context.mounted) return;
     final error = ref.read(clinicsProvider).error;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -260,12 +284,15 @@ class ClinicsPage extends ConsumerWidget {
       const SnackBar(content: Text('Excluindo clínica...')),
     );
 
-    await ref.read(clinicsProvider.notifier).deleteClinic(
-          clinicId: clinic.id,
-          confirmationName: confirmationName,
-        );
+    final current = await _write(
+      context,
+      () => ref.read(clinicsProvider.notifier).deleteClinic(
+            clinicId: clinic.id,
+            confirmationName: confirmationName,
+          ),
+    );
 
-    if (!context.mounted) return;
+    if (!current || !context.mounted) return;
     final error = ref.read(clinicsProvider).error;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

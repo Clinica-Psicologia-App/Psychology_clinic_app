@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/errors/error_mapper.dart';
+import '../../../../core/session/session_scope.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -45,12 +46,14 @@ Future<ReleaseNotice?> confirmAndApply(
       release: release,
     ),
   );
-  if (confirmed != true) return null;
+  if (confirmed != true || isAccountOver(container)) return null;
   onConfirmed?.call();
 
   try {
     await _apply(container, patientId, kind, item, release);
   } catch (e) {
+    // A conta saiu durante a gravação: nada a mostrar a quem entrou.
+    if (isAccountOver(container)) return null;
     return ReleaseNotice(
       e is AppException
           ? userMessageFor(e)
@@ -58,6 +61,7 @@ Future<ReleaseNotice?> confirmAndApply(
       failed: true,
     );
   }
+  if (isAccountOver(container)) return null;
   if (!release) return const ReleaseNotice('Liberação revogada.');
   return ReleaseNotice(
     kind == ReleaseKind.results

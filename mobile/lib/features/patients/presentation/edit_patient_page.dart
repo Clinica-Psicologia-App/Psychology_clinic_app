@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_exception.dart';
+import '../../../core/session/session_scope.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
@@ -800,6 +801,7 @@ class _PatientAccessSectionState extends ConsumerState<PatientAccessSection> {
           password: password.isEmpty ? null : password,
         ),
       );
+      if (isAccountOver(container)) return;
       if (emailChanged) _currentEmail = newEmail;
       container.invalidate(patientDetailProvider(patientId));
       container.invalidate(patientsListProvider);
@@ -811,6 +813,7 @@ class _PatientAccessSectionState extends ConsumerState<PatientAccessSection> {
         _done = 'Acesso do paciente atualizado.';
       });
     } catch (e) {
+      if (isAccountOver(container)) return;
       // Estado parcial (login trocado, ficha não): o cache também muda.
       container.invalidate(patientDetailProvider(patientId));
       container.invalidate(patientsListProvider);

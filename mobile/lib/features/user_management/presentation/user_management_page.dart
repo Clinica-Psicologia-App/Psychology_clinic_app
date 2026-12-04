@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_exception.dart';
 import '../../../core/errors/error_mapper.dart';
+import '../../../core/session/session_scope.dart';
 import '../../../core/theme/app_animations.dart';
 import '../../../core/theme/app_breakpoints.dart';
 import '../../../core/theme/app_colors.dart';
@@ -182,7 +183,9 @@ class UserManagementPage extends ConsumerWidget {
       ),
     );
 
-    if (confirmed != true || !context.mounted) return;
+    if (confirmed != true || !context.mounted || _accountOver(context)) {
+      return;
+    }
 
     try {
       await ref.read(clinicUsersProvider.notifier).setActive(
@@ -232,7 +235,9 @@ class UserManagementPage extends ConsumerWidget {
       ),
     );
 
-    if (confirmed != true || !context.mounted) return;
+    if (confirmed != true || !context.mounted || _accountOver(context)) {
+      return;
+    }
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Excluindo usuário...')),
@@ -264,7 +269,9 @@ class UserManagementPage extends ConsumerWidget {
       builder: (context) => _PsychologistAccessDialog(user: user),
     );
 
-    if (settings == null || !context.mounted) return;
+    if (settings == null || !context.mounted || _accountOver(context)) {
+      return;
+    }
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Atualizando acessos do psicólogo...')),
@@ -323,7 +330,9 @@ class UserManagementPage extends ConsumerWidget {
       ),
     );
 
-    if (confirmed != true || !context.mounted) return;
+    if (confirmed != true || !context.mounted || _accountOver(context)) {
+      return;
+    }
 
     try {
       await ref.read(clinicUsersProvider.notifier).updateUserRole(
@@ -370,7 +379,9 @@ class UserManagementPage extends ConsumerWidget {
             ),
           );
 
-    if (request == null || !context.mounted) return;
+    if (request == null || !context.mounted || _accountOver(context)) {
+      return;
+    }
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Criando usuário...')),
@@ -408,6 +419,11 @@ class UserManagementPage extends ConsumerWidget {
       ),
     );
   }
+
+  /// A conta saiu enquanto a confirmação estava aberta: gravar agora iria na
+  /// sessão de quem entrou.
+  bool _accountOver(BuildContext context) =>
+      isAccountOver(ProviderScope.containerOf(context, listen: false));
 
   void _showActionError(BuildContext context, Object error) {
     ScaffoldMessenger.of(context).showSnackBar(

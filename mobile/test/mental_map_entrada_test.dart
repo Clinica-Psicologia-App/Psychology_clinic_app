@@ -550,7 +550,8 @@ void main() {
       disposed = true;
       host.value = data(); // reconstrói sem o gate
       await _ms(t, 50);
-      expect(find.byType(MapEntryGate), findsNothing);
+      // genérico: byType exigiria o tipo exato e passaria sempre
+      expect(find.byWidgetPredicate((w) => w is MapEntryGate), findsNothing);
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
       expect(t.hasRunningAnimations, isFalse);

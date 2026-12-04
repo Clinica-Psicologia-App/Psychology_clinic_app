@@ -17,6 +17,20 @@ abstract final class MentalMapRoutes {
     }
   }
 
+  /// Síntese clínica do mapa mental (só a psicóloga).
+  static String staffClinicalSummary({
+    required ProfileRole role,
+    required String patientId,
+  }) {
+    switch (role) {
+      case ProfileRole.psychologist:
+        return '/psychologist/patients/$patientId/mental-map/summary';
+      case ProfileRole.platformAdmin:
+      case ProfileRole.patient:
+        throw ArgumentError('Síntese clínica é exclusiva do psicólogo');
+    }
+  }
+
   /// Síntese "Conceitualização de caso" (módulo Síntese, lente do terapeuta).
   static String staffCaseConceptualization({
     required ProfileRole role,

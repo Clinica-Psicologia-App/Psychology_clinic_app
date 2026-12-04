@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../daily_monitors/data/daily_monitors_repository.dart';
+import '../../genogram/domain/genogram_data.dart';
 import '../../profile/domain/avatar_type.dart';
 import '../../genogram/data/genogram_repository.dart';
 import '../../patient_check_ins/data/patient_check_ins_repository.dart';
@@ -10,6 +11,7 @@ import '../../patients/data/patients_repository.dart';
 import '../../patient_timeline/data/patient_timeline_repository.dart';
 import '../../patient_timeline/domain/patient_timeline_event_input.dart';
 import '../../personality_assessment/data/personality_assessment_repository.dart';
+import '../../personality_assessment/domain/personality_assessment.dart';
 import '../../results/data/results_repository.dart';
 import '../../therapy_goals/data/therapy_goals_repository.dart';
 import '../../therapy_goals/domain/therapy_goal_status.dart';
@@ -70,7 +72,16 @@ class MentalMapRepository {
     return _problems.getPatientIdForCurrentProfile();
   }
 
-  Future<MentalMapData> loadForPatient(String patientId) async {
+  /// Visão da psicóloga.
+  Future<MentalMapData> loadForPatient(String patientId) =>
+      _load(patientId, patientView: false);
+
+  /// [patientView]: itens sensíveis saem na origem (nem título nem contagem) e
+  /// a personalidade vem só da visão compartilhada.
+  Future<MentalMapData> _load(
+    String patientId, {
+    required bool patientView,
+  }) async {
     final patient = await _patients.getPatientById(patientId);
     final responses = await _results.listPatientResponses(patientId);
     var blocks = buildQuestionnaireBlocks(responses: responses);
@@ -166,7 +177,10 @@ class MentalMapRepository {
       );
     }).toList();
 
-    final timelineEvents = await _timeline.listForPatient(patientId);
+    final allEvents = await _timeline.listForPatient(patientId);
+    final timelineEvents = patientView
+        ? allEvents.where((e) => !e.isSensitive).toList()
+        : allEvents;
     final sorted = sortTimelineEventsChronologically(timelineEvents);
     final recentTimeline = sorted.take(5).map((e) {
       return MentalMapTimelineSummary(
@@ -177,9 +191,13 @@ class MentalMapRepository {
       );
     }).toList();
 
-    final personalityAssessments = await _personality.listForPatient(patientId);
+    final personalityAssessments = patientView
+        ? await _sharedPersonality()
+        : await _personality.listForPatient(patientId);
 
-    final genogramData = await _genogram.loadForPatient(patientId);
+    final fullGenogram = await _genogram.loadForPatient(patientId);
+    final genogramData =
+        patientView ? _withoutSensitive(fullGenogram) : fullGenogram;
     var sensitivePeople = 0;
     for (final p in genogramData.people) {
       if (p.isSensitive) sensitivePeople++;
@@ -238,6 +256,7 @@ class MentalMapRepository {
         genogramData: genogramData,
         questionnaireContexts: questionnaireContexts,
         personalityAssessments: personalityAssessments,
+        patientView: patientView,
       ),
       caseSummary: caseSummary,
       validationSummary: validationSummary,
@@ -275,7 +294,33 @@ class MentalMapRepository {
 
   Future<MentalMapData> loadMyMentalMap() async {
     final patientId = await resolvePatientId();
-    return loadForPatient(patientId);
+    return _load(patientId, patientView: true);
+  }
+
+  /// Falha aqui deixa só a Personalidade pendente, sem derrubar o mapa.
+  Future<List<PersonalityAssessment>> _sharedPersonality() async {
+    try {
+      return await _personality.listSharedForCurrentPatient();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Sem pessoas nem relações sensíveis, nem relações ligadas a quem é.
+  static GenogramData _withoutSensitive(GenogramData data) {
+    final hidden = {
+      for (final p in data.people)
+        if (p.isSensitive) p.id,
+    };
+    return GenogramData(
+      people: data.people.where((p) => !p.isSensitive).toList(),
+      relationships: data.relationships
+          .where((r) =>
+              !r.isSensitive &&
+              !hidden.contains(r.personAId) &&
+              !hidden.contains(r.personBId))
+          .toList(),
+    );
   }
 
   static String _formatDate(DateTime date) {

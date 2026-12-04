@@ -5,7 +5,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_animations.dart';
-import '../../domain/mental_map_data.dart';
 import 'constellation/constellation_loading.dart';
 import 'constellation/constellation_model.dart';
 import 'glass/map_night.dart';
@@ -21,7 +20,7 @@ import 'glass/map_night.dart';
 /// mensagem e "Tentar novamente", no mesmo visual. Reduzir movimento: as 9
 /// estrelas só respiram em opacidade e a passagem para o mapa é um cruzamento
 /// de 0,2 s.
-class MapEntryGate extends StatefulWidget {
+class MapEntryGate<T extends Object> extends StatefulWidget {
   const MapEntryGate({
     super.key,
     required this.async,
@@ -30,13 +29,14 @@ class MapEntryGate extends StatefulWidget {
     required this.onRetry,
   });
 
-  final AsyncValue<MentalMapData> async;
+  /// O dado do mapa: cada visão entrega o seu (a paciente, só o recorte dela).
+  final AsyncValue<T> async;
 
   /// Paciente: fundo claro (noturno só se o tema do app for escuro).
   final bool patientView;
 
   /// O mapa de verdade, montado quando o dado chega.
-  final Widget Function(BuildContext context, MentalMapData data) builder;
+  final Widget Function(BuildContext context, T data) builder;
   final VoidCallback onRetry;
 
   /// Chaves e textos (testes).
@@ -53,12 +53,12 @@ class MapEntryGate extends StatefulWidget {
   static const captionAfter = Duration(milliseconds: 1200);
 
   @override
-  State<MapEntryGate> createState() => _MapEntryGateState();
+  State<MapEntryGate<T>> createState() => _MapEntryGateState<T>();
 }
 
 enum _Phase { loading, error, exiting, done }
 
-class _MapEntryGateState extends State<MapEntryGate>
+class _MapEntryGateState<T extends Object> extends State<MapEntryGate<T>>
     with TickerProviderStateMixin {
   final _tl = ValueNotifier<double>(0); // ms desde o início da carga
   late final AnimationController _exit; // saída do laço (350 ms / 200 ms)
@@ -73,7 +73,7 @@ class _MapEntryGateState extends State<MapEntryGate>
 
   /// Dado que disparou a saída: o palco se desenha a partir dele até a saída
   /// terminar, mesmo que o provider mude no meio.
-  MentalMapData? _snap;
+  T? _snap;
 
   @override
   void initState() {
@@ -114,7 +114,7 @@ class _MapEntryGateState extends State<MapEntryGate>
   }
 
   @override
-  void didUpdateWidget(MapEntryGate old) {
+  void didUpdateWidget(MapEntryGate<T> old) {
     super.didUpdateWidget(old);
     if (_phase == _Phase.exiting && widget.async.valueOrNull == null) {
       _cancelExit();

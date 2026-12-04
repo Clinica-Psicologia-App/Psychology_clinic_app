@@ -60,12 +60,18 @@ class ConstellationGeometryCache {
   String? _layoutKey;
   final Map<String, ConstellationLinkGeometry> _links = {};
   final Map<String, Path> _dashed = {};
+  final Map<String, Path> _scaled = {};
+
+  /// Caminho que depende também da escala do layout (anéis em elipse).
+  Path scaled(String key, Path Function() build) =>
+      _scaled.putIfAbsent(key, build);
 
   /// Chame no começo de cada pintura com a chave do layout.
   void ensureLayout(String key) {
     if (_layoutKey == key) return;
     _layoutKey = key;
     _links.clear();
+    _scaled.clear();
     layoutBuilds++;
   }
 
@@ -147,7 +153,9 @@ class ConstellationPainter extends CustomPainter {
     required this.empty,
     required this.reduceMotion,
     required this.cache,
+    this.ringScale = const Offset(1, 1),
   })  : _layoutKey = [
+          'r${ringScale.dx},${ringScale.dy}',
           for (final n in nodes) '${n.id}@${n.offset.dx},${n.offset.dy}',
         ].join('|'),
         super(
@@ -156,6 +164,9 @@ class ConstellationPainter extends CustomPainter {
 
   final ConstellationGeometryCache cache;
   final String _layoutKey;
+
+  /// Escala (horizontal, vertical) dos anéis das camadas.
+  final Offset ringScale;
 
   final ValueListenable<ConstellationCamera> camera;
   final ValueListenable<double> clock;
@@ -238,16 +249,26 @@ class ConstellationPainter extends CustomPainter {
       final fullSweep = (r.a1 - r.a0) * math.pi / 180;
       if (re >= 1) {
         canvas.drawPath(
-          cache.dashed('ring-${r.layer.name}', r.radius, a0, fullSweep, 3, 7),
+          cache.scaled(
+              'ring-${r.layer.name}',
+              () => _stretch(cache.dashed(
+                  'ring-${r.layer.name}', r.radius, a0, fullSweep, 3, 7))),
           _p,
         );
       } else {
         // só na entrada (900 ms): o traço cresce, então é montado na hora
         canvas.drawPath(
-            _dashedPathAt(Offset.zero, r.radius, a0, fullSweep * re, 3, 7), _p);
+            _stretch(_dashedPathAt(
+                Offset.zero, r.radius, a0, fullSweep * re, 3, 7)),
+            _p);
       }
     }
   }
+
+  Path _stretch(Path path) => ringScale == const Offset(1, 1)
+      ? path
+      : path.transform(
+          Matrix4.diagonal3Values(ringScale.dx, ringScale.dy, 1).storage);
 
   ui.Shader _linkShader(ConstellationPaintNode n) {
     final st = n.style;
@@ -447,5 +468,6 @@ class ConstellationPainter extends CustomPainter {
       old.patient != patient ||
       old.dark != dark ||
       old.empty != empty ||
-      old.reduceMotion != reduceMotion;
+      old.reduceMotion != reduceMotion ||
+      old.ringScale != ringScale;
 }

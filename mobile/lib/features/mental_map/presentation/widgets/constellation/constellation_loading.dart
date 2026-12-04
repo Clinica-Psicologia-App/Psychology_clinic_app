@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import 'constellation_model.dart';
+import 'constellation_overview.dart';
 import 'constellation_painter.dart';
 
 /// Período do laço indeterminado (ms).
@@ -19,8 +20,9 @@ double _c01(double v) => v < 0 ? 0 : (v > 1 ? 1 : v);
 /// depende de dado — fundo, estrelas, anéis, as 9 posições, trilhas-fantasma e
 /// o laço de pulsos que acende uma estrela por vez, na ordem horária.
 ///
-/// Usa a mesma câmera inicial do palco ([scale], [cy]); quando o dado chega,
-/// o palco real nasce por baixo e este painter só sai de cena (opacidade).
+/// As estrelas ficam onde os círculos do palco vão nascer (mesma disposição da
+/// visão inicial, estimada com letra 1,0; de [cy] sai o inset do topo). Quando
+/// o dado chega, o palco real nasce por baixo e este painter só sai de cena.
 ///
 /// [clock] = ms desde o início da carga; [erro] = 0..1 (saída do laço em 350 ms
 /// e constelação fraca parada). Com [reduce] não há pulso viajando nem
@@ -38,6 +40,7 @@ class ConstellationLoadingPainter extends CustomPainter {
 
   final ValueListenable<double> clock;
   final ValueListenable<double> erro;
+  /// Zoom informado pela entrada (a disposição já sai pronta em zoom 1).
   final double scale;
   final double cy;
   final bool patient;
@@ -97,9 +100,9 @@ class ConstellationLoadingPainter extends CustomPainter {
       canvas.drawCircle(Offset(x, s.y), s.r * (dark ? 1 : 1.6), _p);
     }
 
+    final layout = _layoutFor(size);
     canvas.save();
-    canvas.translate(w / 2, cy);
-    canvas.scale(scale);
+    canvas.translate(w / 2, layout.cy);
 
     // anéis das camadas: arco 0→360° em 500 ms; tracejado anda 4 px/s
     final re = reduce ? 1.0 : _c01(tl / 500);
@@ -115,13 +118,16 @@ class ConstellationLoadingPainter extends CustomPainter {
     ]) {
       final a0 = r[1] * math.pi / 180;
       final sweep = (r[2] - r[1]) * math.pi / 180;
-      canvas.drawPath(constellationDashedPath(r[0], a0, sweep * re, 3, 7), _p);
+      canvas.drawPath(
+          constellationDashedPath(r[0], a0, sweep * re, 3, 7).transform(
+              Matrix4.diagonal3Values(layout.sx, layout.sy, 1).storage),
+          _p);
     }
 
     final slots = kConstellationSlots;
     for (final slot in slots) {
       final o = kConstellationOrder[slot.id] ?? 0;
-      final off = slot.offset;
+      final off = layout.offsets[slot.id]!;
       final cL = kLoadingBrand[o % 4];
       final lp = loop(o, tl, reduce);
       final f = lp.f * fade;
@@ -217,6 +223,29 @@ class ConstellationLoadingPainter extends CustomPainter {
     canvas.restore();
   }
 
+  Size? _layoutSize;
+  OverviewLayout? _overview;
+
+  OverviewLayout _layoutFor(Size size) {
+    if (_overview != null && _layoutSize == size) return _overview!;
+    _layoutSize = size;
+    final inset = cy - kConstellationCenterY;
+    _ghost.clear();
+    _cache.ensureLayout('${size.width}x${size.height}');
+    return _overview = layoutOverview(
+      width: size.width,
+      screenHeight: size.height,
+      headerBottom: inset + (patient ? 114 : 148),
+      hudHeight: patient ? 74 : 92,
+      bottomInset: 0,
+      textScale: 1,
+      nodes: {
+        for (final slot in kConstellationSlots)
+          slot.id: const OverviewNodeBox(radius: 31, label: Size(72, 26)),
+      },
+    );
+  }
+
   /// Trilha-fantasma: pontinhos de 2 px a cada 8, como a fibra dos nós vazios.
   static Path _dots(ui.PathMetric m) {
     final path = Path();
@@ -231,6 +260,5 @@ class ConstellationLoadingPainter extends CustomPainter {
       old.patient != patient ||
       old.dark != dark ||
       old.reduce != reduce ||
-      old.scale != scale ||
       old.cy != cy;
 }

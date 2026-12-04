@@ -1,9 +1,6 @@
-// Mapa mental (psicóloga): ao abrir, o palco escuro ocupa a tela toda e nada
-// da seção clara aparece; setinha "Ver mais conteúdo" (48 x 48, acima da barra
-// de gestos) rola até a seção clara; ícones da barra de status legíveis.
-// Dados fictícios.
-import 'dart:ui' show SemanticsAction;
-
+// Mapa mental: ao abrir, o palco é a tela inteira (nada abaixo dele), com o
+// cabeçalho, os círculos e o bloco de baixo sem se tocar; ícones da barra de
+// status legíveis. Dados fictícios.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -83,41 +80,38 @@ Brightness? statusNoTopo(WidgetTester t, double w) {
       ?.statusBarIconBrightness;
 }
 
-Finder get _hint => find.byKey(kStageScrollHintKey);
-
-ScrollPosition _pos(WidgetTester t) => t
-    .state<ScrollableState>(find
-        .descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable))
-        .first)
-    .position;
-
 void main() {
-  // Mede por retângulos: HUD (resumo + pílulas) inteiro dentro do palco e sem
-  // tocar nó nem rótulo; setinha dentro do palco, sem cobrir nada, ou ausente.
-  void conferir(WidgetTester t, Size size, double inset, {bool? esperaSeta}) {
+  // Mede por retângulos: bloco de baixo (resumo e pílulas) dentro do palco,
+  // acima da barra de gestos e sem tocar círculo, rótulo ou cabeçalho.
+  void conferir(WidgetTester t, Size size, double inset,
+      {required bool patient}) {
     expect(t.takeException(), isNull);
     final stageF = find.byType(MentalMapConstellationStage);
     final palco = t.getRect(stageF);
     expect(palco.top, 0);
-    expect(palco.bottom, greaterThanOrEqualTo(size.height.clamp(0, 1400)),
-        reason: 'o palco cobre a tela (até o teto)');
-    final texts = find.descendant(of: stageF, matching: find.byType(Text));
-    final hudName = texts.evaluate().where((e) {
-      final d = (e.widget as Text).data ?? '';
-      return d.startsWith('Paciente ') && d.contains('áreas ativas');
-    });
-    expect(hudName, isNotEmpty);
-    final pills = find.descendant(of: stageF, matching: find.byType(MapLayerPill));
-    var hud = t.getRect(find.byWidget(hudName.first.widget));
+    expect(palco.bottom, greaterThanOrEqualTo(size.height),
+        reason: 'o palco cobre a tela');
+    final lista = t.widget<ListView>(find.byType(ListView).first);
+    expect((lista.childrenDelegate as SliverChildListDelegate).children,
+        hasLength(1),
+        reason: 'nada abaixo do mapa');
+    final hudName = find.descendant(
+        of: stageF, matching: find.textContaining('áreas ativas'));
+    expect(hudName, findsOneWidget);
+    final pills =
+        find.descendant(of: stageF, matching: find.byType(MapLayerPill));
+    var hud = t.getRect(hudName);
     for (var i = 0; i < 3; i++) {
       hud = hud.expandToInclude(t.getRect(pills.at(i)));
     }
-    expect(hud.top, greaterThanOrEqualTo(palco.top));
-    expect(hud.bottom, lessThanOrEqualTo(palco.bottom), reason: 'HUD no palco');
+    expect(hud.bottom, lessThanOrEqualTo(palco.bottom - inset),
+        reason: 'bloco de baixo acima da barra de gestos');
+    final zoom = t.getRect(find.descendant(
+        of: stageF, matching: find.byIcon(Icons.filter_center_focus)));
     final nodes = t.widget<MentalMapConstellationStage>(stageF).nodes;
-    final fora = <Rect>[];
+    var medidos = 0;
     for (final n in nodes) {
-      for (final label in [n.title, n.subtitle]) {
+      for (final label in {n.title, if (!patient) n.subtitle}) {
         final f = find.descendant(of: stageF, matching: find.text(label));
         for (var i = 0; i < f.evaluate().length; i++) {
           if (find
@@ -127,29 +121,17 @@ void main() {
             continue;
           }
           final r = t.getRect(f.at(i));
-          fora.add(r);
+          medidos++;
           expect(r.overlaps(hud), isFalse,
-              reason: '"$label" $r toca o HUD $hud');
+              reason: '"$label" $r toca o bloco de baixo $hud');
+          expect(r.top, greaterThanOrEqualTo(zoom.bottom - 4),
+              reason: '"$label" $r sobe no cabeçalho $zoom');
+          expect(r.left, greaterThanOrEqualTo(-.5), reason: label);
+          expect(r.right, lessThanOrEqualTo(size.width + .5), reason: label);
         }
       }
     }
-    expect(fora, isNotEmpty);
-    if (esperaSeta != null) {
-      expect(_hint.evaluate().isNotEmpty, esperaSeta, reason: 'setinha');
-    }
-    if (_hint.evaluate().isNotEmpty) {
-      final seta = t.getRect(_hint);
-      expect(seta.width, greaterThanOrEqualTo(48));
-      expect(seta.height, greaterThanOrEqualTo(48));
-      expect(seta.bottom, lessThanOrEqualTo(size.height - inset),
-          reason: 'acima da barra de gestos');
-      expect(seta.top, greaterThanOrEqualTo(palco.top));
-      expect(seta.bottom, lessThanOrEqualTo(palco.bottom));
-      expect(seta.overlaps(hud), isFalse, reason: 'não cobre o HUD');
-      for (final r in fora) {
-        expect(seta.overlaps(r), isFalse, reason: 'não cobre rótulos');
-      }
-    }
+    expect(medidos, greaterThanOrEqualTo(9));
   }
 
   const tamanhos = [
@@ -161,164 +143,36 @@ void main() {
     Size(800, 1280),
     Size(1024, 1366),
   ];
-  for (final size in tamanhos) {
-    for (final scale in const [1.0, 1.3]) {
-      for (final inset in const [0.0, 24.0]) {
-        testWidgets(
-            '${size.width.toInt()}x${size.height.toInt()}, texto $scale, '
-            'inset ${inset.toInt()}: palco cobre a tela, HUD e setinha '
-            'dentro do palco e sem tocar nós', (t) async {
-          await _pump(t, size: size, scale: scale, inset: inset);
-          conferir(t, size, inset);
-        });
+  for (final patient in [false, true]) {
+    for (final size in tamanhos) {
+      for (final scale in const [1.0, 1.3]) {
+        for (final inset in const [0.0, 24.0]) {
+          testWidgets(
+              '${patient ? 'paciente' : 'psicóloga'} '
+              '${size.width.toInt()}x${size.height.toInt()}, texto $scale, '
+              'inset ${inset.toInt()}: palco cobre a tela sem sobreposição',
+              (t) async {
+            await _pump(t,
+                size: size, scale: scale, inset: inset, patient: patient);
+            conferir(t, size, inset, patient: patient);
+          });
+        }
       }
     }
   }
 
-  // Onde a setinha tem de existir (a base do palco é a base da tela).
-  for (final (size, inset) in const [
-    (Size(412, 915), 24.0),
-    (Size(412, 915), 0.0),
-    (Size(360, 800), 0.0),
-    (Size(800, 1280), 24.0),
-    (Size(1024, 1366), 24.0),
-    (Size(1024, 1366), 0.0),
-  ]) {
-    testWidgets('${size.width.toInt()}x${size.height.toInt()} inset '
-        '${inset.toInt()}: tem setinha', (t) async {
-      await _pump(t, size: size, inset: inset);
-      conferir(t, size, inset, esperaSeta: true);
-    });
-  }
-
-  // Tela baixa/letra grande ou mais alta que o teto: sem setinha.
-  for (final (size, scale) in const [
-    (Size(360, 640), 1.0),
-    (Size(360, 640), 1.3),
-    (Size(800, 360), 1.0),
-    (Size(360, 800), 1.0), // inset 24: palco 824 > tela 800
-  ]) {
-    testWidgets('${size.width.toInt()}x${size.height.toInt()} texto $scale: '
-        'sem setinha', (t) async {
-      await _pump(t, size: size, scale: scale, inset: 24);
-      conferir(t, size, 24, esperaSeta: false);
-    });
-  }
-
-  testWidgets('a setinha rola até a seção clara, some e o mapa não muda',
-      (t) async {
-    final handle = t.ensureSemantics();
-    await _pump(t, size: const Size(412, 915), inset: 24);
-    expect(find.bySemanticsLabel(kStageScrollHintLabel), findsOneWidget);
-    final alvo = t.getRect(find.byType(MentalMapConstellationStage)).bottom;
-    await t.tap(_hint);
-    for (var i = 0; i < 10; i++) {
-      await t.pump(const Duration(milliseconds: 100));
-    }
-    // pára um inset de status antes (o título não fica sob o relógio)
-    expect(_pos(t).pixels, closeTo(alvo - 24, 1));
-    // fora da árvore de semântica e sem toque (o palco ainda aparece 24 px)
-    final excl = t.widget<ExcludeSemantics>(
-        find.ancestor(of: _hint, matching: find.byType(ExcludeSemantics)).first);
-    expect(excl.excluding, isTrue, reason: 'depois de rolar a setinha some');
-    expect(
-        t.widget<AnimatedOpacity>(find.ancestor(
-                of: _hint, matching: find.byType(AnimatedOpacity)).first)
-            .opacity,
-        0);
-    handle.dispose();
-  });
-
-  testWidgets('depois do toque: título abaixo do relógio e ícones legíveis',
-      (t) async {
-    await _pump(t, size: const Size(412, 915), inset: 24);
-    await t.tap(_hint);
-    for (var i = 0; i < 10; i++) {
-      await t.pump(const Duration(milliseconds: 100));
-    }
-    final titulo = find.text('Mapa mental clínico');
-    expect(titulo, findsOneWidget);
-    expect(t.getRect(titulo).top, greaterThanOrEqualTo(24),
-        reason: 'título abaixo do inset superior');
-    // O recuo no topo é só o fundo escuro do palco (nada do HUD sob o relógio).
-    final palco = t.getRect(find.byType(MentalMapConstellationStage));
-    expect(palco.bottom, closeTo(24, 1));
-    final pills = find.descendant(
-        of: find.byType(MentalMapConstellationStage),
-        matching: find.byType(MapLayerPill));
-    for (var i = 0; i < 3; i++) {
-      expect(t.getRect(pills.at(i)).bottom, lessThan(0),
-          reason: 'pílulas já saíram da tela; nada sob o relógio');
-    }
-    // estilo lido no topo da tela: palco escuro, ícones claros
+  testWidgets('psicóloga: ícones claros no mapa escuro', (t) async {
+    await _pump(t, size: const Size(412, 915));
     expect(statusNoTopo(t, 412), Brightness.light);
   });
 
-  testWidgets('leitor de tela aciona a setinha (toque)', (t) async {
-    final handle = t.ensureSemantics();
-    await _pump(t, size: const Size(412, 915));
-    final node = t.getSemantics(_hint);
-    t.semantics.performAction(
-        find.semantics.byPredicate((n) => n.id == node.id),
-        SemanticsAction.tap);
-    for (var i = 0; i < 10; i++) {
-      await t.pump(const Duration(milliseconds: 100));
-    }
-    expect(_pos(t).pixels, greaterThan(300));
-    handle.dispose();
-  });
-
-  testWidgets('reduzir movimento: rola direto, sem animação', (t) async {
-    await _pump(t, size: const Size(412, 915), reduce: true);
-    await t.tap(_hint);
-    await t.pump();
-    expect(_pos(t).pixels, greaterThan(300));
-  });
-
-  testWidgets('paciente: sem setinha (visão dela fica para a próxima etapa)',
-      (t) async {
+  testWidgets('paciente (claro) usa ícones escuros', (t) async {
     await _pump(t, size: const Size(412, 915), patient: true);
-    expect(_hint, findsNothing);
+    expect(statusNoTopo(t, 412), Brightness.dark);
   });
 
-  // Ícones da barra de status.
-  SystemUiOverlayStyle estilo(WidgetTester t, int i) => t
-      .widgetList<AnnotatedRegion<SystemUiOverlayStyle>>(
-          find.byType(AnnotatedRegion<SystemUiOverlayStyle>))
-      .elementAt(i)
-      .value;
-
-  testWidgets('status: ícones claros no mapa escuro; escuros na seção clara',
-      (t) async {
-    await _pump(t, size: const Size(412, 915));
-    final pos = _pos(t);
-    pos.jumpTo(pos.maxScrollExtent); // monta a seção clara
-    await t.pump(const Duration(milliseconds: 200));
-    final todos = t
-        .widgetList<AnnotatedRegion<SystemUiOverlayStyle>>(
-            find.byType(AnnotatedRegion<SystemUiOverlayStyle>))
-        .map((w) => w.value.statusBarIconBrightness)
-        .toList();
-    expect(todos, contains(Brightness.light), reason: 'palco escuro');
-    expect(todos, contains(Brightness.dark), reason: 'seção clara');
-    expect(estilo(t, 0).statusBarIconBrightness, Brightness.light);
-  });
-
-  testWidgets('status: tema escuro, seção também escura (ícones claros)',
-      (t) async {
-    await _pump(t, size: const Size(412, 915), dark: true);
-    final pos = _pos(t);
-    pos.jumpTo(pos.maxScrollExtent);
-    await t.pump(const Duration(milliseconds: 200));
-    final todos = t
-        .widgetList<AnnotatedRegion<SystemUiOverlayStyle>>(
-            find.byType(AnnotatedRegion<SystemUiOverlayStyle>))
-        .map((w) => w.value.statusBarIconBrightness);
-    expect(todos.toSet(), {Brightness.light});
-  });
-
-  testWidgets('status: paciente (claro) usa ícones escuros', (t) async {
-    await _pump(t, size: const Size(412, 915), patient: true);
-    expect(estilo(t, 0).statusBarIconBrightness, Brightness.dark);
+  testWidgets('paciente no tema escuro usa ícones claros', (t) async {
+    await _pump(t, size: const Size(412, 915), patient: true, dark: true);
+    expect(statusNoTopo(t, 412), Brightness.light);
   });
 }

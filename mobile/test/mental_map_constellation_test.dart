@@ -1,6 +1,5 @@
 // Mapa mental (laboratório): constelação. Modelo (cores, tamanhos, camadas) e
-// a tela da psicóloga/paciente: 9 nós, estados, folha de detalhe com os botões
-// de sempre, abas = camadas, reduzir movimento, vazio, 360 px e texto 1.3.
+// a tela da psicóloga/paciente: 9 nós, estados, abertura do nível da árvore, abas = camadas, reduzir movimento, vazio, 360 px e texto 1.3.
 // Dados fictícios; sem rede.
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -242,7 +241,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('toque no nó abre a folha com itens e os botões de sempre',
+    testWidgets('toque no nó abre o nível da árvore, no lugar da folha',
         (t) async {
       final handle = t.ensureSemantics();
       await _pump(t, patient: false);
@@ -250,41 +249,29 @@ void main() {
       for (var i = 0; i < 12; i++) {
         await t.pump(const Duration(milliseconds: 100));
       }
-      expect(find.text('Origem dos dados'), findsOneWidget);
-      expect(find.text('Itens principais'), findsOneWidget);
-      expect(find.text('Questionário de Esquemas (YSQ)'), findsOneWidget);
-      expect(find.textContaining('Defectividade / Vergonha'), findsWidgets);
-      expect(find.text('Abrir dashboard clínico'), findsWidgets);
-      expect(find.text('Ver resultado'), findsOneWidget);
+      expect(find.byKey(const ValueKey('tree-focus-schemas')), findsOneWidget);
+      expect(find.textContaining('Defectividade'), findsWidgets);
+      expect(find.text('Origem dos dados'), findsNothing);
       handle.dispose();
     });
 
-    testWidgets('as abas viram camadas: HUD e abas andam juntos', (t) async {
-      // viewport alto: o palco agora cobre a tela, a seção clara vem depois
-      await _pump(t, patient: false, height: 2600);
-      // acentos corretos nas abas
-      expect(find.text('Esquemas'), findsWidgets);
-      expect(find.text('Linha do tempo'), findsWidgets);
-      expect(find.text('Nucleo'), findsNothing);
-      expect(find.text('Historia'), findsNothing);
-      // padrão: aba Núcleo (Esquemas YSQ)
-      expect(find.text('Esquemas (YSQ)'), findsOneWidget);
-      expect(find.text('Ver timeline completa'), findsNothing);
-      // botão de camada História no palco troca o conteúdo abaixo
-      await t.tap(find.text('Linha do tempo').first);
-      for (var i = 0; i < 8; i++) {
-        await t.pump(const Duration(milliseconds: 100));
-      }
-      expect(find.text('Ver timeline completa'), findsOneWidget);
-      expect(find.text('Esquemas (YSQ)'), findsNothing);
-      // e a aba Plano embaixo também move a camada
-      await t.ensureVisible(find.text('Plano de tratamento').last);
-      await t.tap(find.text('Plano de tratamento').last);
-      for (var i = 0; i < 8; i++) {
-        await t.pump(const Duration(milliseconds: 100));
-      }
-      expect(find.text('Objetivos ativos'), findsWidgets);
-      expect(find.text('Ver timeline completa'), findsNothing);
+    testWidgets('camadas só destacam: a câmera fica parada', (t) async {
+      await _pump(t, patient: false);
+      MentalMapFormulationTab? layer() => t
+          .widget<MentalMapConstellationStage>(
+              find.byType(MentalMapConstellationStage))
+          .layer;
+      final probe = MentalMapConstellationStage.debugProbe!;
+      await t.tap(find.text('Linha do tempo'));
+      await t.pump(const Duration(milliseconds: 100));
+      expect(layer(), MentalMapFormulationTab.history);
+      expect(probe.cameraAnimating, isFalse);
+      expect(probe.cameraScale, 1.0);
+      await t.tap(find.text('Linha do tempo'));
+      await t.pump(const Duration(milliseconds: 100));
+      expect(layer(), isNull);
+      expect(find.text('Esquemas (YSQ)'), findsNothing,
+          reason: 'nada abaixo do mapa');
     });
 
     testWidgets('vazio: 9 nós-convite "Pendente" e "0 áreas ativas"',
@@ -318,7 +305,7 @@ void main() {
   });
 
   group('tela da paciente', () {
-    testWidgets('sem severidade no mapa e sem "Ver resultado" na folha',
+    testWidgets('sem severidade no mapa e sem "Ver resultado" no nível',
         (t) async {
       final handle = t.ensureSemantics();
       await _pump(t, patient: true);
@@ -329,8 +316,9 @@ void main() {
       for (var i = 0; i < 12; i++) {
         await t.pump(const Duration(milliseconds: 100));
       }
-      expect(find.text('Origem dos dados'), findsOneWidget);
+      expect(find.byKey(const ValueKey('tree-focus-schemas')), findsOneWidget);
       expect(find.text('Ver resultado'), findsNothing);
+      expect(find.textContaining(' de 30'), findsNothing);
       handle.dispose();
     });
 
@@ -359,18 +347,48 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('palco fora da tela pausa o relógio (sem frame pendente)',
-        (t) async {
-      await _pump(t, patient: false, height: 700);
-      expect(t.hasRunningAnimations, isTrue);
-      // rola até o palco sair da tela
-      await t.drag(find.byType(ListView).first, const Offset(0, -1600));
-      for (var i = 0; i < 10; i++) {
-        await t.pump(const Duration(milliseconds: 100));
-      }
-      await t.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(t.hasRunningAnimations, isFalse);
-    });
+  });
+
+  // No mapa nada vem depois do palco; o teste o põe numa página mais longa.
+  testWidgets('palco rolado para fora: relógio parado; volta, retoma',
+      (t) async {
+    await _pump(t, patient: false, height: 700);
+    final stage = t.widget<MentalMapConstellationStage>(
+        find.byType(MentalMapConstellationStage));
+    await t.pumpWidget(const SizedBox());
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await t.pumpWidget(MaterialApp(
+      theme: AppTheme.light,
+      home: Scaffold(
+        body: ListView(
+          controller: scroll,
+          padding: EdgeInsets.zero,
+          children: [stage, const SizedBox(height: 2000)],
+        ),
+      ),
+    ));
+    for (var i = 0; i < 20; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    final probe = MentalMapConstellationStage.debugProbe!;
+    expect(probe.clockRunning, isTrue, reason: 'palco à vista');
+
+    // só uma faixa mínima do palco sobra na tela
+    scroll.jumpTo(t.getSize(find.byType(MentalMapConstellationStage)).height -
+        20);
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(MentalMapConstellationStage.debugProbe, same(probe));
+    expect(probe.clockRunning, isFalse, reason: 'palco fora da tela');
+    await t.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(t.hasRunningAnimations, isFalse);
+
+    scroll.jumpTo(0);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(probe.clockRunning, isTrue, reason: 'palco de volta');
+    expect(t.hasRunningAnimations, isTrue);
   });
 
   group('cache de geometria do painter', () {
@@ -485,8 +503,8 @@ void main() {
       expect(probe.cameraAnimating, isFalse);
       expect(probe.clockRunning, isFalse, reason: 'relógio/partículas');
       expect(probe.cameraScale, greaterThan(scaleMid),
-          reason: 'foi para o destino (zoom 1,35), não ficou no meio');
-      expect(probe.cameraScale, closeTo(1.35, .001));
+          reason: 'foi para o destino (zoom 1,12), não ficou no meio');
+      expect(probe.cameraScale, closeTo(1.12, .001));
       await t.pumpAndSettle();
       expect(t.hasRunningAnimations, isFalse);
       handle.dispose();
@@ -581,7 +599,8 @@ void main() {
         'botões +/−/centralizar têm rótulo; arrastar o palco só vale com zoom',
         (t) async {
       final handle = t.ensureSemantics();
-      await _pump(t, patient: false);
+      // tela baixa: o palco é maior que ela e a página rola
+      await _pump(t, patient: false, width: 800, height: 360);
       expect(find.bySemanticsLabel('Aproximar'), findsOneWidget);
       expect(find.bySemanticsLabel('Afastar'), findsOneWidget);
       expect(find.bySemanticsLabel('Recentralizar'), findsOneWidget);
@@ -605,7 +624,7 @@ void main() {
       for (var i = 0; i < 6; i++) {
         await t.pump(const Duration(milliseconds: 100));
       }
-      await t.dragFrom(const Offset(180, 400), const Offset(0, -120));
+      await t.dragFrom(const Offset(180, 300), const Offset(0, -120));
       await t.pump(const Duration(milliseconds: 100));
       expect(scroll.position.pixels, 0);
       expect(t.takeException(), isNull);
@@ -675,7 +694,7 @@ void main() {
   });
 
   group('toques sem atraso', () {
-    testWidgets('toque no nó abre a folha na hora (sem esperar o duplo toque)',
+    testWidgets('toque no nó abre o nível na hora (sem esperar o duplo toque)',
         (t) async {
       final handle = t.ensureSemantics();
       await _pump(t, patient: false);
@@ -683,7 +702,7 @@ void main() {
       // bem antes dos 300 ms de um detector de duplo toque ancestral
       await t.pump(const Duration(milliseconds: 40));
       await t.pump(const Duration(milliseconds: 40));
-      expect(find.text('Origem dos dados'), findsOneWidget);
+      expect(find.byKey(const ValueKey('tree-focus-schemas')), findsOneWidget);
       handle.dispose();
     });
 

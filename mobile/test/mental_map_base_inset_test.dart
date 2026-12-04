@@ -13,6 +13,7 @@ import 'package:terapia_esquema/features/auth/providers/auth_providers.dart';
 import 'package:terapia_esquema/features/daily_monitors/providers/daily_monitors_providers.dart';
 import 'package:terapia_esquema/features/mental_map/domain/mental_map_data.dart';
 import 'package:terapia_esquema/features/mental_map/presentation/patient_mental_map_page.dart';
+import 'package:terapia_esquema/features/mental_map/presentation/widgets/constellation/constellation_stage.dart';
 import 'package:terapia_esquema/features/mental_map/presentation/widgets/glass/map_night.dart';
 import 'package:terapia_esquema/features/mental_map/presentation/widgets/map_entry_state.dart';
 import 'package:terapia_esquema/features/mental_map/providers/mental_map_providers.dart';
@@ -139,12 +140,8 @@ void main() {
       expect(t.getRect(lista).bottom, _h, reason: 'a lista vai até a borda');
       expect(t.getRect(find.byType(ColoredBox).first).bottom, _h);
       _sobreOBase(t, esperado: const Color(0xFFEFF6FF));
-      final pos = t.state<ScrollableState>(find.descendant(
-              of: lista, matching: find.byType(Scrollable)).first)
-          .position;
-      pos.jumpTo(pos.maxScrollExtent);
-      await t.pump(const Duration(milliseconds: 200));
-      expect(t.getRect(find.byType(MapNight).last).bottom,
+      expect(t.getRect(find.byType(MentalMapConstellationStage)).bottom, _h);
+      expect(t.getRect(find.byType(MapLayerPill).first).bottom,
           lessThanOrEqualTo(_h - _inset),
           reason: 'o último conteúdo não fica sob a barra de gestos');
     });

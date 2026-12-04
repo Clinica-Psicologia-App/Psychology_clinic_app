@@ -3,27 +3,29 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/theme/app_severity.dart';
-import '../../../core/theme/app_spacing.dart';
-
+import '../../../core/errors/error_mapper.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_scaffold.dart';
+import '../../auth/providers/auth_providers.dart';
 import '../../daily_monitors/providers/daily_monitors_providers.dart';
 import '../../profile/domain/profile_role.dart';
-
-import '../domain/mental_map_check_in_summary.dart';
+import '../../psychoeducation/domain/schema_library_card.dart';
+import '../../psychoeducation/providers/psychoeducation_providers.dart';
+import '../domain/mental_case_map.dart';
 import '../domain/mental_map_data.dart';
-import '../domain/mental_map_hub_builder.dart';
-import '../../personality_assessment/presentation/personality_assessment_routes.dart';
-import '../../psychoeducation/presentation/schema_card_link.dart';
-import '../../psychoeducation/presentation/transformar_library_link.dart';
+import '../domain/mental_map_tree.dart';
+import '../domain/mental_map_tree_builder.dart';
 import '../providers/mental_map_providers.dart';
+import 'mental_map_clinical_summary_page.dart';
 import 'mental_map_navigation_targets.dart';
 import 'mental_map_node_state.dart';
+import 'mental_map_routes.dart';
 import 'widgets/constellation/constellation_stage.dart';
 import 'widgets/glass/map_night.dart';
 import 'widgets/map_entry_state.dart';
-import 'widgets/mental_map_formulation_widgets.dart';
+import 'widgets/mental_map_formulation_widgets.dart'
+    show MentalMapFormulationTab;
 import 'widgets/mental_map_widgets.dart';
 
 /// Cor da base do mapa (a mesma do fundo da página): o mapa vai até a borda
@@ -43,23 +45,37 @@ SystemUiOverlayStyle _statusStyle({required bool darkSurface}) =>
       statusBarBrightness: darkSurface ? Brightness.dark : Brightness.light,
     );
 
+/// Falha ao atualizar com o mapa anterior na tela (paciente e equipe).
+ConstellationNotice _refreshNotice(VoidCallback retry) => ConstellationNotice(
+      message: 'Não foi possível atualizar o mapa',
+      actionLabel: 'Tentar de novo',
+      onAction: retry,
+    );
+
 bool _mapIsDark(BuildContext context, {required bool patientView}) =>
     !patientView || Theme.of(context).brightness == Brightness.dark;
 
+/// Mapa da paciente: só recebe o recorte [PatientMentalMapView].
 class PatientMentalMapPage extends ConsumerWidget {
   const PatientMentalMapPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final mapAsync = ref.watch(myMentalMapProvider);
-    final patientIdAsync = ref.watch(myPatientIdProvider);
+    void retry() {
+      ref.invalidate(myPatientIdProvider);
+      refreshPatientMentalMap(ref);
+    }
 
-    // Falha ao identificar a paciente: o mesmo visual de entrada, com erro.
-    final AsyncValue<MentalMapData> async = patientIdAsync.hasError &&
-            !patientIdAsync.isLoading
-        ? AsyncValue<MentalMapData>.error(
-            patientIdAsync.error!, StackTrace.empty)
-        : mapAsync;
+    final async = ref.watch(patientMentalMapViewProvider);
+    // Acesso negado numa atualização: o mapa anterior sai da tela.
+    if (async.error case final MapAccessDenied denied) {
+      return MentalMapRefusedPage(
+        title: 'Mapa mental',
+        loading: denied.retrying,
+        message: userMessageForCode(denied.code),
+        onRetry: retry,
+      );
+    }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: _statusStyle(
@@ -67,20 +83,17 @@ class PatientMentalMapPage extends ConsumerWidget {
       child: AppCanopyScaffold(
         safeAreaBottom: false,
         backgroundColor: _mapBaseColor(context),
-        body: MapEntryGate(
+        body: MapEntryGate<PatientMentalMapView>(
           async: async,
           patientView: true,
-          onRetry: () {
-            ref.invalidate(myPatientIdProvider);
-            ref.read(myMentalMapProvider.notifier).refresh();
-          },
-          builder: (context, data) => RefreshIndicator(
-            onRefresh: () async {
-              await ref.read(myMentalMapProvider.notifier).refresh();
-            },
+          onRetry: retry,
+          builder: (context, view) => RefreshIndicator(
+            onRefresh: () => refreshPatientMentalMap(ref),
             child: _MentalMapBody(
-              data: data,
+              tree: view.tree,
+              center: view.center,
               role: ProfileRole.patient,
+              notice: view.refreshFailed ? _refreshNotice(retry) : null,
             ),
           ),
         ),
@@ -101,8 +114,29 @@ class StaffPatientMentalMapPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // O papel da rota não basta: é da equipe e é o mesmo de quem está logado.
+    // Sem isso o dado nem é pedido.
+    final auth = ref.watch(authControllerProvider);
+    if (role == ProfileRole.patient || auth.valueOrNull?.role != role) {
+      return MentalMapRefusedPage(title: 'Mapa mental', loading: auth.isLoading);
+    }
+
     final ctx = StaffMentalMapContext(role: role, patientId: patientId);
+    void retry() => ref.invalidate(staffMentalMapProvider(ctx));
+    // Acesso negado numa atualização: o mapa anterior sai da tela.
+    final denied = ref.watch(staffMapDenialProvider(ctx));
     final mapAsync = ref.watch(staffMentalMapProvider(ctx));
+    if (denied != null) {
+      return MentalMapRefusedPage(
+        title: 'Mapa mental',
+        loading: mapAsync.isLoading,
+        message: userMessageForCode(denied),
+        onRetry: retry,
+      );
+    }
+    // Com mapa anterior a falha não some: a tela avisa.
+    final refreshFailed =
+        mapAsync.hasValue && mapAsync.hasError && !mapAsync.isLoading;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: _statusStyle(
@@ -111,19 +145,34 @@ class StaffPatientMentalMapPage extends ConsumerWidget {
       child: AppCanopyScaffold(
         safeAreaBottom: false,
         backgroundColor: _mapBaseColor(context),
-        body: MapEntryGate(
+        body: MapEntryGate<MentalMapData>(
           async: mapAsync,
           patientView: role == ProfileRole.patient,
-          onRetry: () => ref.invalidate(staffMentalMapProvider(ctx)),
+          onRetry: retry,
           builder: (context, data) => RefreshIndicator(
             onRefresh: () async {
-              ref.invalidate(staffMentalMapProvider(ctx));
-              await ref.read(staffMentalMapProvider(ctx).future);
+              retry();
+              try {
+                await ref.read(staffMentalMapProvider(ctx).future);
+              } catch (_) {
+                // quem conta a falha é o aviso do mapa
+              }
             },
             child: _MentalMapBody(
-              data: data,
+              tree: buildMentalMapTree(data, role: role),
+              center: data.caseMap.center,
+              caseNodes: data.caseMap.allNodes,
+              badges: [
+                ConstellationBadge(
+                    data.hasRelevantData ? 'Em construção' : 'Inicial'),
+                ConstellationBadge(
+                    '${data.questionnaires.length} questionário(s)'),
+                ConstellationBadge(
+                    '${data.therapyPlan.activeGoals.length} meta(s)'),
+              ],
               role: role,
               patientId: patientId,
+              notice: refreshFailed ? _refreshNotice(retry) : null,
             ),
           ),
         ),
@@ -132,484 +181,97 @@ class StaffPatientMentalMapPage extends ConsumerWidget {
   }
 }
 
-class _MentalMapBody extends StatefulWidget {
+/// O mapa inteiro é o palco: nada abaixo dele (puxar para atualizar continua).
+class _MentalMapBody extends ConsumerStatefulWidget {
   const _MentalMapBody({
-    required this.data,
+    required this.tree,
+    required this.center,
     required this.role,
+    this.caseNodes = const [],
+    this.badges = const [],
     this.patientId,
+    this.notice,
   });
 
-  final MentalMapData data;
+  final MentalMapTreeNode tree;
+  final MentalCaseMapCenter center;
+
+  /// Só da equipe: cor de severidade e texto curto de estado dos círculos.
+  final List<MentalCaseMapNode> caseNodes;
+  final List<ConstellationBadge> badges;
   final ProfileRole role;
   final String? patientId;
+  final ConstellationNotice? notice;
 
   @override
-  State<_MentalMapBody> createState() => _MentalMapBodyState();
+  ConsumerState<_MentalMapBody> createState() => _MentalMapBodyState();
 }
 
-class _MentalMapBodyState extends State<_MentalMapBody> {
-  /// Camada em foco no mapa (null = visão geral) e aba aberta embaixo: os dois
-  /// controles andam juntos.
-  MentalMapFormulationTab? _layer;
-  MentalMapFormulationTab _tab = MentalMapFormulationTab.nucleus;
+class _MentalMapBodyState extends ConsumerState<_MentalMapBody> {
+  bool _opening = false;
 
-  MentalMapData get data => widget.data;
+  /// Camada em destaque (null = todas).
+  MentalMapFormulationTab? _layer;
+
   ProfileRole get role => widget.role;
   String? get patientId => widget.patientId;
 
-  void _setLayer(MentalMapFormulationTab? l) {
-    setState(() {
-      _layer = l;
-      if (l != null) _tab = l;
-    });
-  }
-
-  void _setTab(MentalMapFormulationTab t) {
-    setState(() {
-      _tab = t;
-      _layer = t;
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
-    final loc = MaterialLocalizations.of(context);
     final patientView = role == ProfileRole.patient;
-    // Fundo estelar só no palco da constelação; abaixo dele a folha clara
-    // (psicóloga e paciente), seguindo o tema escuro do app quando ativo.
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final ink = dark ? kMapNavy : const Color(0xFFEFF6FF);
-
-    // Builder: o contexto precisa estar DENTRO do tema noturno.
-    final content = Builder(
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.md,
-          AppSpacing.md,
-          AppSpacing.lg,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            MapReveal(
-              child: MapSectionHeader(
-                icon: Icons.hub_outlined,
-                title: 'Mapa mental clínico',
-                subtitle: patientView
-                    ? 'Visualize como seus registros começam a formar um panorama da jornada terapêutica.'
-                    : 'Integre questionários, história, metas e sinais recentes em uma visão de formulação do caso.',
-                accent: kMapTeal,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            const MapReveal(child: MentalMapDisclaimerBanner()),
-            const SizedBox(height: AppSpacing.md),
-            MapReveal(
-              child: MentalMapValidationBanner(summary: data.validationSummary),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            MentalMapFormulationTabs(
-              clinicalCore: data.clinicalCore,
-              historyLinks: data.historyLinks,
-              therapyPlan: data.therapyPlan,
-              role: role,
-              patientId: patientId,
-              selected: _tab,
-              onSelected: _setTab,
-            ),
-            ..._moduleSections(context, loc),
-          ],
-        ),
-      ),
-    );
-
-    // Fundo contínuo atrás de toda a página abaixo da constelação; o tema
-    // noturno faz os textos e botões existentes ficarem legíveis.
-    final below = MapNight(
-      dark: dark,
-      child: dark
-          ? Theme(
-              data: mapNightTheme(Theme.of(context)),
-              child: Material(
-                type: MaterialType.transparency,
-                child: Stack(
-                  children: [MapNightBackdrop(dark: dark), content],
-                ),
-              ),
-            )
-          : Material(
-              type: MaterialType.transparency,
-              child: Stack(
-                children: [MapNightBackdrop(dark: dark), content],
-              ),
-            ),
-    );
-
     return ColoredBox(
-      color: ink,
+      color: dark ? kMapNavy : const Color(0xFFEFF6FF),
       child: ListView(
-        // O fundo chega à borda; o fim do conteúdo sobe acima da barra do sistema.
-        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.zero,
+        physics: const AlwaysScrollableScrollPhysics(),
         children: [
           MentalMapConstellationStage(
-            center: data.caseMap.center,
+            center: widget.center,
             nodes: _buildHubNodes(context),
+            tree: widget.tree,
+            onAction: _openAction,
             patientView: patientView,
-            title: patientView
-                ? 'Mapa mental clínico'
-                : data.caseMap.center.patientName,
-            badges: [
-              ConstellationBadge(
-                data.hasRelevantData ? 'Em construção' : 'Inicial',
-              ),
-              ConstellationBadge(
-                  '${data.questionnaires.length} questionário(s)'),
-              ConstellationBadge(
-                  '${data.therapyPlan.activeGoals.length} meta(s)'),
-            ],
+            title: widget.center.patientName,
+            badges: widget.badges,
             layer: _layer,
-            onLayerChanged: _setLayer,
-            fillViewport: !patientView,
-          ),
-          // Ao rolar até a seção do tema, os ícones da barra seguem legíveis.
-          AnnotatedRegion<SystemUiOverlayStyle>(
-            value: _statusStyle(darkSurface: dark),
-            child: below,
+            onLayerChanged: (l) => setState(() => _layer = l),
+            topAction: _topAction(context),
+            notice: widget.notice,
           ),
         ],
       ),
     );
   }
 
-  Color _intensityToneFor(BuildContext c, num v) => role == ProfileRole.patient
-      ? Theme.of(c).colorScheme.primary
-      : _intensityTone(v);
-
-  List<Widget> _moduleSections(
-      BuildContext context, MaterialLocalizations loc) {
-    return [
-      MentalMapCaseSummaryCard(summary: data.caseSummary),
-      if (!data.hasRelevantData) ...[
-        const SizedBox(height: 8),
-        const MapReveal(
-          child: GlassPanel(
-            accent: kMapTeal,
-            child: MapEmptyPanel(
-              icon: Icons.hub_outlined,
-              title: 'Mapa ainda em formação',
-              message:
-                  'Ainda há poucos dados clínicos registrados para este caso.',
-              hint:
-                  'Os módulos abaixo vão ganhando densidade conforme a jornada é preenchida.',
+  /// Psicóloga: síntese clínica (com o aviso). Paciente: o mesmo aviso no "i".
+  ConstellationTopAction? _topAction(BuildContext context) {
+    final id = patientId;
+    return switch (role) {
+      ProfileRole.psychologist when id != null => ConstellationTopAction(
+          icon: Icons.psychology_alt_outlined,
+          label: MentalMapClinicalSummaryPage.title,
+          onTap: () => context.push(
+              MentalMapRoutes.staffClinicalSummary(role: role, patientId: id)),
+        ),
+      ProfileRole.patient => ConstellationTopAction(
+          icon: Icons.info_outline_rounded,
+          label: 'Visão integrada',
+          onTap: () => showModalBottomSheet<void>(
+            context: context,
+            showDragHandle: true,
+            isScrollControlled: true,
+            builder: (_) => const SafeArea(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                    AppSpacing.md, 0, AppSpacing.md, AppSpacing.lg),
+                child: MentalMapDisclaimerBanner(),
+              ),
             ),
           ),
         ),
-        const SizedBox(height: 16),
-      ],
-      const MapReveal(
-        child: Padding(
-          padding: EdgeInsets.only(bottom: 12),
-          child: MapSectionHeader(
-            icon: Icons.dashboard_outlined,
-            title: 'Resumo por módulo',
-            subtitle: 'Destaques dos dados já registrados na jornada',
-            accent: kMapBlue,
-            connector: true,
-          ),
-        ),
-      ),
-      MentalMapSectionCard(
-        accent: kMapBlue,
-        title: 'Resultados dos questionários',
-        icon: Icons.assignment_outlined,
-        isEmpty: data.questionnaires.isEmpty,
-        emptyMessage: 'Nenhum resultado clínico concluído disponível.',
-        emptyHint: 'Conclua os instrumentos na trilha.',
-        onViewDetails: _route(
-          MentalMapNavigationTargets.questionnaireResults(
-            role: role,
-            patientId: patientId,
-          ),
-          context,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final block in data.questionnaires) ...[
-              Text(
-                block.questionnaireName,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              if (block.completedAt != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    'Concluído em ${loc.formatFullDate(block.completedAt!.toLocal())}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              if (block.requiresTherapistReview)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 8),
-                  child: _ReviewSeal(),
-                ),
-              if (block.highlights.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    'Sem scores estruturados nesta resposta.',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                  ),
-                )
-              else
-                ...block.highlights.map(
-                  (h) => MentalMapScoreHighlightTile(
-                    name: h.name,
-                    code: h.code,
-                    kind: h.kind,
-                    displayScore: h.displayScore,
-                    severityColorKey:
-                        role == ProfileRole.patient ? null : h.severityColorKey,
-                    neutral: role == ProfileRole.patient
-                        ? Theme.of(context).colorScheme.primary
-                        : null,
-                    score: h.score,
-                    maxScore: h.maxPossibleScore,
-                  ),
-                ),
-              const Divider(height: 24),
-            ],
-          ],
-        ),
-      ),
-      MentalMapSectionCard(
-        accent: kMapViolet,
-        title: 'Demandas terapêuticas',
-        icon: Icons.assignment_late_outlined,
-        isEmpty: data.activeProblems.isEmpty,
-        emptyMessage: 'Nenhuma demanda terapêutica em acompanhamento.',
-        emptyHint: 'Registre demandas terapêuticas na trilha.',
-        onViewDetails: _route(
-          MentalMapNavigationTargets.problems(
-            role: role,
-            patientId: patientId,
-          ),
-          context,
-        ),
-        child: Column(
-          children: data.activeProblems
-              .map(
-                (p) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(p.title),
-                      subtitle: Text(
-                        [
-                          p.statusLabel,
-                          if (p.intensity != null)
-                            'Intensidade ${p.intensity}/10',
-                        ].join(' · '),
-                      ),
-                      trailing: p.intensity == null
-                          ? null
-                          : ScoreBadge(
-                              text: '${p.intensity}/10',
-                              color: _intensityToneFor(context, p.intensity!),
-                            ),
-                    ),
-                    if (p.intensity != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: LightTrailBar(
-                          fraction: p.intensity! / 10,
-                          color: _intensityToneFor(context, p.intensity!),
-                          glow: p.intensity! / 10,
-                          compact: true,
-                        ),
-                      ),
-                  ],
-                ),
-              )
-              .toList(),
-        ),
-      ),
-      MentalMapSectionCard(
-        accent: kMapTeal,
-        title: 'Objetivos ativos',
-        icon: Icons.flag_outlined,
-        isEmpty: data.activeGoals.isEmpty,
-        emptyMessage: 'Nenhum objetivo ativo.',
-        emptyHint: 'Defina objetivos com seu psicólogo.',
-        onViewDetails: _route(
-          MentalMapNavigationTargets.therapyGoals(
-            role: role,
-            patientId: patientId,
-          ),
-          context,
-        ),
-        child: Column(
-          children: data.activeGoals
-              .map(
-                (g) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(g.title),
-                  subtitle: Text(
-                    [
-                      g.statusLabel,
-                      if (g.targetDateLabel != null)
-                        'Meta: ${g.targetDateLabel}',
-                    ].join(' · '),
-                  ),
-                ),
-              )
-              .toList(),
-        ),
-      ),
-      MentalMapSectionCard(
-        accent: const Color(0xFF0096D6),
-        title: 'Check-in recente',
-        icon: Icons.fact_check_outlined,
-        isEmpty: data.recentCheckIn == null,
-        emptyMessage: 'Nenhum check-in registrado.',
-        emptyHint: 'Faça seu check-in na trilha.',
-        onViewDetails: _route(
-          MentalMapNavigationTargets.checkIns(
-            role: role,
-            patientId: patientId,
-          ),
-          context,
-        ),
-        child: data.recentCheckIn == null
-            ? const SizedBox.shrink()
-            : _CheckInScores(checkIn: data.recentCheckIn!),
-      ),
-      MentalMapSectionCard(
-        accent: const Color(0xFFC2410C),
-        title: 'Monitor diário recente',
-        icon: Icons.monitor_heart_outlined,
-        isEmpty: data.recentMonitors.isEmpty,
-        emptyMessage: 'Nenhum registro no monitor diário.',
-        emptyHint: 'Use o monitor diário na trilha.',
-        onViewDetails: _route(
-          MentalMapNavigationTargets.dailyMonitors(
-            role: role,
-            patientId: patientId,
-          ),
-          context,
-        ),
-        child: Column(
-          children: data.recentMonitors
-              .map(
-                (m) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(m.summaryLine),
-                  subtitle: Text(
-                    loc.formatFullDate(m.createdAt.toLocal()),
-                  ),
-                ),
-              )
-              .toList(),
-        ),
-      ),
-      MentalMapSectionCard(
-        accent: const Color(0xFF0096D6),
-        title: 'Linha do tempo',
-        icon: Icons.timeline_outlined,
-        isEmpty: data.recentTimelineEvents.isEmpty,
-        emptyMessage: 'Nenhum evento na linha do tempo.',
-        emptyHint: 'Adicione eventos importantes na trilha.',
-        onViewDetails: _route(
-          MentalMapNavigationTargets.timeline(
-            role: role,
-            patientId: patientId,
-          ),
-          context,
-        ),
-        child: Column(
-          children: data.recentTimelineEvents
-              .map(
-                // Material próprio: o painel de vidro tem fundo e esconderia
-                // a cor/splash do ListTile.
-                (e) => Material(
-                  color: e.isSensitive
-                      ? Theme.of(context)
-                          .colorScheme
-                          .errorContainer
-                          .withValues(alpha: 0.2)
-                      : Colors.transparent,
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: e.isSensitive
-                        ? Icon(
-                            Icons.lock_outline,
-                            color: Theme.of(context).colorScheme.error,
-                          )
-                        : null,
-                    title: Text(e.title),
-                    subtitle: Text(e.dateLabel),
-                  ),
-                ),
-              )
-              .toList(),
-        ),
-      ),
-      MentalMapSectionCard(
-        accent: kMapViolet,
-        title: 'Genograma',
-        icon: Icons.family_restroom_outlined,
-        isEmpty: !data.genogram.hasContent,
-        emptyMessage: 'Genograma ainda não preenchido.',
-        emptyHint: 'Cadastre pessoas e relações no genograma.',
-        onViewDetails: _route(
-          MentalMapNavigationTargets.genogram(
-            role: role,
-            patientId: patientId,
-          ),
-          context,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${data.genogram.peopleCount} pessoa(s)'),
-            Text('${data.genogram.relationshipCount} relação(ões)'),
-            if (data.genogram.hasSensitiveItems)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.lock_outline,
-                      size: 18,
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                    const SizedBox(width: 6),
-                    // Expanded: em 360 px com texto 1.3 a frase estourava
-                    // a linha em 77 px.
-                    Expanded(
-                      child: Text(
-                        '${data.genogram.totalSensitiveCount} item(ns) sensível(is) no genograma',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    ];
-  }
-
-  VoidCallback? _route(String? path, BuildContext context) {
-    if (path == null) return null;
-    return () => context.push(path);
+      _ => null,
+    };
   }
 
   /// Resolve a cor clínica de severidade a partir da colorKey do backend.
@@ -619,16 +281,25 @@ class _MentalMapBodyState extends State<_MentalMapBody> {
     return severity.hasSeverity ? severity.color : fallback;
   }
 
-  List<MentalMapHubNodeData> _buildHubNodes(BuildContext context) {
+  /// Os 9 círculos vêm da árvore (rótulo, ramos, Pendente); a ficha só empresta
+  /// à psicóloga a cor de severidade e o texto curto de estado.
+  List<MentalMapHubNodeData> _buildHubNodes(
+      BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return data.caseMap.allNodes.map((node) {
-      final detail = buildMentalMapNodeDetail(
-        node: node,
-        role: role,
-        patientId: patientId,
-      );
+    return widget.tree.children.map((circle) {
+      final node = widget.caseNodes.where((n) => n.id == circle.id).firstOrNull;
+      final filled = !circle.isPending;
+      var state = MentalMapNodeVisualState.pending;
+      if (filled) {
+        state = node == null
+            ? MentalMapNodeVisualState.filled
+            : resolveMentalMapNodeVisualState(node);
+        if (state == MentalMapNodeVisualState.pending) {
+          state = MentalMapNodeVisualState.filled;
+        }
+      }
 
-      final icon = switch (node.id) {
+      final icon = switch (circle.id) {
         'schemas' => Icons.psychology_outlined,
         'modes' => Icons.self_improvement_outlined,
         'problems' => Icons.assignment_late_outlined,
@@ -641,7 +312,7 @@ class _MentalMapBodyState extends State<_MentalMapBody> {
         _ => Icons.hub_outlined,
       };
 
-      final accentColor = switch (node.id) {
+      final accentColor = switch (circle.id) {
         'schemas' => colors.primary,
         'modes' => colors.tertiary,
         'problems' => AppColors.blue,
@@ -655,169 +326,70 @@ class _MentalMapBodyState extends State<_MentalMapBody> {
       };
 
       // Severity color: only meaningful when the node has data.
-      final severityColor =
-          node.isFilled && node.id != 'problems' && node.id != 'personality'
-              ? _severityColor(node.aggregateSeverityColorKey, accentColor)
-              : null;
+      final severityColor = role != ProfileRole.patient &&
+              filled &&
+              node != null &&
+              node.isFilled &&
+              circle.id != 'problems' &&
+              circle.id != 'personality'
+          ? _severityColor(node.aggregateSeverityColorKey, accentColor)
+          : null;
 
       return MentalMapHubNodeData(
-        id: node.id,
-        title: node.title,
-        subtitle: node.shortLabel,
-        items: node.items,
-        emptyLabel: node.emptyLabel,
+        id: circle.id,
+        title: circle.label,
+        subtitle: !filled
+            ? mentalMapNodeStateLabel(state)
+            : (node != null && node.isFilled
+                ? node.shortLabel
+                : mentalMapNodeStateLabel(state)),
+        items: [for (final child in circle.children) child.label],
+        emptyLabel: node?.emptyLabel ?? '',
         icon: icon,
         accentColor: accentColor,
         severityColor: severityColor,
-        isFilled: node.isFilled,
-        visualState: resolveMentalMapNodeVisualState(node),
-        openDetail: () {
-          final primaryRoute = resolvePrimaryRoute(
-            detail: detail,
-            role: role,
-            patientId: patientId,
-          );
-          final secondaryRoute = resolveSecondaryRoute(
-            detail: detail,
-            role: role,
-            patientId: patientId,
-          );
-
-          return showMentalMapNodeDetailSheet(
-            context: context,
-            detail: detail,
-            icon: icon,
-            accent: severityColor ?? accentColor,
-            showSeverity: role != ProfileRole.patient,
-            stateLabel:
-                mentalMapNodeStateLabel(resolveMentalMapNodeVisualState(node)),
-            onPrimaryTap: _route(primaryRoute, context),
-            onSecondaryTap: _route(secondaryRoute, context),
-            onItemTap: node.id == 'personality' &&
-                    role == ProfileRole.psychologist &&
-                    patientId != null &&
-                    node.responseId != null
-                ? (domainCode) => context.push(
-                      PersonalityAssessmentRoutes.staffDomain(
-                        role: role,
-                        patientId: patientId!,
-                        assessmentId: node.responseId!,
-                        domainCode: domainCode,
-                      ),
-                    )
-                : null,
-            itemTrailingBuilder: node.id == 'schemas'
-                ? (schemaCode) => SchemaCardButton(
-                      schemaCode: schemaCode,
-                      role: role,
-                      closeSheet: true,
-                    )
-                : null,
-            libraryLink: role == ProfileRole.psychologist
-                ? switch (node.id) {
-                    'modes' => const TransformarLibraryLink(closeSheet: true),
-                    _ => null,
-                  }
-                : null,
-          );
-        },
+        isFilled: filled,
+        visualState: state,
       );
     }).toList(growable: false);
   }
-}
 
-/// Cor pela intensidade (x/10): baixa teal, média âmbar, alta vermelha.
-Color _intensityTone(num v) => v >= 7
-    ? const Color(0xFFDC2626)
-    : v >= 4
-        ? const Color(0xFFD97706)
-        : kMapTeal;
-
-class _CheckInScores extends StatelessWidget {
-  const _CheckInScores({required this.checkIn});
-
-  final MentalMapCheckInSummary checkIn;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = checkIn;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (c.moodScore != null)
-          _ScoreTrail('Humor: ${c.moodScore}/10', c.moodScore!, kMapTeal),
-        if (c.anxietyScore != null)
-          _ScoreTrail('Ansiedade: ${c.anxietyScore}/10', c.anxietyScore!,
-              const Color(0xFFC2410C)),
-        if (c.energyScore != null)
-          _ScoreTrail('Energia: ${c.energyScore}/10', c.energyScore!, kMapBlue),
-        if (c.problemIntensityScore != null)
-          _ScoreTrail('Intensidade das demandas: ${c.problemIntensityScore}/10',
-              c.problemIntensityScore!, kMapViolet),
-      ],
-    );
-  }
-}
-
-/// Uma linha do check-in: o texto de sempre + trilha de luz (0 a 10).
-class _ScoreTrail extends StatelessWidget {
-  const _ScoreTrail(this.label, this.value, this.color);
-
-  final String label;
-  final num value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label),
-          const SizedBox(height: 4),
-          PillMeter(value: value, color: color),
-        ],
-      ),
-    );
-  }
-}
-
-/// "Aguardando revisão clínica do terapeuta." como selo âmbar discreto.
-class _ReviewSeal extends StatelessWidget {
-  const _ReviewSeal();
-
-  @override
-  Widget build(BuildContext context) {
-    final amber = AppSeverity.moderate.color;
-    final ink = mapSeverityText(amber, MapNight.isDark(context));
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        key: const ValueKey('review-seal'),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: amber.withValues(alpha: .12),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: amber.withValues(alpha: .45)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.hourglass_top_rounded, size: 16, color: ink),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                'Aguardando revisão clínica do terapeuta.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: ink,
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  /// Toque numa ponta da árvore: abre o destino que já existe no app.
+  Future<void> _openAction(MentalMapTreeAction action) async {
+    if (_opening) return;
+    _opening = true;
+    try {
+      final router = GoRouter.of(context);
+      String? path;
+      final library = switch (action.type) {
+        MentalMapTreeActionType.schemaCard => kSchemaLibraryNumber,
+        MentalMapTreeActionType.transformLibrary => 9,
+        _ => null,
+      };
+      if (library != null) {
+        // Sem a biblioteca publicada (ou se a jornada falhar), a geral.
+        String? moduleId;
+        try {
+          final modules = await ref.read(psychoeducationJourneyProvider.future);
+          moduleId = modules.where((m) => m.number == library).firstOrNull?.id;
+        } catch (_) {
+          moduleId = null;
+        }
+        path = MentalMapNavigationTargets.library(
+          role: role,
+          moduleId: moduleId,
+          card: schemaLibraryCardNumber(action.schemaCode),
+        );
+      } else {
+        path = MentalMapNavigationTargets.treeAction(
+          role: role,
+          patientId: patientId,
+          action: action,
+        );
+      }
+      if (mounted && path != null) router.push(path);
+    } finally {
+      _opening = false;
+    }
   }
 }

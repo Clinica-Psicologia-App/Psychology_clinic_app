@@ -49,6 +49,7 @@ MentalCaseMap buildMentalCaseMap({
   required GenogramData genogramData,
   List<MentalMapQuestionnaireContext> questionnaireContexts = const [],
   List<PersonalityAssessment> personalityAssessments = const [],
+  bool patientView = false,
 }) {
   final parentalContext = _findQuestionnaireContext(
     questionnaireContexts,
@@ -81,7 +82,7 @@ MentalCaseMap buildMentalCaseMap({
       _buildCopingNode(questionnaires),
       _buildParentalNode(questionnaires, parentalContext),
       _buildHistoryNode(timelineEvents, genogramData),
-      _buildPersonalityNode(personalityAssessments),
+      _buildPersonalityNode(personalityAssessments, withLevel: !patientView),
     ],
   );
 }
@@ -281,8 +282,9 @@ MentalCaseMapNode _buildHistoryNode(
 }
 
 MentalCaseMapNode _buildPersonalityNode(
-  List<PersonalityAssessment> assessments,
-) {
+  List<PersonalityAssessment> assessments, {
+  required bool withLevel,
+}) {
   DateTime? lastUpdated;
   String? assessmentId;
   final items = <String>[];
@@ -301,7 +303,7 @@ MentalCaseMapNode _buildPersonalityNode(
       for (final domainDef in instrument.domains) {
         final entry = results.domains[domainDef.code];
         if (entry == null) continue;
-        final levelLabel = entry.overall.level?.label;
+        final levelLabel = withLevel ? entry.overall.level?.label : null;
         if (levelLabel != null) {
           items.add('${domainDef.label}: $levelLabel');
         } else {
@@ -395,7 +397,7 @@ List<({String label, String code, MentalMapItemScore score})>
         (
           label: _highlightLabel(highlight),
           code: highlight.code,
-          score: _itemScore(highlight),
+          score: mentalMapItemScore(highlight),
         ),
   ];
 }
@@ -439,7 +441,7 @@ List<String> _topHighlightItemsForCodes(
 }
 
 /// Escore estruturado do destaque (máximo e nível como dados).
-MentalMapItemScore _itemScore(MentalMapScoreHighlight highlight) =>
+MentalMapItemScore mentalMapItemScore(MentalMapScoreHighlight highlight) =>
     MentalMapItemScore(
       name: highlight.name.trim(),
       score: highlight.score,
@@ -466,7 +468,7 @@ List<MentalMapItemScore?> _topScoresForCodes(
       final label = _highlightLabel(highlight);
       if (label.trim().isEmpty || labels.contains(label)) continue;
       labels.add(label);
-      scores.add(_itemScore(highlight));
+      scores.add(mentalMapItemScore(highlight));
       if (labels.length >= _nodeItemLimit) return scores;
     }
   }

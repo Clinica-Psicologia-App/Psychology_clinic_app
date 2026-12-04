@@ -67,6 +67,32 @@ function uint8ToB64url(bytes: Uint8Array): string {
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 }
 
+// Nos logs entram só contagens, plataforma e código ou tipo do erro: nunca
+// token (nem pedaço), id de perfil, e-mail, mensagem ou corpo de erro, que podem
+// repetir qualquer um deles.
+
+/// Só o que tem cara de código; qualquer outra coisa vira "desconhecido".
+function logCode(value: unknown): string {
+  return typeof value === "string" && /^[A-Za-z0-9_]{1,40}$/.test(value)
+    ? value
+    : "desconhecido";
+}
+
+function errorKind(error: unknown): string {
+  return logCode(error instanceof Error ? error.name : undefined);
+}
+
+/// Status e código de uma recusa do FCM.
+async function fcmErrorCode(res: Response): Promise<string> {
+  try {
+    const { error } = await res.json();
+    const detail = error?.details?.find((d: { errorCode?: unknown }) => d?.errorCode);
+    return `${res.status} ${logCode(detail?.errorCode ?? error?.status)}`;
+  } catch {
+    return `${res.status} desconhecido`;
+  }
+}
+
 async function fcmAccessToken(sa: ServiceAccount): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
@@ -109,8 +135,8 @@ async function fcmAccessToken(sa: ServiceAccount): Promise<string> {
   });
   const json = await res.json();
   if (!json.access_token) {
-    console.error("[push] OAuth failed", JSON.stringify(json));
-    throw new Error(`FCM OAuth failed: ${json.error ?? "no access_token"}`);
+    console.error(`[push] OAuth failed status=${res.status} code=${logCode(json.error)}`);
+    throw new Error("FCM OAuth failed");
   }
   return json.access_token as string;
 }
@@ -172,7 +198,7 @@ export async function sendPushToUser(
   try {
     sa = JSON.parse(saJson);
   } catch (e) {
-    console.error("[push] failed to parse FIREBASE_SERVICE_ACCOUNT", e);
+    console.error(`[push] failed to parse FIREBASE_SERVICE_ACCOUNT type=${errorKind(e)}`);
     return;
   }
 
@@ -182,12 +208,12 @@ export async function sendPushToUser(
     .eq("profile_id", userId);
 
   if (tokensError) {
-    console.error("[push] failed to query device_tokens", tokensError);
+    console.error(`[push] failed to query device_tokens code=${logCode(tokensError.code)}`);
     return;
   }
 
   if (!tokens?.length) {
-    console.log(`[push] no tokens for userId=${userId}`);
+    console.log("[push] total=0");
     return;
   }
 
@@ -195,7 +221,7 @@ export async function sendPushToUser(
   try {
     accessToken = await fcmAccessToken(sa);
   } catch (e) {
-    console.error("[push] failed to get FCM access token", e);
+    console.error(`[push] failed to get FCM access token type=${errorKind(e)}`);
     return;
   }
 
@@ -215,14 +241,23 @@ export async function sendPushToUser(
         },
       );
       if (!res.ok) {
-        const err = await res.text();
-        console.error(`[push] FCM error token=${row.token.slice(0, 20)}...`, err);
-      } else {
-        console.log(`[push] sent ok to token=${row.token.slice(0, 20)}...`);
+        console.error(
+          `[push] FCM error platform=${logCode(row.platform)} code=${await fcmErrorCode(res)}`,
+        );
       }
-      return res;
+      return res.ok;
     }),
   );
 
-  console.log(`[push] total=${tokens.length} settled=${results.length}`);
+  let sent = 0;
+  for (const [i, result] of results.entries()) {
+    if (result.status === "fulfilled") {
+      if (result.value) sent++;
+    } else {
+      console.error(
+        `[push] send failed platform=${logCode(tokens[i].platform)} type=${errorKind(result.reason)}`,
+      );
+    }
+  }
+  console.log(`[push] total=${tokens.length} sent=${sent} failed=${tokens.length - sent}`);
 }

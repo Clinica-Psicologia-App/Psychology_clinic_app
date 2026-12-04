@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/errors/error_mapper.dart';
 import '../../daily_monitors/providers/daily_monitors_providers.dart';
+import '../../patient_infographic/providers/own_infographic_providers.dart';
 import '../../profile/domain/profile_role.dart';
 import '../data/mental_map_repository.dart';
 import '../domain/mental_case_map.dart';
@@ -10,8 +11,17 @@ import '../domain/mental_map_data.dart';
 import '../domain/mental_map_tree.dart';
 import '../domain/mental_map_tree_builder.dart';
 
+/// A lista autorizada do infográfico, lida de novo a cada carga do mapa: uma
+/// autorização retirada não fica guardada.
+final authorizedTimelineReaderProvider = Provider<AuthorizedTimelineReader>(
+  (ref) => (patientId) =>
+      ref.refresh(ownInfographicTimelineProvider(patientId).future),
+);
+
 final mentalMapRepositoryProvider = Provider<MentalMapRepository>((ref) {
-  return MentalMapRepository();
+  return MentalMapRepository(
+    authorizedTimeline: ref.watch(authorizedTimelineReaderProvider),
+  );
 });
 
 final myMentalMapProvider =

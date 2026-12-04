@@ -1,14 +1,18 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/errors/app_exception.dart';
 import '../../daily_monitors/data/daily_monitors_repository.dart';
 import '../../genogram/domain/genogram_data.dart';
 import '../../profile/domain/avatar_type.dart';
 import '../../genogram/data/genogram_repository.dart';
 import '../../patient_check_ins/data/patient_check_ins_repository.dart';
+import '../../patient_infographic/domain/authorized_timeline_entry.dart';
 import '../../patient_problems/data/patient_problems_repository.dart';
 import '../../patient_problems/domain/patient_problem_status.dart';
 import '../../patients/data/patients_repository.dart';
 import '../../patient_timeline/data/patient_timeline_repository.dart';
+import '../../patient_timeline/domain/patient_timeline_event.dart';
 import '../../patient_timeline/domain/patient_timeline_event_input.dart';
 import '../../personality_assessment/data/personality_assessment_repository.dart';
 import '../../personality_assessment/domain/personality_assessment.dart';
@@ -33,8 +37,18 @@ import '../domain/mental_map_therapy_plan_builder.dart';
 import '../domain/mental_map_timeline_summary.dart';
 import '../domain/mental_map_validation_summary.dart';
 
+/// Os acontecimentos que a psicóloga autorizou para o paciente: a mesma lista
+/// do infográfico.
+typedef AuthorizedTimelineReader = Future<List<AuthorizedTimelineEntry>>
+    Function(String patientId);
+
+/// Sem quem leia a lista, nada está autorizado.
+Future<List<AuthorizedTimelineEntry>> _noneAuthorized(String patientId) async =>
+    const [];
+
 class MentalMapRepository {
   MentalMapRepository({
+    AuthorizedTimelineReader? authorizedTimeline,
     ResultsRepository? resultsRepository,
     PatientProblemsRepository? problemsRepository,
     TherapyGoalsRepository? goalsRepository,
@@ -54,7 +68,8 @@ class MentalMapRepository {
         _genogram = genogramRepository ?? GenogramRepository(),
         _resources = resourcesRepository ?? TherapyResourcesRepository(),
         _patients = patientsRepository ?? PatientsRepository(),
-        _personality = personalityRepository ?? PersonalityAssessmentRepository();
+        _personality = personalityRepository ?? PersonalityAssessmentRepository(),
+        _authorizedTimeline = authorizedTimeline ?? _noneAuthorized;
 
   final ResultsRepository _results;
   final PatientProblemsRepository _problems;
@@ -66,6 +81,7 @@ class MentalMapRepository {
   final TherapyResourcesRepository _resources;
   final PatientsRepository _patients;
   final PersonalityAssessmentRepository _personality;
+  final AuthorizedTimelineReader _authorizedTimeline;
 
   Future<String> resolvePatientId({String? patientId}) async {
     if (patientId != null) return patientId;
@@ -76,8 +92,9 @@ class MentalMapRepository {
   Future<MentalMapData> loadForPatient(String patientId) =>
       _load(patientId, patientView: false);
 
-  /// [patientView]: itens sensíveis saem na origem (nem título nem contagem) e
-  /// a personalidade vem só da visão compartilhada.
+  /// [patientView]: itens sensíveis saem na origem (nem título nem contagem), da
+  /// linha do tempo só entra o que a psicóloga autorizou e a personalidade vem
+  /// só da visão compartilhada.
   Future<MentalMapData> _load(
     String patientId, {
     required bool patientView,
@@ -178,9 +195,8 @@ class MentalMapRepository {
     }).toList();
 
     final allEvents = await _timeline.listForPatient(patientId);
-    final timelineEvents = patientView
-        ? allEvents.where((e) => !e.isSensitive).toList()
-        : allEvents;
+    final timelineEvents =
+        patientView ? await _forPatient(patientId, allEvents) : allEvents;
     final sorted = sortTimelineEventsChronologically(timelineEvents);
     final recentTimeline = sorted.take(5).map((e) {
       return MentalMapTimelineSummary(
@@ -301,9 +317,36 @@ class MentalMapRepository {
   Future<List<PersonalityAssessment>> _sharedPersonality() async {
     try {
       return await _personality.listSharedForCurrentPatient();
-    } catch (_) {
+    } catch (e) {
+      _logFailure('personalidade compartilhada', e);
       return const [];
     }
+  }
+
+  /// Autorizados e não sensíveis. Sem conseguir ler a lista, nenhum.
+  Future<List<PatientTimelineEvent>> _forPatient(
+    String patientId,
+    List<PatientTimelineEvent> events,
+  ) async {
+    try {
+      final authorized = {
+        for (final entry in await _authorizedTimeline(patientId)) entry.id,
+      };
+      return [
+        for (final e in events)
+          if (!e.isSensitive && authorized.contains(e.id)) e,
+      ];
+    } catch (e) {
+      _logFailure('linha do tempo autorizada', e);
+      return const [];
+    }
+  }
+
+  /// Só o que se tentou ler e o tipo da falha: a mensagem do erro pode trazer
+  /// dado da pessoa.
+  static void _logFailure(String what, Object error) {
+    final kind = error is AppException ? error.code : '${error.runtimeType}';
+    debugPrint('Mapa mental: falha ao ler $what ($kind).');
   }
 
   /// Sem pessoas nem relações sensíveis, nem relações ligadas a quem é.

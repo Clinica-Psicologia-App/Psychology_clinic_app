@@ -1,4 +1,6 @@
 // Mapa em árvore, Etapa 1: dados. Tudo fictício.
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:terapia_esquema/features/daily_monitors/data/daily_monitors_repository.dart';
 import 'package:terapia_esquema/features/daily_monitors/domain/daily_monitor.dart';
@@ -20,8 +22,11 @@ import 'package:terapia_esquema/features/mental_map/domain/mental_map_score_high
 import 'package:terapia_esquema/features/mental_map/domain/mental_map_timeline_summary.dart';
 import 'package:terapia_esquema/features/mental_map/domain/mental_map_tree.dart';
 import 'package:terapia_esquema/features/mental_map/domain/mental_map_tree_builder.dart';
+import 'package:terapia_esquema/features/mental_map/providers/mental_map_providers.dart';
 import 'package:terapia_esquema/features/patient_check_ins/data/patient_check_ins_repository.dart';
 import 'package:terapia_esquema/features/patient_check_ins/domain/patient_check_in.dart';
+import 'package:terapia_esquema/features/patient_infographic/domain/authorized_timeline_entry.dart';
+import 'package:terapia_esquema/features/patient_infographic/providers/own_infographic_providers.dart';
 import 'package:terapia_esquema/features/patient_problems/data/patient_problems_repository.dart';
 import 'package:terapia_esquema/features/patient_problems/domain/patient_problem.dart';
 import 'package:terapia_esquema/features/patient_timeline/data/patient_timeline_repository.dart';
@@ -34,6 +39,7 @@ import 'package:terapia_esquema/features/personality_assessment/domain/personali
 import 'package:terapia_esquema/features/profile/domain/profile_role.dart';
 import 'package:terapia_esquema/features/results/data/results_repository.dart';
 import 'package:terapia_esquema/features/results/domain/patient_response_summary.dart';
+import 'package:terapia_esquema/features/results/domain/patient_result_detail.dart';
 import 'package:terapia_esquema/features/therapy_goals/data/therapy_goals_repository.dart';
 import 'package:terapia_esquema/features/therapy_goals/domain/therapy_goal.dart';
 import 'package:terapia_esquema/features/therapy_resources/data/therapy_resources_repository.dart';
@@ -89,13 +95,61 @@ class _Patients extends Fake implements PatientsRepository {
   Future<Patient?> getPatientById(String id) async => null;
 }
 
+Map<String, Object?> _schemaJson(String code, String name, double score) => {
+      'id': code,
+      'code': code,
+      'name': name,
+      'weighted_score': score,
+      'max_possible_score': 6,
+      'severity': {'label': 'NIVEL-FICTICIO', 'color_key': 'red'},
+    };
+
+PatientResultDetail _detail(String code) => PatientResultDetail.fromJson({
+      'id': 'resp-$code',
+      'patient_id': 'p1',
+      'questionnaire_id': 'q-$code',
+      'questionnaire': {'code': code, 'name': code},
+      'status': 'completed',
+      'completed_at': '2026-01-10T12:00:00Z',
+      'review_notes': 'FICHA-REVISAO',
+      'questionnaire_results': [
+        {
+          'id': 'cat-$code',
+          'classification': 'NIVEL-FICTICIO',
+          'snapshot': {
+            'version': 'scoring-demo-1',
+            'schemas': [
+              _schemaJson('YSQ_SCHEMA_ABANDONMENT_INSTABILITY', 'Abandono', 5),
+              _schemaJson('YSQ_SCHEMA_FAILURE', 'Fracasso', 3),
+            ],
+            'contexts': [
+              {
+                'code': 'mother',
+                'label': 'Mãe',
+                'schemas': [_schemaJson('PAR', 'Privação emocional', 4)],
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+const _answered = ['YSQ_FOUNDATION_V1', 'PARENTAL_STYLES_V1'];
+
 class _Results extends Fake implements ResultsRepository {
   @override
   Future<List<PatientResponseSummary>> listPatientResponses(
     String patientId, {
     bool onlyReviewed = false,
   }) async =>
-      const [];
+      [for (final code in _answered) _detail(code).toSummary()];
+
+  @override
+  Future<PatientResultDetail?> getResponseDetail(
+    String responseId, {
+    bool requireReviewed = false,
+  }) async =>
+      _detail(responseId.substring('resp-'.length));
 }
 
 class _Problems extends Fake implements PatientProblemsRepository {
@@ -143,6 +197,15 @@ class _Timeline extends Fake implements PatientTimelineRepository {
       ];
 }
 
+AuthorizedTimelineEntry _entry(String id) =>
+    AuthorizedTimelineEntry(id: id, title: 'autorizado $id', periodLabel: '');
+
+const _allIds = ['e1', 'e2', 'e3', 'e4', 'e5', 'e6'];
+
+/// A lista autorizada; por padrão, tudo (inclusive o sensível).
+AuthorizedTimelineReader _authorized([List<String> ids = _allIds]) =>
+    (patientId) async => [for (final id in ids) _entry(id)];
+
 class _Genogram extends Fake implements GenogramRepository {
   @override
   Future<GenogramData> loadForPatient(String patientId) async => GenogramData(
@@ -182,8 +245,12 @@ class _Personality extends Fake implements PersonalityAssessmentRepository {
   }
 }
 
-MentalMapRepository _repository(_Personality personality) =>
+MentalMapRepository _repository(
+  _Personality personality, {
+  AuthorizedTimelineReader? timeline,
+}) =>
     MentalMapRepository(
+      authorizedTimeline: timeline ?? _authorized(),
       resultsRepository: _Results(),
       problemsRepository: _Problems(),
       goalsRepository: _Goals(),
@@ -195,6 +262,14 @@ MentalMapRepository _repository(_Personality personality) =>
       patientsRepository: _Patients(),
       personalityRepository: personality,
     );
+
+List<String> _captureLogs() {
+  final logs = <String>[];
+  final original = debugPrint;
+  debugPrint = (message, {wrapWidth}) => logs.add(message ?? '');
+  addTearDown(() => debugPrint = original);
+  return logs;
+}
 
 /// Todo texto que o mapa atual e as seções de baixo recebem sobre história.
 String _historyText(MentalMapData data) => [
@@ -228,6 +303,26 @@ PersonalityAssessment _profile({required bool shared}) => PersonalityAssessment(
         ),
       }),
     );
+
+/// Como a visão do paciente devolve: só classificação, sem escore.
+PersonalityAssessment _sharedView() => PersonalityAssessment.fromPatientView({
+      'id': 'av1',
+      'patient_id': 'p1',
+      'instrument': 'NEO_PI_R',
+      'updated_at': '2026-01-10T12:00:00Z',
+      'results': {
+        'domains': {
+          'neuroticism': {
+            'classification': 'high',
+            'facets': {
+              'anxiety': {'classification': 'very_high'},
+              'depression': {'classification': 'low'},
+            },
+          },
+          'agreeableness': {'classification': 'medium'},
+        },
+      },
+    });
 
 MentalMapScoreHighlight _highlight(String code, String name, double score) =>
     MentalMapScoreHighlight(
@@ -571,7 +666,7 @@ void main() {
 
   group('repositório, personalidade', () {
     test('paciente lê só a visão compartilhada', () async {
-      final personality = _Personality(shared: [_profile(shared: true)]);
+      final personality = _Personality(shared: [_sharedView()]);
       final data = await _repository(personality).loadMyMentalMap();
 
       expect(personality.staffCalls, 0);
@@ -583,11 +678,19 @@ void main() {
       final tree = buildMentalMapTree(data, role: ProfileRole.patient);
       _expectRestricted(tree);
       expect(_node(tree, 'personality').children, hasLength(2));
+      // Com resultados de verdade nos dados, a árvore segue restrita.
+      expect(data.questionnaires, hasLength(2));
+      expect(_node(tree, 'schemas').isPending, isFalse);
+      expect(_node(tree, 'parental').isPending, isFalse);
     });
 
     test('falha na visão compartilhada não derruba o mapa', () async {
+      final logs = _captureLogs();
       final data =
           await _repository(_Personality(sharedError: true)).loadMyMentalMap();
+      expect(logs, [
+        'Mapa mental: falha ao ler personalidade compartilhada (StateError).',
+      ]);
       final tree = buildMentalMapTree(data, role: ProfileRole.patient);
 
       expect(_node(tree, 'personality').isPending, isTrue);
@@ -600,6 +703,104 @@ void main() {
 
       expect(personality.staffCalls, 1);
       expect(personality.sharedCalls, 0);
+    });
+  });
+
+  group('repositório, história autorizada', () {
+    List<String> events(MentalMapData data, ProfileRole role) => [
+          for (final n in _node(
+            buildMentalMapTree(data, role: role),
+            'history',
+          ).children)
+            if (n.id.startsWith('history/event/')) n.label,
+        ];
+
+    test('paciente: autorizado entra; não autorizado e sensível, não', () async {
+      // O sensível está na lista autorizada de propósito: segue fora.
+      final data = await _repository(
+        _Personality(),
+        timeline: _authorized(['e2', 'e1', 'id-sem-acontecimento']),
+      ).loadMyMentalMap();
+
+      expect(events(data, ProfileRole.patient), ['Mudança de cidade']);
+      expect(data.recentTimelineEvents.map((e) => e.id), ['e2']);
+      expect(data.historyLinks.timelineEvents, hasLength(1));
+      final text = _historyText(data);
+      expect(text, contains('Mudança de cidade'));
+      for (final hidden in ['Entrada na escola', _sensitiveTitle, 'autorizado']) {
+        expect(text, isNot(contains(hidden)));
+      }
+    });
+
+    test('falha ao ler a lista: nenhum acontecimento, o resto fica', () async {
+      final logs = _captureLogs();
+      final data = await _repository(
+        _Personality(),
+        timeline: (id) async => throw StateError('TEXTO-FICTICIO-DO-ERRO $id'),
+      ).loadMyMentalMap();
+
+      expect(data.recentTimelineEvents, isEmpty);
+      expect(data.historyLinks.timelineEvents, isEmpty);
+      expect(events(data, ProfileRole.patient), isEmpty);
+      expect(_historyText(data), isNot(contains('Mudança de cidade')));
+      expect(data.genogram.peopleCount, 2);
+      expect(logs, [
+        'Mapa mental: falha ao ler linha do tempo autorizada (StateError).',
+      ]);
+    });
+
+    test('sem leitor da lista, nada está autorizado', () async {
+      final data = await MentalMapRepository(
+        resultsRepository: _Results(),
+        problemsRepository: _Problems(),
+        goalsRepository: _Goals(),
+        checkInsRepository: _CheckIns(),
+        monitorsRepository: _Monitors(),
+        timelineRepository: _Timeline(),
+        genogramRepository: _Genogram(),
+        resourcesRepository: _Resources(),
+        patientsRepository: _Patients(),
+        personalityRepository: _Personality(),
+      ).loadMyMentalMap();
+
+      expect(data.recentTimelineEvents, isEmpty);
+    });
+
+    test('psicóloga vê todos, sem consultar a lista', () async {
+      var asked = 0;
+      final data = await _repository(
+        _Personality(),
+        timeline: (id) async {
+          asked++;
+          return const [];
+        },
+      ).loadForPatient('p1');
+
+      expect(asked, 0);
+      // Nada autorizado e os cinco mais recentes aparecem, o sensível entre eles.
+      expect(data.recentTimelineEvents.map((e) => e.id),
+          ['e1', 'e6', 'e5', 'e4', 'e3']);
+      expect(data.historyLinks.timelineEvents, hasLength(5));
+      expect(events(data, ProfileRole.psychologist), hasLength(5));
+      expect(_historyText(data), contains(_sensitiveTitle));
+    });
+
+    test('usa a lista do infográfico, lida de novo a cada carga', () async {
+      var list = ['e2'];
+      var fetches = 0;
+      final container = ProviderContainer(overrides: [
+        ownInfographicTimelineProvider.overrideWith((ref, patientId) async {
+          fetches++;
+          return [for (final id in list) _entry(id)];
+        }),
+      ]);
+      addTearDown(container.dispose);
+      final read = container.read(authorizedTimelineReaderProvider);
+
+      expect((await read('p1')).map((e) => e.id), ['e2']);
+      list = [];
+      expect(await read('p1'), isEmpty);
+      expect(fetches, 2);
     });
   });
 

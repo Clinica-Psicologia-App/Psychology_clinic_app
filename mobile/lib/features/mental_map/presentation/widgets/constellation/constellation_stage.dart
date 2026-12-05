@@ -13,7 +13,7 @@ import '../../../domain/mental_case_map.dart';
 import '../../../domain/mental_map_tree.dart';
 import '../../mental_map_node_state.dart';
 import '../mental_map_formulation_widgets.dart' show MentalMapFormulationTab;
-import '../glass/map_night.dart' show MapLayerPill, mapFormatNumber;
+import '../glass/map_night.dart' show MapLayerPill, MapLook, MapPalette, mapFormatNumber;
 import '../mental_map_widgets.dart' show MentalMapHubNodeData;
 import 'constellation_model.dart';
 import 'constellation_overview.dart';
@@ -100,6 +100,7 @@ class MentalMapConstellationStage extends StatefulWidget {
     required this.tree,
     required this.onAction,
     this.topAction,
+    this.themeAction,
     this.onBack,
     this.notice,
   });
@@ -107,6 +108,9 @@ class MentalMapConstellationStage extends StatefulWidget {
   final ConstellationNotice? notice;
 
   final ConstellationTopAction? topAction;
+
+  /// Botão sol/lua do tema do mapa, antes da ação da tela.
+  final ConstellationTopAction? themeAction;
 
   final MentalCaseMapCenter center;
   final List<MentalMapHubNodeData> nodes;
@@ -199,7 +203,7 @@ class _MentalMapConstellationStageState
   Offset _doubleTapAt = Offset.zero;
 
   bool get _dark =>
-      !widget.patientView || Theme.of(context).brightness == Brightness.dark;
+      MapLook.resolve(context, patient: widget.patientView).dark;
   static const double _homeScale = 1;
   double get _cy0 => _overview?.cy ?? kConstellationCenterY + _inset;
 
@@ -769,7 +773,8 @@ class _MentalMapConstellationStageState
         10 -
         8 -
         40 -
-        (widget.topAction == null ? 0 : 56);
+        (widget.topAction == null ? 0 : 56) -
+        (widget.themeAction == null ? 0 : 56);
     final title = fitWords(context, widget.title,
         DefaultTextStyle.of(context).style.merge(_kTitleStyle), room);
     final h = _textHeight(context, 'MAPA MENTAL', _kOverStyle, room, 1) +
@@ -1116,6 +1121,7 @@ class _MentalMapConstellationStageState
                         badges: patient ? const [] : widget.badges,
                         onBack: open ? _up : widget.onBack,
                         topAction: widget.topAction,
+                        themeAction: widget.themeAction,
                         reduce: _reduce,
                         notice: switch (widget.notice) {
                           null => null,
@@ -1164,13 +1170,11 @@ class _MentalMapConstellationStageState
                                   begin: Alignment.topCenter,
                                   end: Alignment.bottomCenter,
                                   colors: [
-                                    (dark
-                                            ? const Color(0xFF0D1B3D)
-                                            : const Color(0xFFF0F9FF))
+                                    MapPalette.of(dark: dark)
+                                        .veil
                                         .withValues(alpha: 0),
-                                    (dark
-                                            ? const Color(0xFF0D1B3D)
-                                            : const Color(0xFFF0F9FF))
+                                    MapPalette.of(dark: dark)
+                                        .veil
                                         .withValues(alpha: .88),
                                   ],
                                 ),
@@ -1231,9 +1235,7 @@ class _Backdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = dark
-        ? const [Color(0xFF0D1B3D), Color(0xFF1A2130), Color(0xFF0D1B3D)]
-        : const [Color(0xFFFFFFFF), Color(0xFFF0F9FF), Color(0xFFEFF6FF)];
+    final base = MapPalette.of(dark: dark).gradient;
     final a = dark ? 1.0 : .5;
     Widget glow(Alignment al, Color c, double alpha) => Positioned.fill(
           child: DecoratedBox(
@@ -1572,7 +1574,7 @@ class _NodeView extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = style.color;
     final d = style.diameter;
-    final light = patient && !dark;
+    final light = !dark;
     final state = data.visualState;
     final sub = patient ? mentalMapNodeStateLabel(state) : data.subtitle;
     final inactive = !style.active;
@@ -1686,12 +1688,13 @@ class _NodeView extends StatelessWidget {
                       ),
                       child: IconTheme(
                         data: IconThemeData(
-                          color:
-                              patient ? const Color(0xFF4A5568) : Colors.white,
+                          color: patient || light
+                              ? const Color(0xFF4A5568)
+                              : Colors.white,
                         ),
                         child: DefaultTextStyle.merge(
                           style: TextStyle(
-                            color: patient
+                            color: patient || light
                                 ? const Color(0xFF4A5568)
                                 : Colors.white,
                           ),
@@ -1792,6 +1795,7 @@ class _Header extends StatelessWidget {
     required this.badges,
     required this.onBack,
     required this.topAction,
+    required this.themeAction,
     required this.reduce,
     required this.zoom,
     this.below,
@@ -1804,6 +1808,7 @@ class _Header extends StatelessWidget {
   final Widget? below;
   final Widget zoom;
   final ConstellationTopAction? topAction;
+  final ConstellationTopAction? themeAction;
   final double inset;
   final bool dark;
   final bool patient;
@@ -1870,6 +1875,10 @@ class _Header extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
+              if (themeAction case final action?) ...[
+                square(action.icon, action.label, action.onTap),
+                const SizedBox(width: 8),
+              ],
               if (topAction case final action?) ...[
                 square(action.icon, action.label, action.onTap),
                 const SizedBox(width: 8),
@@ -1918,9 +1927,13 @@ class _Header extends StatelessWidget {
                           horizontal: 9, vertical: 4),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(99),
-                        color: Colors.white.withValues(alpha: .10),
+                        color: dark
+                            ? Colors.white.withValues(alpha: .10)
+                            : Colors.white,
                         border: Border.all(
-                            color: Colors.white.withValues(alpha: .16)),
+                            color: dark
+                                ? Colors.white.withValues(alpha: .16)
+                                : const Color(0xFFCBD7EC)),
                       ),
                       child: Text(b.label,
                           style: _kBadgeStyle.copyWith(color: fg)),
@@ -1985,7 +1998,7 @@ class _NoticeBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        color: dark ? const Color(0xFF1B2A52) : Colors.white,
+        color: MapPalette.of(dark: dark).panel,
         border: Border.all(
             color: dark ? const Color(0xFFFBBF24) : const Color(0xFFB45309)),
       ),

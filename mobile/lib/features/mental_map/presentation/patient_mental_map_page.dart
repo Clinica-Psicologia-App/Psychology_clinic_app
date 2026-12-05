@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/errors/error_mapper.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/mental_map_theme_preference.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../auth/providers/auth_providers.dart';
@@ -28,13 +29,6 @@ import 'widgets/mental_map_formulation_widgets.dart'
     show MentalMapFormulationTab;
 import 'widgets/mental_map_widgets.dart';
 
-/// Cor da base do mapa (a mesma do fundo da página): o mapa vai até a borda
-/// inferior, sob a barra de gestos, sem faixa do fundo padrão das telas.
-Color _mapBaseColor(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-        ? kMapNavy
-        : const Color(0xFFEFF6FF);
-
 /// Ícones da barra de status: claros sobre o mapa escuro, escuros sobre o
 /// claro (carga, erro e mapa pronto).
 SystemUiOverlayStyle _statusStyle({required bool darkSurface}) =>
@@ -52,8 +46,34 @@ ConstellationNotice _refreshNotice(VoidCallback retry) => ConstellationNotice(
       onAction: retry,
     );
 
-bool _mapIsDark(BuildContext context, {required bool patientView}) =>
-    !patientView || Theme.of(context).brightness == Brightness.dark;
+/// Aparência do mapa: a escolha da conta. Sem escolha, a equipe fica no azul
+/// escuro e o paciente segue o tema do app.
+MapPalette _palette(BuildContext context, WidgetRef ref,
+    {required bool patientView}) {
+  final choice = ref.watch(visualThemeProvider);
+  final dark = choice != null
+      ? choice == Brightness.dark
+      : !patientView || Theme.of(context).brightness == Brightness.dark;
+  return MapPalette.of(dark: dark);
+}
+
+/// Cor da página, sob a barra de gestos. Sem escolha segue o tema do app, como
+/// sempre; com escolha acompanha o mapa.
+Color _baseColor(BuildContext context, WidgetRef ref, MapPalette palette) =>
+    ref.watch(visualThemeProvider) != null
+        ? palette.base
+        : MapPalette.of(dark: Theme.of(context).brightness == Brightness.dark)
+            .base;
+
+/// Botão sol/lua: mostra o tema em uso e troca para o outro.
+ConstellationTopAction _themeAction(WidgetRef ref, bool dark) =>
+    ConstellationTopAction(
+      icon: dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+      label: 'Tema do mapa: ${dark ? 'escuro' : 'claro'}',
+      onTap: () => ref
+          .read(visualThemeProvider.notifier)
+          .choose(dark ? Brightness.light : Brightness.dark),
+    );
 
 /// Mapa da paciente: só recebe o recorte [PatientMentalMapView].
 class PatientMentalMapPage extends ConsumerWidget {
@@ -77,23 +97,27 @@ class PatientMentalMapPage extends ConsumerWidget {
       );
     }
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: _statusStyle(
-          darkSurface: _mapIsDark(context, patientView: true)),
-      child: AppCanopyScaffold(
-        safeAreaBottom: false,
-        backgroundColor: _mapBaseColor(context),
-        body: MapEntryGate<PatientMentalMapView>(
-          async: async,
-          patientView: true,
-          onRetry: retry,
-          builder: (context, view) => RefreshIndicator(
-            onRefresh: () => refreshPatientMentalMap(ref),
-            child: _MentalMapBody(
-              tree: view.tree,
-              center: view.center,
-              role: ProfileRole.patient,
-              notice: view.refreshFailed ? _refreshNotice(retry) : null,
+    final palette = _palette(context, ref, patientView: true);
+    return MapLook(
+      palette: palette,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: _statusStyle(darkSurface: palette.dark),
+        child: AppCanopyScaffold(
+          safeAreaBottom: false,
+          backgroundColor: _baseColor(context, ref, palette),
+          body: MapEntryGate<PatientMentalMapView>(
+            async: async,
+            patientView: true,
+            onRetry: retry,
+            builder: (context, view) => RefreshIndicator(
+              onRefresh: () => refreshPatientMentalMap(ref),
+              child: _MentalMapBody(
+                tree: view.tree,
+                center: view.center,
+                role: ProfileRole.patient,
+                themeAction: _themeAction(ref, palette.dark),
+                notice: view.refreshFailed ? _refreshNotice(retry) : null,
+              ),
             ),
           ),
         ),
@@ -138,41 +162,44 @@ class StaffPatientMentalMapPage extends ConsumerWidget {
     final refreshFailed =
         mapAsync.hasValue && mapAsync.hasError && !mapAsync.isLoading;
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: _statusStyle(
-          darkSurface:
-              _mapIsDark(context, patientView: role == ProfileRole.patient)),
-      child: AppCanopyScaffold(
-        safeAreaBottom: false,
-        backgroundColor: _mapBaseColor(context),
-        body: MapEntryGate<MentalMapData>(
-          async: mapAsync,
-          patientView: role == ProfileRole.patient,
-          onRetry: retry,
-          builder: (context, data) => RefreshIndicator(
-            onRefresh: () async {
-              retry();
-              try {
-                await ref.read(staffMentalMapProvider(ctx).future);
-              } catch (_) {
-                // quem conta a falha é o aviso do mapa
-              }
-            },
-            child: _MentalMapBody(
-              tree: buildMentalMapTree(data, role: role),
-              center: data.caseMap.center,
-              caseNodes: data.caseMap.allNodes,
-              badges: [
-                ConstellationBadge(
-                    data.hasRelevantData ? 'Em construção' : 'Inicial'),
-                ConstellationBadge(
-                    '${data.questionnaires.length} questionário(s)'),
-                ConstellationBadge(
-                    '${data.therapyPlan.activeGoals.length} meta(s)'),
-              ],
-              role: role,
-              patientId: patientId,
-              notice: refreshFailed ? _refreshNotice(retry) : null,
+    final palette = _palette(context, ref, patientView: false);
+    return MapLook(
+      palette: palette,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: _statusStyle(darkSurface: palette.dark),
+        child: AppCanopyScaffold(
+          safeAreaBottom: false,
+          backgroundColor: _baseColor(context, ref, palette),
+          body: MapEntryGate<MentalMapData>(
+            async: mapAsync,
+            patientView: role == ProfileRole.patient,
+            onRetry: retry,
+            builder: (context, data) => RefreshIndicator(
+              onRefresh: () async {
+                retry();
+                try {
+                  await ref.read(staffMentalMapProvider(ctx).future);
+                } catch (_) {
+                  // quem conta a falha é o aviso do mapa
+                }
+              },
+              child: _MentalMapBody(
+                tree: buildMentalMapTree(data, role: role),
+                center: data.caseMap.center,
+                caseNodes: data.caseMap.allNodes,
+                badges: [
+                  ConstellationBadge(
+                      data.hasRelevantData ? 'Em construção' : 'Inicial'),
+                  ConstellationBadge(
+                      '${data.questionnaires.length} questionário(s)'),
+                  ConstellationBadge(
+                      '${data.therapyPlan.activeGoals.length} meta(s)'),
+                ],
+                role: role,
+                patientId: patientId,
+                themeAction: _themeAction(ref, palette.dark),
+                notice: refreshFailed ? _refreshNotice(retry) : null,
+              ),
             ),
           ),
         ),
@@ -187,6 +214,7 @@ class _MentalMapBody extends ConsumerStatefulWidget {
     required this.tree,
     required this.center,
     required this.role,
+    required this.themeAction,
     this.caseNodes = const [],
     this.badges = const [],
     this.patientId,
@@ -202,6 +230,7 @@ class _MentalMapBody extends ConsumerStatefulWidget {
   final ProfileRole role;
   final String? patientId;
   final ConstellationNotice? notice;
+  final ConstellationTopAction themeAction;
 
   @override
   ConsumerState<_MentalMapBody> createState() => _MentalMapBodyState();
@@ -219,9 +248,9 @@ class _MentalMapBodyState extends ConsumerState<_MentalMapBody> {
   @override
   Widget build(BuildContext context) {
     final patientView = role == ProfileRole.patient;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return ColoredBox(
-      color: dark ? kMapNavy : const Color(0xFFEFF6FF),
+      color: _baseColor(
+          context, ref, MapLook.resolve(context, patient: patientView)),
       child: ListView(
         padding: EdgeInsets.zero,
         physics: const AlwaysScrollableScrollPhysics(),
@@ -237,6 +266,7 @@ class _MentalMapBodyState extends ConsumerState<_MentalMapBody> {
             layer: _layer,
             onLayerChanged: (l) => setState(() => _layer = l),
             topAction: _topAction(context),
+            themeAction: widget.themeAction,
             notice: widget.notice,
           ),
         ],

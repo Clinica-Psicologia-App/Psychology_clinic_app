@@ -238,15 +238,13 @@ class _MapEntryGateState<T extends Object> extends State<MapEntryGate<T>>
   }
 
   Widget _overlay(BuildContext context) {
-    final dark =
-        !widget.patientView || Theme.of(context).brightness == Brightness.dark;
+    final palette = MapLook.resolve(context, patient: widget.patientView);
+    final dark = palette.dark;
     final ink = dark ? kMapInkDark : const Color(0xFF0D1B3D);
     final inset = MediaQuery.paddingOf(context).top;
     final width = MediaQuery.sizeOf(context).width;
     final cy = kConstellationCenterY + inset;
-    final colors = dark
-        ? const [kMapNavy, kMapNavy2, kMapNavy]
-        : const [Color(0xFFFFFFFF), Color(0xFFF0F9FF), Color(0xFFEFF6FF)];
+    final colors = palette.gradient;
     final error = _phase == _Phase.error;
     final exiting = _phase == _Phase.exiting;
 

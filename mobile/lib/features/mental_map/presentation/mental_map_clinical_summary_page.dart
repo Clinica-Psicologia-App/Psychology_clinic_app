@@ -2,16 +2,20 @@
 // psicóloga (síntese do caso, aviso e situação da revisão), com os mesmos
 // widgets e textos.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_exception.dart';
 import '../../../core/errors/error_mapper.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/mental_map_theme_preference.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../profile/domain/profile_role.dart';
 import '../providers/mental_map_providers.dart';
+import 'widgets/glass/map_night.dart';
 import 'widgets/mental_map_widgets.dart';
 
 /// Recusa das páginas da equipe: sem pedir nenhum dado.
@@ -67,6 +71,34 @@ class MentalMapRefusedPage extends StatelessWidget {
   }
 }
 
+/// A página no tema que a conta escolheu para o mapa (azul da equipe).
+class _MapThemed extends StatelessWidget {
+  const _MapThemed({required this.dark, required this.child});
+
+  final bool dark;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = MapPalette.of(dark: dark);
+    final base = dark ? mapNightTheme(AppTheme.dark) : AppTheme.light;
+    return Theme(
+      data: base.copyWith(
+        colorScheme:
+            base.colorScheme.copyWith(surfaceContainerLow: palette.base),
+        scaffoldBackgroundColor: palette.base,
+        appBarTheme: base.appBarTheme.copyWith(
+          backgroundColor: palette.base,
+          foregroundColor: base.colorScheme.onSurface,
+          systemOverlayStyle:
+              dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        ),
+      ),
+      child: MapNight(dark: dark, child: child),
+    );
+  }
+}
+
 class MentalMapClinicalSummaryPage extends ConsumerWidget {
   const MentalMapClinicalSummaryPage({
     super.key,
@@ -91,7 +123,8 @@ class MentalMapClinicalSummaryPage extends ConsumerWidget {
     }
 
     final ctx = StaffMentalMapContext(role: role, patientId: patientId);
-    return AppFormScaffold(
+    final choice = ref.watch(visualThemeProvider);
+    final page = AppFormScaffold(
       title: title,
       body: AsyncStateBody(
         asyncValue: ref.watch(staffMentalMapProvider(ctx)),
@@ -108,5 +141,9 @@ class MentalMapClinicalSummaryPage extends ConsumerWidget {
         ),
       ),
     );
+    // Sem escolha, a síntese continua seguindo o tema do app.
+    return choice == null
+        ? page
+        : _MapThemed(dark: choice == Brightness.dark, child: page);
   }
 }

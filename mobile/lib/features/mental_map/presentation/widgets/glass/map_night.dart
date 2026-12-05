@@ -22,6 +22,66 @@ const Color kMapInkDark = Color(0xFFEDF1FA);
 const Color kMapInk2Dark = Color(0xFFB0BDD5);
 const Color kMapInk3Dark = Color(0xFF8E9DB8);
 
+/// Cores de fundo do mapa: o azul, em claro e escuro, para equipe e paciente.
+class MapPalette {
+  const MapPalette._({
+    required this.dark,
+    required this.gradient,
+    required this.base,
+    required this.veil,
+    required this.panel,
+  });
+
+  final bool dark;
+
+  /// Fundo do palco e da carga: topo, meio e base.
+  final List<Color> gradient;
+
+  /// Cor da página, sob a barra de gestos.
+  final Color base;
+
+  /// Véu atrás do bloco de baixo.
+  final Color veil;
+
+  /// Caixa do aviso de atualização.
+  final Color panel;
+
+  static const blueLight = MapPalette._(
+    dark: false,
+    gradient: [Color(0xFFFFFFFF), Color(0xFFF0F9FF), Color(0xFFEFF6FF)],
+    base: Color(0xFFEFF6FF),
+    veil: Color(0xFFF0F9FF),
+    panel: Colors.white,
+  );
+
+  static const blueDark = MapPalette._(
+    dark: true,
+    gradient: [kMapNavy, kMapNavy2, kMapNavy],
+    base: kMapNavy,
+    veil: kMapNavy,
+    panel: Color(0xFF1B2A52),
+  );
+
+  static MapPalette of({required bool dark}) => dark ? blueDark : blueLight;
+}
+
+/// Aparência já resolvida da tela do mapa (escolha da conta ou padrão).
+class MapLook extends InheritedWidget {
+  const MapLook({super.key, required this.palette, required super.child});
+
+  final MapPalette palette;
+
+  /// Sem escopo (palco ou carga usados sozinhos): equipe sempre no azul
+  /// escuro; paciente segue o tema do app.
+  static MapPalette resolve(BuildContext context, {required bool patient}) =>
+      context.dependOnInheritedWidgetOfExactType<MapLook>()?.palette ??
+      MapPalette.of(
+          dark: !patient || Theme.of(context).brightness == Brightness.dark);
+
+  @override
+  bool updateShouldNotify(MapLook old) => old.palette != palette;
+}
+
 /// Informa aos widgets do mapa se estão sobre o fundo noturno.
 class MapNight extends InheritedWidget {
   const MapNight({super.key, required this.dark, required super.child});

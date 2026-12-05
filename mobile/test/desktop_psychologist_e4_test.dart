@@ -143,11 +143,18 @@ Future<void> _settle(WidgetTester tester, [int n = 8]) async {
 String _location() =>
     _router.routerDelegate.currentConfiguration.last.matchedLocation;
 
-bool _isDesktop() => find.byType(DesktopFormBody).evaluate().isNotEmpty;
+bool _isDesktop() =>
+    find.byType(DesktopFormBody).evaluate().isNotEmpty ||
+    // "Novo paciente" tem o próprio pé na tela larga.
+    find
+        .byKey(const ValueKey('create-patient-dock-wide'))
+        .evaluate()
+        .isNotEmpty;
 
-/// O campo de [label], com rótulo dentro (celular) ou acima (desktop).
+/// O campo de [label], com rótulo dentro (celular e "Novo paciente") ou acima
+/// (os outros formulários do desktop).
 Finder _field(String label, [Type type = TextFormField]) {
-  if (_isDesktop()) {
+  if (find.widgetWithText(DaLabeled, label).evaluate().isNotEmpty) {
     return find.descendant(
         of: find.widgetWithText(DaLabeled, label), matching: find.byType(type));
   }
@@ -337,9 +344,9 @@ void main() {
       final email = tester.getTopLeft(find.text('E-mail de login *'));
       expect(email.dy, name.dy);
       expect(email.dx, greaterThan(name.dx + 300));
-      // Rótulo acima do campo.
-      expect(tester.getTopLeft(_field('Nome completo *')).dy,
-          greaterThan(name.dy));
+      // Rótulo dentro da caixa.
+      expect(
+          tester.getRect(_field('Nome completo *')).contains(name), isTrue);
       for (final label in _profile) {
         expect(find.text(label), findsNothing, reason: label);
       }

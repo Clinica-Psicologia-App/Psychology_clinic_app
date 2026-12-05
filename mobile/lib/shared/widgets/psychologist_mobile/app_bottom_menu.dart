@@ -58,6 +58,14 @@ class AppBottomMenuItem {
   final String? semanticsLabel;
 }
 
+/// A ação elevada no meio do menu. Não é um destino: nunca fica marcada.
+class AppBottomMenuAction {
+  const AppBottomMenuAction({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+}
+
 // Medidas do protótipo (altura 56).
 const double _height = 56;
 const double _iconScale = 0.82;
@@ -69,6 +77,11 @@ const double _maxTextScale = 1.3;
 const double _radius = 14;
 const double _badgeTop = 3;
 const double _badgeLeft = 9;
+
+// Botão elevado: círculo turquesa com um anel claro, meio encaixado na borda.
+const double _actionSize = 60;
+const double _actionRing = 4;
+const double _actionCenterY = 7;
 
 /// Quanto os anéis da troca podem passar da borda de cima.
 const double _reach = 20;
@@ -211,9 +224,13 @@ class _Change {
   }
 }
 
-/// Centro da constelação do destino [i] numa barra de largura [width].
-Offset _center(int i, int count, double width) =>
-    Offset(width * (i + .5) / count, _iconCenterY);
+/// Centro da constelação do destino [i] numa barra de largura [width]. [gap] é
+/// a posição reservada para a ação do meio, quando há uma.
+Offset _center(int i, int count, double width, int? gap) {
+  final slot = gap != null && i >= gap ? i + 1 : i;
+  final slots = gap == null ? count : count + 1;
+  return Offset(width * (slot + .5) / slots, _iconCenterY);
+}
 
 /// Menu inferior: fundo claro, um ícone em constelação por destino e, na
 /// troca, o ícone novo respira uma vez com um halo e dois anéis suaves. O
@@ -226,11 +243,16 @@ class AppBottomMenu extends StatefulWidget {
     required this.items,
     required this.selected,
     required this.onSelected,
+    this.onMiddleTap,
   });
 
   final List<AppBottomMenuItem> items;
   final int selected;
   final ValueChanged<int> onSelected;
+
+  /// Reserva um lugar no meio, entre os destinos, para a ação elevada
+  /// ([AppBottomActionMenu]); tocar nele chama isto.
+  final VoidCallback? onMiddleTap;
 
   /// Duração da respiração.
   static const duration = Duration(milliseconds: 950);
@@ -301,6 +323,8 @@ class _AppBottomMenuState extends State<AppBottomMenu>
   @override
   Widget build(BuildContext context) {
     final palette = _Palette.of(Theme.of(context));
+    final middle = widget.onMiddleTap;
+    final gap = middle == null ? null : widget.items.length ~/ 2;
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: _maxTextScale,
       child: Builder(
@@ -348,6 +372,7 @@ class _AppBottomMenuState extends State<AppBottomMenu>
                                   item.constellation,
                               ],
                               palette: palette,
+                              gap: gap,
                             ),
                           ),
                         ),
@@ -360,7 +385,16 @@ class _AppBottomMenuState extends State<AppBottomMenu>
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (final (i, item) in widget.items.indexed)
+                            for (final (i, item) in widget.items.indexed) ...[
+                              if (i == gap)
+                                Expanded(
+                                  // O leitor de tela fica com o botão elevado.
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    excludeFromSemantics: true,
+                                    onTap: middle,
+                                  ),
+                                ),
                               Expanded(
                                 child: _Destination(
                                   item: item,
@@ -369,6 +403,7 @@ class _AppBottomMenuState extends State<AppBottomMenu>
                                   onTap: () => widget.onSelected(i),
                                 ),
                               ),
+                            ],
                           ],
                         ),
                       ),
@@ -410,13 +445,7 @@ class _DestinationState extends State<_Destination> {
     final item = widget.item;
     final palette = widget.palette;
     final on = widget.selected;
-    final style = Theme.of(context).textTheme.labelSmall!.copyWith(
-          fontSize: _labelSize,
-          height: _labelLine / _labelSize,
-          letterSpacing: .2,
-          fontWeight: on ? FontWeight.w700 : FontWeight.w600,
-          color: on ? palette.activeLabel : palette.inactive,
-        );
+    final style = _labelStyle(context, palette, on: on);
 
     return Semantics(
       container: true,
@@ -483,6 +512,214 @@ class _DestinationState extends State<_Destination> {
   }
 }
 
+/// O rótulo de um item do menu, marcado ou não.
+TextStyle _labelStyle(
+  BuildContext context,
+  _Palette palette, {
+  required bool on,
+}) =>
+    Theme.of(context).textTheme.labelSmall!.copyWith(
+          fontSize: _labelSize,
+          height: _labelLine / _labelSize,
+          letterSpacing: .2,
+          fontWeight: on ? FontWeight.w700 : FontWeight.w600,
+          color: on ? palette.activeLabel : palette.inactive,
+        );
+
+/// O menu com uma ação elevada no meio. É mais alto que a barra em [overhang]:
+/// o pedaço do círculo que passa da borda (o resto dessa faixa deixa o toque
+/// passar para a tela).
+class AppBottomActionMenu extends StatelessWidget {
+  const AppBottomActionMenu({
+    super.key,
+    required this.items,
+    required this.selected,
+    required this.onSelected,
+    required this.action,
+  });
+
+  final List<AppBottomMenuItem> items;
+  final int selected;
+  final ValueChanged<int> onSelected;
+  final AppBottomMenuAction action;
+
+  static const double overhang = _actionSize / 2 - _actionCenterY;
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.paddingOf(context).bottom;
+    return Stack(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: overhang),
+          child: AppBottomMenu(
+            items: items,
+            selected: selected,
+            onSelected: onSelected,
+            onMiddleTap: action.onTap,
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: inset,
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: _maxTextScale,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i <= items.length; i++)
+                  Expanded(
+                    child: i == items.length ~/ 2
+                        ? _RaisedAction(action: action)
+                        : const SizedBox(),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RaisedAction extends StatefulWidget {
+  const _RaisedAction({required this.action});
+
+  final AppBottomMenuAction action;
+
+  @override
+  State<_RaisedAction> createState() => _RaisedActionState();
+}
+
+class _RaisedActionState extends State<_RaisedAction> {
+  bool _pressed = false;
+
+  void _press(bool value) => setState(() => _pressed = value);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = _Palette.of(theme);
+    final action = widget.action;
+    // Com "reduzir movimento", o botão fica parado.
+    final animate = AppAnimations.shouldAnimate(context);
+
+    return Semantics(
+      key: const ValueKey('app-bottom-menu-action'),
+      container: true,
+      button: true,
+      label: action.label,
+      onTap: action.onTap,
+      excludeSemantics: true,
+      // Só o círculo e o nome pegam o toque aqui; o resto passa.
+      child: GestureDetector(
+        behavior: HitTestBehavior.deferToChild,
+        excludeFromSemantics: true,
+        onTap: action.onTap,
+        onTapDown: (_) => _press(true),
+        onTapUp: (_) => _press(false),
+        onTapCancel: () => _press(false),
+        child: Stack(
+          children: [
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: AnimatedScale(
+                  scale: _pressed && animate ? .94 : 1,
+                  duration: AppAnimations.resolve(context, AppAnimations.micro),
+                  curve: AppAnimations.standardCurve,
+                  child: Container(
+                    key: const ValueKey('app-bottom-menu-action-circle'),
+                    width: _actionSize,
+                    height: _actionSize,
+                    padding: const EdgeInsets.all(_actionRing),
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.navy.withValues(alpha: .22),
+                          blurRadius: 14,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.turquoise,
+                        shape: BoxShape.circle,
+                      ),
+                      // Escuro sobre turquesa: contraste AA.
+                      child: CustomPaint(painter: _AddPersonPainter()),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 2,
+              right: 2,
+              bottom: _labelBottom,
+              child: Center(
+                // Sem largura, o nome encolhe em vez de cortar.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    action.label,
+                    maxLines: 1,
+                    style: _labelStyle(context, palette, on: false),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Uma pessoa e um "+", em traço (grade de 24).
+class _AddPersonPainter extends CustomPainter {
+  const _AddPersonPainter();
+
+  static const double _icon = 30;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..save()
+      ..translate((size.width - _icon) / 2, (size.height - _icon) / 2)
+      ..scale(_icon / 24);
+    final path = Path()
+      ..addOval(Rect.fromCircle(center: const Offset(10, 7.5), radius: 4))
+      ..moveTo(2.5, 20)
+      ..arcToPoint(const Offset(15.7, 15.1), radius: const Radius.circular(7.5))
+      ..moveTo(19, 13.5)
+      ..lineTo(19, 19.5)
+      ..moveTo(16, 16.5)
+      ..lineTo(22, 16.5);
+    canvas
+      ..drawPath(
+        path,
+        Paint()
+          ..color = AppColors.navy
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_AddPersonPainter old) => false;
+}
+
 class _Badge extends StatelessWidget {
   const _Badge({required this.count, required this.ring});
 
@@ -526,12 +763,14 @@ class _ConstellationPainter extends CustomPainter {
     required this.change,
     required this.shapes,
     required this.palette,
+    required this.gap,
   }) : super(repaint: progress);
 
   final Animation<double> progress;
   final _Change change;
   final List<AppConstellation> shapes;
   final _Palette palette;
+  final int? gap;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -543,15 +782,16 @@ class _ConstellationPainter extends CustomPainter {
     if (p < 1) {
       final left = 1 - _settled(p);
       for (final echo in change.echoes) {
-        final center = _center(echo.index, shapes.length, size.width);
+        final center = _center(echo.index, shapes.length, size.width, gap);
         _light(canvas, center, echo.p, echo.strength * left);
       }
       if (change.start != null) {
-        _light(canvas, _center(change.to, shapes.length, size.width), p, 1);
+        _light(
+            canvas, _center(change.to, shapes.length, size.width, gap), p, 1);
       }
     }
     for (final (i, shape) in shapes.indexed) {
-      final center = _center(i, shapes.length, size.width);
+      final center = _center(i, shapes.length, size.width, gap);
       _icon(canvas, center, shape, change.look(i, p));
     }
   }
@@ -647,5 +887,6 @@ class _ConstellationPainter extends CustomPainter {
   bool shouldRepaint(_ConstellationPainter old) =>
       old.change != change ||
       old.palette.surface != palette.surface ||
-      old.shapes.length != shapes.length;
+      old.shapes.length != shapes.length ||
+      old.gap != gap;
 }

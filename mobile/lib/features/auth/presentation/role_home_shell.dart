@@ -22,6 +22,7 @@ import '../../../shared/widgets/clinical_module_card.dart';
 import '../../../shared/widgets/desktop_admin/desktop_admin_home.dart';
 import '../../../shared/widgets/desktop_admin/desktop_admin_kit.dart';
 import '../../../shared/widgets/desktop_psychologist/desktop_psychologist_home.dart';
+import '../../../shared/widgets/psychologist_mobile/app_bottom_menu.dart';
 import '../../../shared/widgets/psychologist_mobile/psychologist_mobile_shell.dart';
 import '../../../shared/widgets/responsive_content.dart';
 import '../../clinic_entitlements/domain/clinic_feature_entitlement.dart';
@@ -57,6 +58,7 @@ import '../../therapy_goals/presentation/therapy_goal_routes.dart';
 import '../../therapy_goals/providers/therapy_goals_providers.dart';
 import '../providers/auth_providers.dart';
 import 'widgets/home_library_section.dart';
+import 'widgets/home_notifications_card.dart';
 import '../../../shared/widgets/brand_loading.dart';
 
 /// Acentos por finalidade no workspace.
@@ -124,22 +126,7 @@ class RoleHomeShell extends ConsumerWidget {
     );
 
     if (desktop) return body;
-    final scaffold = AppCanopyScaffold(
-      body: body,
-      // Psicóloga no celular: cadastrar fica sempre à mão no início.
-      floatingActionButton: role == ProfileRole.psychologist &&
-              !AppBreakpoints.isWide(context)
-          ? FloatingActionButton.extended(
-              backgroundColor: AppColors.turquoise,
-              foregroundColor: Colors.white,
-              onPressed: () => context.push(
-                PatientRoutes.create(ProfileRole.psychologist),
-              ),
-              icon: const Icon(Icons.person_add_alt_1_outlined),
-              label: const Text('Novo paciente'),
-            )
-          : null,
-    );
+    final scaffold = AppCanopyScaffold(body: body);
     // O início da psicóloga é tela de primeiro nível: guarda o lugar do menu.
     return role == ProfileRole.psychologist
         ? PsychologistMenuSpace(child: scaffold)
@@ -242,7 +229,7 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
           id: 'pacientes',
           text: desktop
               ? 'Em Meus pacientes ficam a lista, os convites e o cadastro de novos pacientes, com detalhes clínicos e plano terapêutico.'
-              : 'Em Meus pacientes aparecem até três, com quem precisa de atenção primeiro. Toque em um para abrir a ficha, ou em Ver todos para a lista completa.',
+              : 'Em Meus pacientes, toque em um para abrir a ficha, ou em Ver todos para a lista completa.',
           pose: MascotPose.point,
           targetKey: _patientsCardKey,
         ),
@@ -258,7 +245,7 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
           const CoachStep(
             id: 'barra',
             text:
-                'Na barra de baixo ficam o Início e os Convites. A Biblioteca, com os questionários e os recursos terapêuticos, está no fim do Início. Para cadastrar, toque em Novo paciente.',
+                'Na barra de baixo ficam o Início e os Convites. Para cadastrar, toque em Novo paciente.',
             pose: MascotPose.celebrate,
           ),
       ],
@@ -320,6 +307,10 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
             onHelpTap: _replayTour,
           );
 
+    if (widget.role == ProfileRole.psychologist) {
+      return _psychologistPhoneBody(context, header);
+    }
+
     final content = ResponsiveContent(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -331,10 +322,6 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.role == ProfileRole.psychologist)
-              _PsychologistWorkspace(
-                patientsSectionKey: _patientsCardKey,
-              ),
             if (widget.role == ProfileRole.patient) ...[
               const MotionReveal(
                 delay: Duration(milliseconds: 40),
@@ -483,41 +470,35 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
       ],
     );
   }
-}
 
-/// Corpo do início da psicóloga no celular: notificações, os pacientes em
-/// destaque e, no fim, a Biblioteca.
-class _PsychologistWorkspace extends ConsumerWidget {
-  const _PsychologistWorkspace({required this.patientsSectionKey});
-
-  final GlobalKey patientsSectionKey;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  /// Início da psicóloga no celular: notificações e Meus pacientes.
+  Widget _psychologistPhoneBody(BuildContext context, Widget header) {
     final patients = ref.watch(patientsListProvider).valueOrNull;
     final invitations = ref.watch(patientInvitationsListProvider).valueOrNull;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _PsychologistAlertsCard(),
-        KeyedSubtree(
-          key: patientsSectionKey,
-          child: MotionReveal(
-            delay: const Duration(milliseconds: 80),
-            child: HomePatientsSection(
-              summary: _patientsMenuSubtitle(patients, invitations),
-            ),
+    final side =
+        AppBreakpoints.isCompact(context) ? AppSpacing.md : AppSpacing.xl;
+    // Fundo liso: o título preso dos pacientes é opaco e, sobre as manchas do
+    // fundo geral, deixaria uma borda reta no meio delas.
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      child: CustomScrollView(
+        slivers: [
+          SliverAppHeader(header: header),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(side, 10, side, 0),
+            sliver: const SliverToBoxAdapter(child: _PsychologistAlerts()),
           ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        const MotionReveal(
-          delay: Duration(milliseconds: 280),
-          child: HomeLibrarySection(),
-        ),
-        // Folga para o botão "Novo paciente" não cobrir o último cartão.
-        const SizedBox(height: 72),
-      ],
+          HomePatientsSection(
+            summary: _patientsMenuSubtitle(patients, invitations),
+            headerKey: _patientsCardKey,
+            sidePadding: side,
+          ),
+          // Respiro para o botão do meio do menu não cobrir o último cartão.
+          const SliverToBoxAdapter(
+            child: SizedBox(height: AppBottomActionMenu.overhang),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -698,140 +679,20 @@ class _HomeMenuItem {
   final VoidCallback onTap;
 }
 
-class _PsychologistAlertsCard extends ConsumerWidget {
-  const _PsychologistAlertsCard();
+class _PsychologistAlerts extends ConsumerWidget {
+  const _PsychologistAlerts();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final alertsAsync = ref.watch(psychologistAlertsProvider);
-
-    return alertsAsync.when(
-      loading: () => const SizedBox.shrink(),
-      error: (_, __) => const SizedBox.shrink(),
-      data: (alerts) {
-        if (alerts.isEmpty) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-          child: _AlertsPanel(alerts: alerts),
-        );
+    final alerts = ref.watch(psychologistAlertsProvider).valueOrNull;
+    if (alerts == null || alerts.isEmpty) return const SizedBox.shrink();
+    return HomeNotificationsCard(
+      alerts: alerts,
+      styleOf: (kind) {
+        final style = _alertStyle(kind);
+        return (icon: style.icon, accent: style.fg);
       },
-    );
-  }
-}
-
-class _AlertsPanel extends StatefulWidget {
-  const _AlertsPanel({required this.alerts});
-
-  final List<PsychologistAlert> alerts;
-
-  @override
-  State<_AlertsPanel> createState() => _AlertsPanelState();
-}
-
-class _AlertsPanelState extends State<_AlertsPanel> {
-  static const _initialCount = 3;
-  bool _expanded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final alerts = widget.alerts;
-    final hasMore = alerts.length > _initialCount;
-    final visible = _expanded ? alerts : alerts.take(_initialCount).toList();
-
-    return ClayCard(
-      accentColor: AppColors.warning,
-      shape: RoundedRectangleBorder(borderRadius: AppRadius.xlAll),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.md,
-              AppSpacing.md,
-              AppSpacing.xs,
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.notifications_outlined,
-                  size: 17,
-                  color: AppColors.warning,
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Text(
-                  'Notificações',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: theme.colorScheme.onSurface,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.warning.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '${alerts.length}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: AppColors.warning,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          for (final alert in visible) ...[
-            Divider(height: 1, thickness: 0.5, color: Theme.of(context).colorScheme.outline),
-            _AlertRow(alert: alert),
-          ],
-          if (hasMore) ...[
-            Divider(height: 1, thickness: 0.5, color: Theme.of(context).colorScheme.outline),
-            InkWell(
-              onTap: () => setState(() => _expanded = !_expanded),
-              borderRadius: const BorderRadius.only(
-                bottomLeft: Radius.circular(AppRadius.xl),
-                bottomRight: Radius.circular(AppRadius.xl),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.lg,
-                  vertical: AppSpacing.sm,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      _expanded
-                          ? 'Mostrar menos'
-                          : 'Ver todas (${alerts.length})',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: AppColors.warning,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      _expanded
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
-                      size: 16,
-                      color: AppColors.warning,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
+      onOpen: (alert) => _openAlert(context, alert),
     );
   }
 }
@@ -874,102 +735,6 @@ class _AlertsPanelState extends State<_AlertsPanel> {
         fg: AppColors.turquoise,
         bg: AppColors.turquoise.withValues(alpha: 0.12),
       );
-  }
-}
-
-class _AlertRow extends StatelessWidget {
-  const _AlertRow({required this.alert});
-
-  final PsychologistAlert alert;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = _alertStyle(alert.kind);
-    final theme = Theme.of(context);
-
-    return Semantics(
-      // A leitura visual divide nome, subtítulo e prazo em três textos; o
-      // leitor de tela continua ouvindo a frase completa de uma vez.
-      // `excludeSemantics` impede que os textos dos filhos vazem e se
-      // concatenem com este rótulo. A ação de toque vive no próprio nó (o
-      // `excludeSemantics` descartaria a do InkWell): sem ela, o nó não é
-      // focável e é mesclado ao conteúdo vizinho pelo leitor de tela.
-      label: alert.message,
-      excludeSemantics: true,
-      button: true,
-      onTap: () => _openAlert(context, alert),
-      child: InkWell(
-        onTap: () => _openAlert(context, alert),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.lg,
-            vertical: 10,
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: style.bg,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(style.icon, size: 15, color: style.fg),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      alert.patientName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface,
-                        fontWeight: FontWeight.w600,
-                        height: 1.3,
-                      ),
-                    ),
-                    Text(
-                      alert.subtitleLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: style.bg,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  alert.pillLabel,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: style.fg,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 11,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }
 
@@ -2057,7 +1822,9 @@ class _ProfileHeader extends ConsumerWidget implements AppHeaderSource {
         pillLabel: 'Profissional',
         actions: [
           AppHeaderAction(
-            label: 'Rever tutorial',
+            label: profile.role == ProfileRole.psychologist
+                ? 'Ajuda'
+                : 'Rever tutorial',
             icon: Icons.help_outline_rounded,
             onPressed: onHelpTap,
           ),

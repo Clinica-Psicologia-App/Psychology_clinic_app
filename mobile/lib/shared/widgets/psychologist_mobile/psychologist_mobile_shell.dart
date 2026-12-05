@@ -5,14 +5,15 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_animations.dart';
 import '../../../features/patient_invitations/presentation/patient_invitation_routes.dart';
 import '../../../features/patient_invitations/providers/patient_invitations_providers.dart';
+import '../../../features/patients/presentation/patient_routes.dart';
 import '../../../features/profile/domain/profile_role.dart';
 import '../desktop_psychologist/desktop_psychologist_shell.dart';
 import 'app_bottom_menu.dart';
 
 const _role = ProfileRole.psychologist;
 
-/// Os dois destinos do menu inferior (celular). Pacientes abre por "Ver
-/// todos" e a Biblioteca fica no fim do início.
+/// Os dois destinos do menu inferior (celular); no meio, a ação "Novo
+/// paciente". Pacientes abre por "Ver todos".
 List<String> get _destinations => [
       kPsychologistHomeLocation,
       PatientInvitationRoutes.list(_role),
@@ -204,8 +205,11 @@ class PsychologistMenuSpace extends StatelessWidget {
     final height =
         context.dependOnInheritedWidgetOfExactType<_MenuScope>()?.height ?? 0;
     final media = MediaQuery.of(context);
+    final theme = Theme.of(context);
+    // O botão do meio passa da borda do menu: o aviso sobe acima dele.
+    final raised = height == 0 ? 0.0 : AppBottomActionMenu.overhang;
     return ColoredBox(
-      color: Theme.of(context).scaffoldBackgroundColor,
+      color: theme.scaffoldBackgroundColor,
       child: Column(
         children: [
           Expanded(
@@ -214,7 +218,14 @@ class PsychologistMenuSpace extends StatelessWidget {
               data: height == 0
                   ? media
                   : media.removePadding(removeBottom: true),
-              child: child,
+              child: Theme(
+                data: theme.copyWith(
+                  snackBarTheme: theme.snackBarTheme.copyWith(
+                    insetPadding: EdgeInsets.fromLTRB(15, 5, 15, 10 + raised),
+                  ),
+                ),
+                child: child,
+              ),
             ),
           ),
           SizedBox(height: height),
@@ -241,9 +252,13 @@ class _Menu extends ConsumerWidget {
             .length ??
         0;
 
-    return AppBottomMenu(
+    return AppBottomActionMenu(
       selected: selected,
       onSelected: onSelected,
+      action: AppBottomMenuAction(
+        label: 'Novo paciente',
+        onTap: () => GoRouter.of(context).push(PatientRoutes.create(_role)),
+      ),
       items: [
         const AppBottomMenuItem(
           label: 'Início',

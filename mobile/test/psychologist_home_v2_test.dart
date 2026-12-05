@@ -1,12 +1,10 @@
-// H2/H4: início da psicóloga V2 no celular — menu inferior (Início e
-// Convites), "Novo paciente", pacientes em destaque, a seção e a tela
-// Biblioteca.
+// H2/H4: início da psicóloga no celular — menu inferior (Início e Convites),
+// "Novo paciente", Meus pacientes e a tela Biblioteca.
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,7 +44,8 @@ late GoRouter _router;
 
 final _bar = find.byType(AppBottomMenu);
 final _shortcuts = find.byType(HomeLibrarySection);
-final _fab = find.byType(FloatingActionButton);
+/// "Novo paciente", no meio do menu inferior.
+final _fab = find.byKey(const ValueKey('app-bottom-menu-action'));
 final _section = find.byType(HomePatientsSection);
 
 Finder _inBar(String text) =>
@@ -293,9 +292,9 @@ void main() {
   });
 
   group('início no celular', () {
-    testWidgets('notificações, 3 destaques na ordem, sem o card antigo',
+    testWidgets('notificações, todos os ativos na ordem, sem o card antigo',
         (tester) async {
-      await _pump(tester);
+      await _pump(tester, size: const Size(390, 1600));
       expect(find.text('Notificações'), findsOneWidget);
       expect(_inSection('Meus pacientes'), findsOneWidget);
       expect(_inSection('5 pacientes · 1 convite'), findsOneWidget);
@@ -303,21 +302,27 @@ void main() {
       expect(find.textContaining('questionários liberados'), findsNothing);
 
       // Clara (40 dias) e Tiago (resultado a liberar) têm alerta; depois,
-      // Marina, que fez check-in há 3 h.
-      final names = ['Clara Teste', 'Tiago Fictício', 'Marina Exemplo'];
+      // Marina, que fez check-in há 3 h, e o resto por nome.
+      final names = [
+        'Clara Teste',
+        'Tiago Fictício',
+        'Marina Exemplo',
+        'Beatriz Amostra',
+        'Rafael Modelo',
+      ];
       final tops = [
         for (final name in names) tester.getTopLeft(_inSection(name)).dy,
       ];
       expect(tops, [...tops]..sort());
-      expect(_inSection('Beatriz Amostra'), findsNothing);
       expect(_inSection('Sofia Simulada'), findsNothing);
       expect(_inSection('40 dias sem check-in'), findsOneWidget);
       expect(_inSection('Resultado a liberar'), findsOneWidget);
       // Marina fez check-in há 3 h.
       expect(_inSection('Check-in hoje'), findsOneWidget);
-      expect(_inSection('Sem check-ins ainda'), findsNothing);
+      // Beatriz e Rafael não têm aviso de check-in.
+      expect(_inSection('Sem check-ins ainda'), findsNWidgets(2));
       expect(_inSection('Atenção'), findsNWidgets(2));
-      expect(_inSection('Em dia'), findsOneWidget);
+      expect(_inSection('Em dia'), findsNothing);
       // O número do anel é o da lista.
       expect(_inSection('17'), findsOneWidget);
       expect(_inSection('100'), findsOneWidget);
@@ -338,6 +343,7 @@ void main() {
           patientId: id);
       await _pump(
         tester,
+        size: const Size(390, 1200),
         pendingRelease: const {'c'},
         patients: () async => const [
           // Agora, no limite arredondado, sem aviso, com motivo e sem app.
@@ -396,8 +402,8 @@ void main() {
       await tester.drag(
           find.byType(CustomScrollView).first, const Offset(0, -3000));
       await _settle(tester);
-      expect(tester.getRect(_shortcuts).bottom,
-          lessThanOrEqualTo(tester.getRect(_fab).top));
+      expect(tester.getRect(_inSection('Rafael Modelo')).bottom,
+          lessThan(tester.getRect(_fab).top));
     });
 
     testWidgets('carregando, vazio e erro mantêm cabeçalho e navegação',
@@ -435,7 +441,7 @@ void main() {
 
     testWidgets('botão "Novo paciente" abre o cadastro', (tester) async {
       await _pump(tester);
-      expect(find.widgetWithText(FloatingActionButton, 'Novo paciente'),
+      expect(find.descendant(of: _fab, matching: find.text('Novo paciente')),
           findsOneWidget);
       await _tap(tester, _fab);
       expect(_location(), _create);
@@ -468,7 +474,8 @@ void main() {
         expect(_location(), location);
         expect(_selected(tester), index, reason: label);
         expect(_weight(tester, label), FontWeight.w700);
-        expect(_fab, index == 0 ? findsOneWidget : findsNothing);
+        // A ação do meio acompanha o menu, nos dois destinos.
+        expect(_fab, findsOneWidget);
         expect(tester.takeException(), isNull, reason: label);
       }
     });
@@ -562,7 +569,7 @@ void main() {
         expect(_bar, findsNothing, reason: '$width');
         expect(_section, findsNothing, reason: '$width');
         expect(_fab, findsNothing, reason: '$width');
-        // O desktop segue com os dois blocos.
+        // O desktop segue com a Biblioteca.
         expect(_shortcuts, findsOneWidget);
         expect(tester.takeException(), isNull);
       }
@@ -587,80 +594,30 @@ void main() {
     await _settle(tester);
     expect(tester.getSize(_bar).height, plain + 24);
     expect(tester.getRect(_bar).bottom, _phone.height);
-    // O botão continua acima da barra, sem folga dobrada.
-    expect(tester.getRect(_bar).top - tester.getRect(_fab).bottom, 16);
+    // "Novo paciente" acaba na barra, acima da área do aparelho.
+    expect(tester.getRect(_fab).bottom, _phone.height - 24);
   });
 
-  group('Biblioteca no fim do início', () {
-    testWidgets('título, três atalhos e os destinos de sempre',
-        (tester) async {
-      await _pump(tester);
-      expect(_shortcut('Biblioteca'), findsOneWidget);
-      expect(_shortcut('Questionários e recursos'), findsOneWidget);
-      // Depois dos pacientes.
-      expect(tester.getTopLeft(_shortcuts).dy,
-          greaterThan(tester.getBottomLeft(_section).dy));
+  group('Biblioteca fora do início do celular', () {
+    testWidgets('não aparece no celular', (tester) async {
+      for (final size in const [Size(360, 800), Size(767, 900)]) {
+        await _pump(tester, size: size);
+        expect(_shortcuts, findsNothing, reason: '$size');
+        await tester.drag(
+            find.byType(CustomScrollView).first, const Offset(0, -3000));
+        await _settle(tester);
+        expect(_shortcuts, findsNothing, reason: '$size');
+        expect(find.text('Biblioteca'), findsNothing, reason: '$size');
+      }
+    });
 
+    testWidgets('continua no desktop, com os mesmos destinos', (tester) async {
+      await _pump(tester, size: const Size(768, 900));
+      expect(_shortcuts, findsOneWidget);
+      expect(_shortcut('Biblioteca'), findsOneWidget);
       await _tap(tester, _shortcut('Resultados dos questionários'));
       expect(_location(), _patients);
       expect(_extra(), PatientSelectionIntent.results);
-      expect(_bar, findsNothing);
-      _router.pop();
-      await _settle(tester);
-      expect(_location(), _home);
-
-      await _tap(tester, _shortcut('Questionários'));
-      expect(_location(), '/psychologist/questionnaires');
-      _router.pop();
-      await _settle(tester);
-
-      await _tap(tester, _shortcut('Recursos terapêuticos'));
-      expect(_location(), _patients);
-      expect(_extra(), PatientSelectionIntent.therapyResources);
-      _router.pop();
-      await _settle(tester);
-      expect(_bar, findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('lado a lado quando cabe; um por linha com letra grande',
-        (tester) async {
-      const titles = [
-        'Questionários',
-        'Recursos terapêuticos',
-        'Resultados dos questionários',
-      ];
-      List<Offset> corners() => [
-            for (final title in titles) tester.getTopLeft(_shortcut(title)),
-          ];
-
-      for (final size in const [Size(412, 915), Size(360, 800)]) {
-        await _pump(tester, size: size);
-        final side = corners();
-        expect(side.map((o) => o.dy).toSet(), hasLength(1), reason: '$size');
-        expect(side.map((o) => o.dx).toSet(), hasLength(3), reason: '$size');
-        // Nenhuma palavra é partida no meio.
-        for (final word in ['Questionários', 'Resultados dos questionários']) {
-          final text = tester.renderObject<RenderParagraph>(_shortcut(word));
-          expect(text.size.width,
-              greaterThanOrEqualTo(text.getMinIntrinsicWidth(double.infinity)),
-              reason: '$word $size');
-        }
-        expect(tester.takeException(), isNull);
-      }
-
-      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await _pump(tester, size: const Size(360, 800));
-      final stacked = corners();
-      expect(stacked.map((o) => o.dx).toSet(), hasLength(1));
-      expect(stacked.map((o) => o.dy).toSet(), hasLength(3));
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('aparece no desktop', (tester) async {
-      await _pump(tester, size: const Size(768, 900));
-      expect(_shortcuts, findsOneWidget);
     });
   });
 
@@ -792,26 +749,29 @@ void main() {
     ScaffoldMessenger.of(tester.element(_section))
         .showSnackBar(const SnackBar(content: Text('Aviso fictício')));
     await _settle(tester);
-    // O aviso flutua acima do botão, e o botão acima da barra.
-    expect(tester.getRect(find.byType(SnackBar)).bottom,
+    // O aviso flutua acima do botão do meio, que passa da barra.
+    final snack = find.descendant(
+        of: find.byType(SnackBar), matching: find.byType(Material));
+    expect(tester.getRect(snack.first).bottom,
         lessThanOrEqualTo(tester.getRect(_fab).top));
-    expect(tester.getRect(_fab).bottom,
-        lessThanOrEqualTo(tester.getRect(_bar).top));
   });
 
-  testWidgets('tutorial do celular fala dos pacientes, da barra e da Biblioteca',
+  testWidgets('tutorial do celular fala dos pacientes e da barra',
       (tester) async {
     await _pump(tester, tourSeen: false);
     expect(find.textContaining('Aqui no topo ficam as notificações'),
         findsOneWidget);
     await _tap(tester, find.text('Próximo'));
-    expect(find.textContaining('aparecem até três'), findsOneWidget);
+    expect(find.textContaining('Em Meus pacientes, toque em um'),
+        findsOneWidget);
+    expect(find.textContaining('até três'), findsNothing);
     expect(find.textContaining('carteira'), findsNothing);
     await _tap(tester, find.text('Próximo'));
     expect(
         find.textContaining(
-            'Na barra de baixo ficam o Início e os Convites. A Biblioteca'),
+            'Na barra de baixo ficam o Início e os Convites. Para cadastrar'),
         findsOneWidget);
+    expect(find.textContaining('Biblioteca'), findsNothing);
     expect(find.textContaining('ficam Pacientes'), findsNothing);
     expect(find.textContaining('Avaliação e recursos'), findsNothing);
     expect(tester.takeException(), isNull);

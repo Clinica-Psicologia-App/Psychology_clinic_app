@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_animations.dart';
 import '../../../shared/utils/brazil_validators.dart';
 import '../../../shared/utils/input_formatters.dart';
 import '../../../shared/widgets/app_motion.dart';
@@ -20,7 +20,8 @@ import '../domain/create_patient_request.dart';
 import '../domain/psychologist_option.dart';
 import '../providers/patients_providers.dart';
 import 'patient_routes.dart';
-import '../../../shared/widgets/form_section.dart' show FormPageBody;
+import 'widgets/create_patient_look.dart';
+import 'widgets/create_patient_widgets.dart';
 
 class CreatePatientPage extends ConsumerStatefulWidget {
   const CreatePatientPage({super.key, required this.role});
@@ -31,9 +32,8 @@ class CreatePatientPage extends ConsumerStatefulWidget {
   ConsumerState<CreatePatientPage> createState() => _CreatePatientPageState();
 }
 
-/// Decoração de um campo: a do celular leva o rótulo dentro; a de desktop, não.
-typedef _Deco = InputDecoration Function(String label,
-    {String? hint, String? helper});
+/// Campos que podem ter erro de validação.
+enum _Pointed { name, email, password, confirm, phone, cpf }
 
 class _CreatePatientPageState extends ConsumerState<CreatePatientPage> {
   final _formKey = GlobalKey<FormState>();
@@ -61,7 +61,19 @@ class _CreatePatientPageState extends ConsumerState<CreatePatientPage> {
   bool _obscureConfirmPassword = true;
   bool _showOptionalFields = false;
 
-  static const _fieldSpacing = 16.0;
+  final _focus = {for (final field in _Pointed.values) field: FocusNode()};
+
+  /// Cada aumento faz o campo tremer uma vez.
+  final _shake = <_Pointed, int>{};
+
+  /// O que muda o anel, a barra e os "conferes".
+  late final _essential = Listenable.merge([
+    _fullNameController,
+    _emailController,
+    _passwordController,
+    _confirmPasswordController,
+  ]);
+
   static const _genderOptions = [
     'Feminino',
     'Masculino',
@@ -106,30 +118,90 @@ class _CreatePatientPageState extends ConsumerState<CreatePatientPage> {
     _religiousOrientationController.dispose();
     _ethnicGroupController.dispose();
     _sexualOrientationController.dispose();
+    for (final node in _focus.values) {
+      node.dispose();
+    }
     super.dispose();
   }
 
   bool get _isAdmin => false;
 
-  // Campos dentro dos cards — underline limpo, sem fill
-  InputDecoration _cardDecoration(String label, {String? hint, String? helper}) {
-    return InputDecoration(
-      labelText: label,
-      hintText: hint,
-      helperText: helper,
-      border: const UnderlineInputBorder(),
-      enabledBorder: UnderlineInputBorder(
-        borderSide: BorderSide(color: AppColors.border, width: 1),
-      ),
-      focusedBorder: UnderlineInputBorder(
-        borderSide: BorderSide(color: AppColors.blue, width: 1.5),
-      ),
-      filled: false,
-      isDense: true,
-      contentPadding: const EdgeInsets.only(bottom: 8, top: 12),
-    );
+  // ── Regras dos campos (as mesmas de sempre) ──────────────────────────────
+
+  static String? _validateName(String? v) =>
+      v == null || v.trim().isEmpty ? 'Informe o nome' : null;
+
+  static String? _validateEmail(String? v) {
+    if (v == null || v.trim().isEmpty) {
+      return 'Informe o e-mail';
+    }
+    if (!v.contains('@')) return 'E-mail inválido';
+    return null;
   }
 
+  static String? _validatePassword(String? v) {
+    if (v == null || v.length < 8) {
+      return 'Senha com pelo menos 8 caracteres';
+    }
+    return null;
+  }
+
+  String? _validateConfirm(String? v) {
+    if (v != _passwordController.text) {
+      return 'As senhas não coincidem';
+    }
+    return null;
+  }
+
+  bool get _nameOk => _validateName(_fullNameController.text) == null;
+  bool get _emailOk => _validateEmail(_emailController.text) == null;
+  bool get _passwordOk => _validatePassword(_passwordController.text) == null;
+  // Duas senhas vazias "coincidem": só conta com a senha válida.
+  bool get _confirmOk =>
+      _passwordOk && _validateConfirm(_confirmPasswordController.text) == null;
+
+  int get _essentialDone =>
+      [_nameOk, _emailOk, _passwordOk, _confirmOk].where((ok) => ok).length;
+
+  /// Cadastrar: com erro, leva ao primeiro campo errado; sem erro, segue o
+  /// caminho de sempre.
+  void _onCreate(UserProfile profile, String psychologistId) {
+    if (!_formKey.currentState!.validate()) {
+      _pointToFirstError();
+      return;
+    }
+    _submit(profile, psychologistId);
+  }
+
+  void _pointToFirstError() {
+    final errors = <_Pointed, String?>{
+      _Pointed.name: _validateName(_fullNameController.text),
+      _Pointed.email: _validateEmail(_emailController.text),
+      _Pointed.password: _validatePassword(_passwordController.text),
+      _Pointed.confirm: _validateConfirm(_confirmPasswordController.text),
+      if (_showOptionalFields) ...{
+        _Pointed.phone: validateOptionalPhone(_phoneController.text),
+        _Pointed.cpf: validateOptionalCpf(_cpfController.text),
+      },
+    };
+    for (final entry in errors.entries) {
+      if (entry.value == null) continue;
+      final focus = _focus[entry.key]!;
+      setState(() => _shake[entry.key] = (_shake[entry.key] ?? 0) + 1);
+      focus.requestFocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = focus.context;
+        if (!mounted || target == null || !target.mounted) return;
+        Scrollable.ensureVisible(
+          target,
+          alignment: 0.3,
+          duration: AppAnimations.resolve(context, AppAnimations.standard),
+          curve: AppAnimations.standardCurve,
+        );
+      });
+      return;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -139,7 +211,6 @@ class _CreatePatientPageState extends ConsumerState<CreatePatientPage> {
         : const AsyncValue<List<PsychologistOption>>.data([]);
 
     final psychologistId = _isAdmin ? _selectedPsychologistId : profile?.id;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     if (widget.role == ProfileRole.psychologist &&
         inDesktopPsychologistShell(context)) {
@@ -149,178 +220,41 @@ class _CreatePatientPageState extends ConsumerState<CreatePatientPage> {
     return AppScaffold(
       title: 'Novo paciente',
       accent: AppColors.blue,
-      body: FormPageBody(
-        maxWidth: 640,
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + bottomInset),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            children: [
-              MotionStaggered(
-                children: [
-                  // ── Card 1: Essencial (obrigatório) ──────────────────────
-                  _SectionCard(
-                    title: 'Essencial',
-                    badge: 'obrigatório',
-                    badgeColor: const Color(0xFF3B6D11),
-                    badgeBg: const Color(0xFFEAF3DE),
-                    dotColor: AppColors.blue,
+      body: Form(
+        key: _formKey,
+        child: Column(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: ListView(
+                    // O respiro dos lados fica dentro da rolagem: a sombra dos
+                    // cartões não é cortada.
+                    padding: const EdgeInsets.all(16),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     children: [
-                      _nameField(_cardDecoration),
-                      const SizedBox(height: _fieldSpacing),
-                      _emailField(_cardDecoration),
-                      const SizedBox(height: _fieldSpacing),
-                      _passwordField(_cardDecoration),
-                      const SizedBox(height: _fieldSpacing),
-                      _confirmField(_cardDecoration, profile, psychologistId),
+                      // Um item só: todos os campos ficam montados e a validação
+                      // vale para todos.
+                      _fieldTheme(
+                        MotionStaggered(
+                          children: _cards(
+                            profile,
+                            psychologistId,
+                            psychologistsAsync,
+                            wide: false,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.md),
-
-                  // ── Card 2: Perfil clínico (opcional, recolhível) ─────────
-                  _SectionCard(
-                    title: 'Perfil clínico',
-                    badge: 'opcional',
-                    badgeColor: const Color(0xFF6B7A99),
-                    badgeBg: const Color(0xFFF0F4FB),
-                    dotColor: const Color(0xFF8892A4),
-                    trailing: TextButton(
-                      onPressed: () => setState(
-                          () => _showOptionalFields = !_showOptionalFields),
-                      child: Text(
-                        _showOptionalFields ? 'Recolher ↑' : 'Expandir ↓',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.blue,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    children: _showOptionalFields
-                        ? [
-                            _genderField(),
-                            const SizedBox(height: _fieldSpacing),
-                            _birthDateField(_cardDecoration),
-                            if (_birthDate != null) ...[
-                              const SizedBox(height: 4),
-                              _clearDateButton(),
-                            ],
-                            const SizedBox(height: _fieldSpacing),
-                            _phoneField(_cardDecoration),
-                            const SizedBox(height: _fieldSpacing),
-                            _cpfField(_cardDecoration),
-                            const SizedBox(height: _fieldSpacing),
-                            _relationshipField(),
-                            const SizedBox(height: _fieldSpacing),
-                            _educationField(),
-                            const SizedBox(height: _fieldSpacing),
-                            _occupationField(_cardDecoration),
-                            const SizedBox(height: _fieldSpacing),
-                            _stateBirthField(_cardDecoration),
-                            const SizedBox(height: _fieldSpacing),
-                            _countryBirthField(_cardDecoration),
-                            const SizedBox(height: _fieldSpacing),
-                            _religionField(_cardDecoration),
-                            const SizedBox(height: _fieldSpacing),
-                            _ethnicField(_cardDecoration),
-                            const SizedBox(height: _fieldSpacing),
-                            _sexualField(_cardDecoration),
-                            const SizedBox(height: _fieldSpacing),
-                            _childrenField(),
-                          ]
-                        : const [],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-
-                  // ── Psicólogo responsável ─────────────────────────────────
-                  if (_isAdmin)
-                    psychologistsAsync.when(
-                      loading: () => const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(16),
-                          child: CircularProgressIndicator(),
-                        ),
-                      ),
-                      error: (_, __) => const Text(
-                        'Não foi possível carregar psicólogos.',
-                      ),
-                      data: (options) => _PsychologistDropdown(
-                        options: options,
-                        value: _selectedPsychologistId,
-                        onChanged: (v) =>
-                            setState(() => _selectedPsychologistId = v),
-                      ),
-                    )
-                  else if (profile != null)
-                    _SectionCard(
-                      title: 'Responsável',
-                      badge: null,
-                      badgeColor: Colors.transparent,
-                      badgeBg: Colors.transparent,
-                      dotColor: AppColors.blue,
-                      children: [
-                        Row(
-                          children: [
-                            CircleAvatar(
-                              backgroundColor:
-                                  AppColors.blue.withValues(alpha: 0.12),
-                              child: Icon(Icons.psychology_outlined,
-                                  color: AppColors.blue, size: 20),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('Psicólogo responsável',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelMedium
-                                          ?.copyWith(
-                                              color: AppColors.textSecondary)),
-                                  Text(profile.fullName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium
-                                          ?.copyWith(
-                                              fontWeight: FontWeight.w600)),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              FilledButton.icon(
-                onPressed:
-                    _submitting || profile == null || psychologistId == null
-                        ? null
-                        : () => _submit(profile, psychologistId),
-                icon: _submitting
-                    ? const SizedBox.shrink()
-                    : const Icon(Icons.person_add_outlined),
-                label: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: _submitting
-                      ? const SizedBox(
-                          height: 22,
-                          width: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text('Cadastrar paciente'),
                 ),
               ),
-            ],
-          ),
+            ),
+            _dock(profile, psychologistId, wide: false),
+          ],
         ),
       ),
     );
@@ -333,380 +267,609 @@ class _CreatePatientPageState extends ConsumerState<CreatePatientPage> {
     UserProfile? profile,
     String? psychologistId,
   ) {
-    final t = DesktopAdminTokens.of(context);
-    InputDecoration deco(String label, {String? hint, String? helper}) =>
-        desktopFieldDecoration(context, hint: hint, helper: helper);
-    InputDecoration select() => desktopFieldDecoration(context);
-    Widget labeled(String label, Widget field) =>
-        DaLabeled(label, child: field);
+    final metrics = DesktopAdminMetrics.of(MediaQuery.sizeOf(context).width);
+    final side = metrics.tablet ? 24.0 : 40.0;
 
     return DesktopPsychologistFrame(
       title: 'Novo paciente',
       crumbs: [DaCrumb('Pacientes', PatientRoutes.list(widget.role))],
       body: Form(
         key: _formKey,
-        child: DesktopFormBody(
-          busy: _submitting,
-          actions: [
-            DaButton(
-              label: 'Cadastrar paciente',
-              icon: Icons.person_add_outlined,
-              kind: DaButtonKind.primary,
-              onPressed:
-                  _submitting || profile == null || psychologistId == null
-                      ? null
-                      : () => _submit(profile, psychologistId),
-            ),
-          ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DesktopFormCard(
-              title: 'Essencial',
-              badge: DaTag.ok(context, 'obrigatório'),
-              child: DesktopFormGrid(
-                children: [
-                  labeled('Nome completo *', _nameField(deco)),
-                  labeled('E-mail de login *', _emailField(deco)),
-                  labeled('Senha inicial *', _passwordField(deco)),
-                  labeled('Confirmar senha *',
-                      _confirmField(deco, profile, psychologistId)),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            DesktopFormCard(
-              title: 'Perfil clínico',
-              dot: t.tx3,
-              badge: const DaTag('opcional'),
-              trailing: TextButton.icon(
-                onPressed: () => setState(
-                    () => _showOptionalFields = !_showOptionalFields),
-                iconAlignment: IconAlignment.end,
-                icon: Icon(
-                    _showOptionalFields
-                        ? Icons.expand_less
-                        : Icons.expand_more,
-                    size: 18),
-                label: Text(_showOptionalFields ? 'Recolher' : 'Expandir'),
-              ),
-              // Fechado, os campos saem da árvore (como no celular).
-              child: _showOptionalFields
-                  ? DesktopFormGrid(
-                      children: [
-                        labeled('Gênero', _genderField(decoration: select())),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            labeled(
-                                'Data de nascimento', _birthDateField(deco)),
-                            if (_birthDate != null) _clearDateButton(),
-                          ],
+            Expanded(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(side, 26, side, 32),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1000),
+                    child: _fieldTheme(
+                      MotionStaggered(
+                        children: _cards(
+                          profile,
+                          psychologistId,
+                          const AsyncValue.data([]),
+                          wide: true,
                         ),
-                        labeled('Telefone', _phoneField(deco)),
-                        labeled('CPF', _cpfField(deco)),
-                        labeled('Estado civil',
-                            _relationshipField(decoration: select())),
-                        labeled('Escolaridade',
-                            _educationField(decoration: select())),
-                        labeled('Ocupação', _occupationField(deco)),
-                        labeled('Estado de nascimento', _stateBirthField(deco)),
-                        labeled('País de nascimento', _countryBirthField(deco)),
-                        labeled('Orientação religiosa', _religionField(deco)),
-                        labeled('Grupo étnico', _ethnicField(deco)),
-                        labeled('Orientação sexual', _sexualField(deco)),
-                        labeled('Possui filhos?',
-                            _childrenField(decoration: select())),
-                      ],
-                    )
-                  : null,
-            ),
-            if (profile != null) ...[
-              const SizedBox(height: 14),
-              DesktopFormCard(
-                title: 'Responsável',
-                child: Row(
-                  children: [
-                    const DaIconBox(Icons.psychology_outlined,
-                        color: DesktopAdminTokens.blue, size: 36),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Psicólogo responsável',
-                              style: daText(context, t,
-                                  size: 12, color: t.tx2)),
-                          Text(profile.fullName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: daText(context, t,
-                                  weight: FontWeight.w600)),
-                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ],
+            ),
+            _dock(profile, psychologistId, wide: true),
           ],
         ),
       ),
     );
   }
 
+  // ── Blocos (celular e desktop) ────────────────────────────────────────────
+
+  /// O valor digitado nas caixas.
+  Widget _fieldTheme(Widget child) => Builder(
+        builder: (context) {
+          final theme = Theme.of(context);
+          return Theme(
+            data: theme.copyWith(
+              textTheme: theme.textTheme.copyWith(
+                bodyLarge: theme.textTheme.bodyLarge?.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            child: child,
+          );
+        },
+      );
+
+  Widget _dock(
+    UserProfile? profile,
+    String? psychologistId, {
+    required bool wide,
+  }) =>
+      ListenableBuilder(
+        listenable: _essential,
+        builder: (context, _) => CreatePatientDock(
+          wide: wide,
+          progress: _essentialDone / 4,
+          submitting: _submitting,
+          onPressed: _submitting || profile == null || psychologistId == null
+              ? null
+              : () => _onCreate(profile, psychologistId),
+        ),
+      );
+
+  List<Widget> _cards(
+    UserProfile? profile,
+    String? psychologistId,
+    AsyncValue<List<PsychologistOption>> psychologistsAsync, {
+    required bool wide,
+  }) {
+    // No desktop, dois campos por linha (a mesma regra dos outros formulários).
+    Widget grid(List<Widget> fields) => Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: wide
+              ? DesktopFormGrid(runSpacing: 12, children: fields)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, field) in fields.indexed) ...[
+                      if (i > 0) const SizedBox(height: 12),
+                      field,
+                    ],
+                  ],
+                ),
+        );
+
+    return [
+      GuidedCard(
+        icon: Icons.person_outline,
+        title: 'Essencial',
+        badge: const GuidedBadge('obrigatório', ok: true),
+        trailing: ListenableBuilder(
+          listenable: _essential,
+          builder: (_, __) => ProgressRing(done: _essentialDone, total: 4),
+        ),
+        child: Builder(
+          builder: (context) => grid([
+            _nameField(context),
+            _emailField(context),
+            _passwordField(context),
+            _confirmField(context, profile, psychologistId),
+          ]),
+        ),
+      ),
+      const SizedBox(height: 14),
+      GuidedCard(
+        icon: Icons.assignment_outlined,
+        title: 'Perfil clínico',
+        muted: true,
+        badge: const GuidedBadge('opcional'),
+        trailing: _expandButton(wide: wide),
+        // Fechado, os campos saem da árvore.
+        child: GuidedFold(
+          open: _showOptionalFields,
+          builder: (context) => grid([
+            _genderField(context),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _birthDateField(context),
+                if (_birthDate != null) _clearDateButton(context),
+              ],
+            ),
+            _phoneField(context),
+            _cpfField(context),
+            _relationshipField(context),
+            _educationField(context),
+            _occupationField(context),
+            _stateBirthField(context),
+            _countryBirthField(context),
+            _religionField(context),
+            _ethnicField(context),
+            _sexualField(context),
+            _childrenField(context),
+          ]),
+        ),
+      ),
+      if (_isAdmin) ...[
+        const SizedBox(height: 14),
+        psychologistsAsync.when(
+          loading: () => const Center(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: CircularProgressIndicator(),
+            ),
+          ),
+          error: (_, __) => const Text('Não foi possível carregar psicólogos.'),
+          data: (options) => _PsychologistDropdown(
+            options: options,
+            value: _selectedPsychologistId,
+            onChanged: (v) => setState(() => _selectedPsychologistId = v),
+          ),
+        ),
+      ] else if (profile != null) ...[
+        const SizedBox(height: 14),
+        GuidedCard(
+          icon: Icons.how_to_reg_outlined,
+          title: 'Responsável',
+          child: Builder(
+            builder: (context) {
+              final theme = Theme.of(context);
+              return Padding(
+                // Alinhado ao título, depois do ícone.
+                padding: const EdgeInsetsDirectional.only(start: 56, top: 6),
+                child: MergeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Psicólogo responsável',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        profile.fullName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    ];
+  }
+
+  Widget _expandButton({required bool wide}) => Builder(
+        builder: (context) {
+          void toggle() =>
+              setState(() => _showOptionalFields = !_showOptionalFields);
+          final style = TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            foregroundColor: CreatePatientColors.of(context).link,
+            textStyle: Theme.of(context)
+                .textTheme
+                .labelLarge
+                ?.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+          );
+          if (!wide) {
+            return TextButton(
+              style: style,
+              onPressed: toggle,
+              child:
+                  Text(_showOptionalFields ? 'Recolher ↑' : 'Expandir ↓'),
+            );
+          }
+          return TextButton.icon(
+            style: style,
+            onPressed: toggle,
+            iconAlignment: IconAlignment.end,
+            icon: Icon(
+              _showOptionalFields ? Icons.expand_less : Icons.expand_more,
+              size: 18,
+            ),
+            label: Text(_showOptionalFields ? 'Recolher' : 'Expandir'),
+          );
+        },
+      );
+
   // ── Campos (celular e desktop) ────────────────────────────────────────────
 
-  Widget _nameField(_Deco deco) => TextFormField(
-    controller: _fullNameController,
-    decoration: deco('Nome completo *'),
-    textCapitalization: TextCapitalization.words,
-    textInputAction: TextInputAction.next,
-    validator: (v) => v == null || v.trim().isEmpty
-        ? 'Informe o nome'
-        : null,
-  );
+  Widget _shaking(_Pointed field, Widget child) =>
+      ShakeOnSignal(signal: _shake[field] ?? 0, child: child);
 
-  Widget _emailField(_Deco deco) => TextFormField(
-    controller: _emailController,
-    decoration: deco(
-      'E-mail de login *',
-      hint: 'paciente@exemplo.com',
-    ),
-    keyboardType: TextInputType.emailAddress,
-    autocorrect: false,
-    textInputAction: TextInputAction.next,
-    validator: (v) {
-      if (v == null || v.trim().isEmpty) {
-        return 'Informe o e-mail';
-      }
-      if (!v.contains('@')) return 'E-mail inválido';
-      return null;
-    },
-  );
+  /// Erro embaixo da caixa, no recuo dela.
+  Widget _error(BuildContext context, String message) => Padding(
+        padding: const EdgeInsetsDirectional.only(start: 12),
+        child: Text(
+          message,
+          maxLines: 3,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: CreatePatientColors.of(context).errorText,
+              ),
+        ),
+      );
 
-  Widget _passwordField(_Deco deco) => TextFormField(
-    controller: _passwordController,
-    decoration: deco(
-      'Senha inicial *',
-      helper: 'Mínimo 8 caracteres',
-    ).copyWith(
-      suffixIcon: IconButton(
+  /// "Confere" no fim da caixa, seguido do botão do olho nas senhas.
+  Widget _checkSuffix(bool Function() ok, {Widget? eye}) => ListenableBuilder(
+        listenable: _essential,
+        builder: (_, __) => eye == null
+            ? FieldCheck(ok: ok())
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [FieldCheck(ok: ok()), eye],
+              ),
+      );
+
+  Widget _eye(bool obscured, VoidCallback onPressed) => IconButton(
         icon: Icon(
-          _obscurePassword
+          obscured
               ? Icons.visibility_off_outlined
               : Icons.visibility_outlined,
+          semanticLabel: obscured ? 'Mostrar senha' : 'Ocultar senha',
         ),
-        onPressed: () => setState(
-            () => _obscurePassword = !_obscurePassword),
-      ),
-    ),
-    obscureText: _obscurePassword,
-    textInputAction: TextInputAction.next,
-    validator: (v) {
-      if (v == null || v.length < 8) {
-        return 'Senha com pelo menos 8 caracteres';
-      }
-      return null;
-    },
-  );
+        onPressed: onPressed,
+      );
+
+  Widget _nameField(BuildContext context) => _shaking(
+        _Pointed.name,
+        TextFormField(
+          controller: _fullNameController,
+          focusNode: _focus[_Pointed.name],
+          decoration: createPatientDecoration(
+            context,
+            label: 'Nome completo *',
+            icon: Icons.person_outline,
+            suffix: _checkSuffix(() => _nameOk),
+          ),
+          textCapitalization: TextCapitalization.words,
+          textInputAction: TextInputAction.next,
+          validator: _validateName,
+          errorBuilder: _error,
+        ),
+      );
+
+  Widget _emailField(BuildContext context) => _shaking(
+        _Pointed.email,
+        TextFormField(
+          controller: _emailController,
+          focusNode: _focus[_Pointed.email],
+          decoration: createPatientDecoration(
+            context,
+            label: 'E-mail de login *',
+            icon: Icons.mail_outline,
+            hint: 'paciente@exemplo.com',
+            suffix: _checkSuffix(() => _emailOk),
+          ),
+          keyboardType: TextInputType.emailAddress,
+          autocorrect: false,
+          textInputAction: TextInputAction.next,
+          validator: _validateEmail,
+          errorBuilder: _error,
+        ),
+      );
+
+  /// O medidor de 8 traços sob a senha, com a dica ou o erro.
+  Widget _meter({String? error}) => ListenableBuilder(
+        listenable: _passwordController,
+        builder: (context, _) {
+          final colors = CreatePatientColors.of(context);
+          final ok = _passwordOk;
+          return Padding(
+            padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PasswordMeter(length: _passwordController.text.length),
+                const SizedBox(height: 5),
+                if (error != null)
+                  Text(
+                    error,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: colors.errorText,
+                        ),
+                  )
+                else
+                  Row(
+                    children: [
+                      if (ok) ...[
+                        ExcludeSemantics(
+                          child: Icon(Icons.check_rounded,
+                              size: 14, color: colors.successText),
+                        ),
+                        const SizedBox(width: 5),
+                      ],
+                      Flexible(
+                        child: Text(
+                          'Mínimo 8 caracteres',
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    fontSize: 12,
+                                    color: ok
+                                        ? colors.successText
+                                        : Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                  ),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          );
+        },
+      );
+
+  Widget _passwordField(BuildContext context) => _shaking(
+        _Pointed.password,
+        TextFormField(
+          controller: _passwordController,
+          focusNode: _focus[_Pointed.password],
+          decoration: createPatientDecoration(
+            context,
+            label: 'Senha inicial *',
+            icon: Icons.lock_outline,
+            helper: _meter(),
+            suffix: _checkSuffix(
+              () => _passwordOk,
+              eye: _eye(
+                _obscurePassword,
+                () => setState(() => _obscurePassword = !_obscurePassword),
+              ),
+            ),
+          ),
+          obscureText: _obscurePassword,
+          textInputAction: TextInputAction.next,
+          validator: _validatePassword,
+          errorBuilder: (_, message) => _meter(error: message),
+        ),
+      );
 
   Widget _confirmField(
-      _Deco deco, UserProfile? profile, String? psychologistId) => TextFormField(
-    controller: _confirmPasswordController,
-    decoration: deco('Confirmar senha *').copyWith(
-      suffixIcon: IconButton(
-        icon: Icon(
-          _obscureConfirmPassword
-              ? Icons.visibility_off_outlined
-              : Icons.visibility_outlined,
-        ),
-        onPressed: () => setState(
-          () => _obscureConfirmPassword =
-              !_obscureConfirmPassword,
-        ),
-      ),
-    ),
-    obscureText: _obscureConfirmPassword,
-    textInputAction: TextInputAction.done,
-    onFieldSubmitted: (_) {
-      if (!_submitting &&
-          profile != null &&
-          psychologistId != null) {
-        _submit(profile, psychologistId);
-      }
-    },
-    validator: (v) {
-      if (v != _passwordController.text) {
-        return 'As senhas não coincidem';
-      }
-      return null;
-    },
-  );
-
-  Widget _genderField({InputDecoration? decoration}) => _SimpleDropdownField(
-    label: 'Gênero',
-    value: _selectedGender,
-    hint: 'Selecione',
-    options: _genderOptions,
-    onChanged: (value) =>
-        setState(() => _selectedGender = value),
-    cardStyle: true,
-    decoration: decoration,
-  );
-
-  Widget _birthDateField(_Deco deco) => InkWell(
-    onTap: _pickBirthDate,
-    borderRadius: BorderRadius.circular(4),
-    child: InputDecorator(
-      decoration: deco(
-        'Data de nascimento',
-      ).copyWith(
-        suffixIcon: IconButton(
-          icon: const Icon(
-              Icons.calendar_today_outlined),
-          onPressed: _pickBirthDate,
-        ),
-      ),
-      child: Text(
-        _birthDate == null
-            ? ''
-            : _formatDate(_birthDate!),
-        style: Theme.of(context)
-            .textTheme
-            .bodyLarge
-            ?.copyWith(
-              color: _birthDate == null
-                  ? Theme.of(context)
-                      .colorScheme
-                      .onSurfaceVariant
-                  : null,
+    BuildContext context,
+    UserProfile? profile,
+    String? psychologistId,
+  ) =>
+      _shaking(
+        _Pointed.confirm,
+        TextFormField(
+          controller: _confirmPasswordController,
+          focusNode: _focus[_Pointed.confirm],
+          decoration: createPatientDecoration(
+            context,
+            label: 'Confirmar senha *',
+            icon: Icons.lock_outline,
+            suffix: _checkSuffix(
+              () => _confirmOk,
+              eye: _eye(
+                _obscureConfirmPassword,
+                () => setState(
+                  () => _obscureConfirmPassword = !_obscureConfirmPassword,
+                ),
+              ),
             ),
-      ),
-    ),
-  );
+          ),
+          obscureText: _obscureConfirmPassword,
+          textInputAction: TextInputAction.done,
+          onFieldSubmitted: (_) {
+            if (!_submitting && profile != null && psychologistId != null) {
+              _submit(profile, psychologistId);
+            }
+          },
+          validator: _validateConfirm,
+          errorBuilder: _error,
+        ),
+      );
 
-  Widget _clearDateButton() => Align(
-    alignment: Alignment.centerLeft,
-    child: TextButton.icon(
-      onPressed: () =>
-          setState(() => _birthDate = null),
-      icon: const Icon(Icons.clear, size: 16),
-      label: const Text('Limpar data'),
-      style: TextButton.styleFrom(
-        padding: EdgeInsets.zero,
-        tapTargetSize:
-            MaterialTapTargetSize.shrinkWrap,
-      ),
-    ),
-  );
+  Widget _genderField(BuildContext context) => _SimpleDropdownField(
+        decoration: createPatientDecoration(context,
+            label: 'Gênero', icon: Icons.person_outline),
+        value: _selectedGender,
+        hint: 'Selecione',
+        options: _genderOptions,
+        onChanged: (value) => setState(() => _selectedGender = value),
+      );
 
-  Widget _phoneField(_Deco deco) => TextFormField(
-    controller: _phoneController,
-    decoration: deco('Telefone',
-        hint: '(51) 99999-9999'),
-    keyboardType: TextInputType.phone,
-    textInputAction: TextInputAction.next,
-    inputFormatters: [BrazilPhoneInputFormatter()],
-    validator: validateOptionalPhone,
-  );
+  Widget _birthDateField(BuildContext context) => InkWell(
+        onTap: _pickBirthDate,
+        borderRadius: BorderRadius.circular(16),
+        child: InputDecorator(
+          decoration: createPatientDecoration(
+            context,
+            label: 'Data de nascimento',
+            icon: Icons.event_outlined,
+            suffix: IconButton(
+              icon: const Icon(Icons.calendar_today_outlined),
+              onPressed: _pickBirthDate,
+            ),
+          ),
+          child: Text(
+            _birthDate == null ? '' : _formatDate(_birthDate!),
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  color: _birthDate == null
+                      ? Theme.of(context).colorScheme.onSurfaceVariant
+                      : null,
+                ),
+          ),
+        ),
+      );
 
-  Widget _cpfField(_Deco deco) => TextFormField(
-    controller: _cpfController,
-    decoration: deco('CPF',
-        hint: '000.000.000-00'),
-    keyboardType: TextInputType.number,
-    textInputAction: TextInputAction.next,
-    inputFormatters: [CpfInputFormatter()],
-    validator: validateOptionalCpf,
-  );
+  Widget _clearDateButton(BuildContext context) => Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => setState(() => _birthDate = null),
+          icon: const Icon(Icons.clear, size: 16),
+          label: const Text('Limpar data'),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            foregroundColor: CreatePatientColors.of(context).link,
+          ),
+        ),
+      );
 
-  Widget _relationshipField({InputDecoration? decoration}) => _SimpleDropdownField(
-    label: 'Estado civil',
-    value: _selectedRelationshipStatus,
-    hint: 'Selecione',
-    options: _relationshipStatusOptions,
-    onChanged: (value) => setState(
-        () => _selectedRelationshipStatus = value),
-    cardStyle: true,
-    decoration: decoration,
-  );
+  Widget _phoneField(BuildContext context) => _shaking(
+        _Pointed.phone,
+        TextFormField(
+          controller: _phoneController,
+          focusNode: _focus[_Pointed.phone],
+          decoration: createPatientDecoration(context,
+              label: 'Telefone',
+              icon: Icons.phone_android_outlined,
+              hint: '(51) 99999-9999'),
+          keyboardType: TextInputType.phone,
+          textInputAction: TextInputAction.next,
+          inputFormatters: [BrazilPhoneInputFormatter()],
+          validator: validateOptionalPhone,
+          errorBuilder: _error,
+        ),
+      );
 
-  Widget _educationField({InputDecoration? decoration}) => _SimpleDropdownField(
-    label: 'Escolaridade',
-    value: _selectedEducationLevel,
-    hint: 'Selecione',
-    options: _educationLevelOptions,
-    onChanged: (value) => setState(
-        () => _selectedEducationLevel = value),
-    cardStyle: true,
-    decoration: decoration,
-  );
+  Widget _cpfField(BuildContext context) => _shaking(
+        _Pointed.cpf,
+        TextFormField(
+          controller: _cpfController,
+          focusNode: _focus[_Pointed.cpf],
+          decoration: createPatientDecoration(context,
+              label: 'CPF',
+              icon: Icons.badge_outlined,
+              hint: '000.000.000-00'),
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.next,
+          inputFormatters: [CpfInputFormatter()],
+          validator: validateOptionalCpf,
+          errorBuilder: _error,
+        ),
+      );
 
-  Widget _occupationField(_Deco deco) => TextFormField(
-    controller: _occupationController,
-    decoration: deco('Ocupação',
-        hint: 'Ex.: Jornalista'),
-    textCapitalization: TextCapitalization.sentences,
-    textInputAction: TextInputAction.next,
-  );
+  Widget _relationshipField(BuildContext context) => _SimpleDropdownField(
+        decoration: createPatientDecoration(context,
+            label: 'Estado civil', icon: Icons.favorite_border),
+        value: _selectedRelationshipStatus,
+        hint: 'Selecione',
+        options: _relationshipStatusOptions,
+        onChanged: (value) =>
+            setState(() => _selectedRelationshipStatus = value),
+      );
 
-  Widget _stateBirthField(_Deco deco) => TextFormField(
-    controller: _stateBirthController,
-    decoration: deco(
-        'Estado de nascimento',
-        hint: 'Ex.: Rio Grande do Sul'),
-    textCapitalization: TextCapitalization.words,
-    textInputAction: TextInputAction.next,
-  );
+  Widget _educationField(BuildContext context) => _SimpleDropdownField(
+        decoration: createPatientDecoration(context,
+            label: 'Escolaridade', icon: Icons.school_outlined),
+        value: _selectedEducationLevel,
+        hint: 'Selecione',
+        options: _educationLevelOptions,
+        onChanged: (value) => setState(() => _selectedEducationLevel = value),
+      );
 
-  Widget _countryBirthField(_Deco deco) => TextFormField(
-    controller: _countryBirthController,
-    decoration: deco('País de nascimento',
-        hint: 'Ex.: Brasil'),
-    textCapitalization: TextCapitalization.words,
-    textInputAction: TextInputAction.next,
-  );
+  Widget _textField(
+    BuildContext context, {
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    String? hint,
+    TextCapitalization capitalization = TextCapitalization.words,
+  }) =>
+      TextFormField(
+        controller: controller,
+        decoration: createPatientDecoration(context,
+            label: label, icon: icon, hint: hint),
+        textCapitalization: capitalization,
+        textInputAction: TextInputAction.next,
+      );
 
-  Widget _religionField(_Deco deco) => TextFormField(
-    controller: _religiousOrientationController,
-    decoration:
-        deco('Orientação religiosa'),
-    textCapitalization: TextCapitalization.words,
-    textInputAction: TextInputAction.next,
-  );
+  Widget _occupationField(BuildContext context) => _textField(context,
+      controller: _occupationController,
+      label: 'Ocupação',
+      icon: Icons.work_outline,
+      hint: 'Ex.: Jornalista',
+      capitalization: TextCapitalization.sentences);
 
-  Widget _ethnicField(_Deco deco) => TextFormField(
-    controller: _ethnicGroupController,
-    decoration: deco('Grupo étnico'),
-    textCapitalization: TextCapitalization.words,
-    textInputAction: TextInputAction.next,
-  );
+  Widget _stateBirthField(BuildContext context) => _textField(context,
+      controller: _stateBirthController,
+      label: 'Estado de nascimento',
+      icon: Icons.place_outlined,
+      hint: 'Ex.: Rio Grande do Sul');
 
-  Widget _sexualField(_Deco deco) => TextFormField(
-    controller: _sexualOrientationController,
-    decoration: deco('Orientação sexual'),
-    textCapitalization: TextCapitalization.sentences,
-    textInputAction: TextInputAction.next,
-  );
+  Widget _countryBirthField(BuildContext context) => _textField(context,
+      controller: _countryBirthController,
+      label: 'País de nascimento',
+      icon: Icons.public,
+      hint: 'Ex.: Brasil');
 
-  Widget _childrenField({InputDecoration? decoration}) => _SimpleDropdownField(
-    label: 'Possui filhos?',
-    value: switch (_hasChildren) {
-      true => 'Sim',
-      false => 'Não',
-      null => null,
-    },
-    hint: 'Selecione',
-    options: const ['Sim', 'Não'],
-    onChanged: (value) => setState(
-      () => _hasChildren = switch (value) {
-        'Sim' => true,
-        'Não' => false,
-        _ => null,
-      },
-    ),
-    cardStyle: true,
-    decoration: decoration,
-  );
+  Widget _religionField(BuildContext context) => _textField(context,
+      controller: _religiousOrientationController,
+      label: 'Orientação religiosa',
+      icon: Icons.star_border);
+
+  Widget _ethnicField(BuildContext context) => _textField(context,
+      controller: _ethnicGroupController,
+      label: 'Grupo étnico',
+      icon: Icons.groups_outlined);
+
+  Widget _sexualField(BuildContext context) => _textField(context,
+      controller: _sexualOrientationController,
+      label: 'Orientação sexual',
+      icon: Icons.person_outline,
+      capitalization: TextCapitalization.sentences);
+
+  Widget _childrenField(BuildContext context) => _SimpleDropdownField(
+        decoration: createPatientDecoration(context,
+            label: 'Possui filhos?', icon: Icons.sentiment_satisfied_outlined),
+        value: switch (_hasChildren) {
+          true => 'Sim',
+          false => 'Não',
+          null => null,
+        },
+        hint: 'Selecione',
+        options: const ['Sim', 'Não'],
+        onChanged: (value) => setState(
+          () => _hasChildren = switch (value) {
+            'Sim' => true,
+            'Não' => false,
+            _ => null,
+          },
+        ),
+      );
 
   Future<void> _pickBirthDate() async {
     final now = DateTime.now();
@@ -792,58 +955,27 @@ class _CreatePatientPageState extends ConsumerState<CreatePatientPage> {
 
 class _SimpleDropdownField extends StatelessWidget {
   const _SimpleDropdownField({
-    required this.label,
+    required this.decoration,
     required this.value,
     required this.hint,
     required this.options,
     required this.onChanged,
-    this.cardStyle = false,
-    this.decoration,
   });
 
-  /// Substitui a decoração do celular (desktop: rótulo acima).
-  final InputDecoration? decoration;
-
-  final String label;
+  final InputDecoration decoration;
   final String? value;
   final String hint;
   final List<String> options;
   final ValueChanged<String?> onChanged;
-  final bool cardStyle;
 
   @override
   Widget build(BuildContext context) {
-    final InputDecoration deco = decoration ?? (cardStyle
-        ? InputDecoration(
-            labelText: label,
-            border: const UnderlineInputBorder(),
-            enabledBorder: UnderlineInputBorder(
-              borderSide: BorderSide(
-                  color: Theme.of(context).colorScheme.outlineVariant,
-                  width: 1),
-            ),
-            focusedBorder: UnderlineInputBorder(
-              borderSide:
-                  BorderSide(color: AppColors.blue, width: 1.5),
-            ),
-            filled: false,
-            isDense: true,
-            contentPadding:
-                const EdgeInsets.only(bottom: 8, top: 12),
-          )
-        : InputDecoration(
-            labelText: label,
-            border: const OutlineInputBorder(),
-            filled: true,
-            fillColor: Theme.of(context)
-                .colorScheme
-                .surfaceContainerHighest
-                .withValues(alpha: 0.35),
-          ));
     return DropdownButtonFormField<String>(
       initialValue: value,
       isExpanded: true,
-      decoration: deco,
+      decoration: decoration,
+      icon: const Icon(Icons.expand_more_rounded),
+      style: Theme.of(context).textTheme.bodyLarge,
       hint: Text(hint),
       items: options
           .map(
@@ -854,97 +986,6 @@ class _SimpleDropdownField extends StatelessWidget {
           )
           .toList(),
       onChanged: onChanged,
-    );
-  }
-}
-
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({
-    required this.title,
-    required this.badge,
-    required this.badgeColor,
-    required this.badgeBg,
-    required this.dotColor,
-    required this.children,
-    this.trailing,
-  });
-
-  final String title;
-  final String? badge;
-  final Color badgeColor;
-  final Color badgeBg;
-  final Color dotColor;
-  final List<Widget> children;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.5),
-          width: 1,
-        ),
-      ),
-      color: Theme.of(context).colorScheme.surface,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  margin: const EdgeInsets.only(right: 8),
-                  decoration: BoxDecoration(
-                    color: dotColor,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                Flexible(
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.2,
-                        ),
-                  ),
-                ),
-                if (badge != null) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: badgeBg,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      badge!,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: badgeColor,
-                        letterSpacing: 0.2,
-                      ),
-                    ),
-                  ),
-                ],
-                const Spacer(),
-                if (trailing != null) trailing!,
-              ],
-            ),
-            if (children.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              ...children,
-            ],
-          ],
-        ),
-      ),
     );
   }
 }

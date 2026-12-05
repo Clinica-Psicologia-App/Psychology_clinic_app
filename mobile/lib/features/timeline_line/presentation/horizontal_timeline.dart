@@ -54,6 +54,14 @@ class TimelineEntry {
       ].join(', ');
 }
 
+/// A ordem dentro do marco "Nascimento", igual nas duas telas: o que não tem
+/// idade (ou tem 0) é o próprio nascer e vem antes. Cada grupo guarda a ordem
+/// em que chegou.
+List<T> birthMomentFirst<T>(Iterable<T> events, int? Function(T) ageOf) {
+  bool atBirth(T e) => (ageOf(e) ?? 0) == 0;
+  return [...events.where(atBirth), ...events.where((e) => !atBirth(e))];
+}
+
 const _hint = 'Arraste para os lados. Toque num marco para registrar.';
 
 class HorizontalTimeline extends StatefulWidget {
@@ -63,7 +71,11 @@ class HorizontalTimeline extends StatefulWidget {
     required this.onMark,
     required this.onEntry,
     this.highlightId,
+    this.compact = false,
   });
+
+  /// Sem acontecimentos: colunas baixas, para o que vem depois caber na tela.
+  final bool compact;
 
   final List<TimelineMark> marks;
   final ValueChanged<TimelineMark> onMark;
@@ -143,7 +155,9 @@ class _HorizontalTimelineState extends State<HorizontalTimeline> {
       maxScaleFactor: 1.6,
       child: Builder(builder: (context) {
         final k = math.max(1.0, MediaQuery.textScalerOf(context).scale(14) / 14);
-        final metrics = _Metrics(k);
+        final metrics = _Metrics(k,
+            compact: widget.compact &&
+                widget.marks.every((m) => m.entries.isEmpty));
         return Column(
           children: [
             ScrollConfiguration(
@@ -223,18 +237,22 @@ class _HorizontalTimelineState extends State<HorizontalTimeline> {
 
 /// Medidas que dependem do tamanho da letra.
 class _Metrics {
-  _Metrics(this.k);
+  _Metrics(this.k, {this.compact = false});
 
   final double k;
+  final bool compact;
 
   double get chip => 56 * k;
-  double get card => 104 * k;
+  double get card => compact ? 0 : 104 * k;
   static const stem = 36.0;
   static const touch = 48.0;
 
   /// Centro vertical da linha.
-  double get line => 6 + chip + 8 + card + stem + touch / 2;
-  double get height => line + touch / 2 + stem + card + 8;
+  double get line => 6 + chip + 8 + card + (compact ? 0 : stem) + touch / 2;
+
+  /// Compacta, sob a linha fica só o ano do começo e do fim.
+  double get height =>
+      line + (compact ? 28 + 22 * k : touch / 2 + stem + card) + 8;
 
   double get eventWidth => 156 * math.min(k, 1.3);
 
@@ -303,7 +321,9 @@ class _Segment extends StatelessWidget {
     final p = TimelinePalette.of(context);
     final width = metrics.width(mark);
     final line = metrics.line;
-    final anchor = !mark.addable && mark.entries.isEmpty;
+    // Começo e fim: ponto neutro (e o ano), com ou sem o "+".
+    final empty = mark.entries.isEmpty;
+    final anchor = empty && (!mark.addable || mark.caption != null);
     final used = metrics.eventWidth + (mark.entries.length - 1) * metrics.gap;
     final firstCenter = (width - used) / 2 + metrics.eventWidth / 2;
     return SizedBox(
@@ -320,11 +340,14 @@ class _Segment extends StatelessWidget {
             ),
           ),
           Positioned(
-            left: first ? width / 2 : 0,
-            right: last ? width / 2 : 0,
+            // Nas pontas, a linha começa e termina no primeiro e no último
+            // ponto (sem acontecimento, no meio do período).
+            left: first ? (empty ? width / 2 : firstCenter) : 0,
+            right: last ? (empty ? width / 2 : firstCenter) : 0,
             top: line - 2,
             height: 4,
-            child: ColoredBox(color: p.accent),
+            child: ColoredBox(
+                key: ValueKey('timeline-line-${mark.id}'), color: p.accent),
           ),
           Positioned(
             left: 6,
@@ -438,7 +461,13 @@ class _MarkChip extends StatelessWidget {
       sortKey: const OrdinalSortKey(0),
       container: true,
       button: mark.addable,
-      label: mark.caption == null ? mark.label : '${mark.label}, ${mark.caption}',
+      // Com "+", o leitor de tela diz o que o toque faz; o ano é lido no
+      // texto sob o ponto.
+      label: mark.addable
+          ? 'Adicionar acontecimento em ${mark.label}'
+          : mark.caption == null
+              ? mark.label
+              : '${mark.label}, ${mark.caption}',
       excludeSemantics: true,
       onTap: mark.addable ? onTap : null,
       child: Material(

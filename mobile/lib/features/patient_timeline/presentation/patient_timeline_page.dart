@@ -196,15 +196,18 @@ List<TimelineMark> staffTimelineMarks(
     bool always = false,
     String? caption,
   }) {
+    var events = ordered.where((e) => timelineMarkOf(e) == label);
+    if (label == 'Nascimento') {
+      events = birthMomentFirst(events, (e) => _ageOf(e, birth));
+    }
     final own = [
-      for (final e in ordered)
-        if (timelineMarkOf(e) == label)
-          TimelineEntry(
-            id: e.id,
-            title: e.title,
-            when: timelineWhen(e, birth),
-            sensitive: e.isSensitive,
-          ),
+      for (final e in events)
+        TimelineEntry(
+          id: e.id,
+          title: e.title,
+          when: timelineWhen(e, birth),
+          sensitive: e.isSensitive,
+        ),
     ];
     if (own.isEmpty && !always && !addable) return null;
     return TimelineMark(
@@ -217,7 +220,8 @@ List<TimelineMark> staffTimelineMarks(
   }
 
   return [
-    mark('Nascimento', always: true, caption: birth?.year.toString()),
+    // O formulário não tem etapa "Nascimento": o "+" abre sem etapa.
+    mark('Nascimento', addable: true, caption: birth?.year.toString()),
     mark('Primeiros anos'),
     mark('Infância', addable: true),
     mark('Adolescência', addable: true),
@@ -366,6 +370,7 @@ class _TimelineViewState extends ConsumerState<_TimelineView> {
             ),
           ),
           HorizontalTimeline(
+            compact: events.isEmpty,
             highlightId: _savedId,
             marks: staffTimelineMarks(events,
                 birth: birth, today: DateTime.now()),

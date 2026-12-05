@@ -259,14 +259,19 @@ List<TimelineMark> lifeTimelineMarks(
       const last = 1000;
       return (a.ageAtEvent ?? last).compareTo(b.ageAtEvent ?? last);
     });
+  List<LifeTimelineEvent> inOrder(LifeChapter? chapter) {
+    final own = ordered.where((e) => e.lifeChapter == chapter);
+    if (chapter != LifeChapter.birth) return own.toList();
+    return birthMomentFirst(own, (e) => e.ageAtEvent);
+  }
+
   List<TimelineEntry> entries(LifeChapter? chapter) => [
-        for (final e in ordered)
-          if (e.lifeChapter == chapter)
-            TimelineEntry(
-              id: e.id,
-              title: e.title,
-              when: lifeTimelineWhen(e, birth),
-            ),
+        for (final e in inOrder(chapter))
+          TimelineEntry(
+            id: e.id,
+            title: e.title,
+            when: lifeTimelineWhen(e, birth),
+          ),
       ];
   final other = entries(null);
   return [

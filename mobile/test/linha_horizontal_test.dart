@@ -1,6 +1,7 @@
 // Linha do tempo horizontal: marcos, folha de registrar/ver/editar, leitor de
 // tela em ordem, 360 px com texto 1,3 e claro/escuro. Dados fictícios.
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -312,8 +313,13 @@ void main() {
         'Maturidade',
         'Hoje',
       ]);
-      expect(marks.where((m) => m.addable).map((m) => m.label),
-          ['Infância', 'Adolescência', 'Vida adulta', 'Maturidade']);
+      expect(marks.where((m) => m.addable).map((m) => m.label), [
+        'Nascimento',
+        'Infância',
+        'Adolescência',
+        'Vida adulta',
+        'Maturidade',
+      ]);
       expect(marks.first.caption, '1994');
       expect(marks.last.caption, '2026');
     });
@@ -337,6 +343,24 @@ void main() {
       expect(by['Não consigo localizar exatamente'], ['nsei']);
       expect(by['Não informado'], ['solto']);
       expect(by.values.expand((e) => e).length, 9);
+    });
+
+    test('Nascimento da psicóloga: sem idade ou 0 primeiro; o resto igual', () {
+      final marks = staffTimelineMarks([
+        _event('dois', 'Internação', chapter: 'birth', age: 2),
+        _event('um', 'Alta', chapter: 'birth', date: DateTime(1995, 6, 1)),
+        _event('sem', 'Nascimento', chapter: 'birth'),
+        _event('zero', 'Parto', chapter: 'birth', age: 0),
+        _event('i9', 'Escola', stage: 'Infância', age: 9),
+        _event('is', 'Sem idade', stage: 'Infância'),
+      ], birth: DateTime(1994, 5, 10), today: DateTime(2026, 12, 5));
+      List<String> ids(String label) => [
+            for (final e in marks.firstWhere((m) => m.label == label).entries)
+              e.id,
+          ];
+      expect(ids('Nascimento'), ['zero', 'sem', 'um', 'dois']);
+      // Fora do Nascimento: pela idade, sem idade no fim.
+      expect(ids('Infância'), ['i9', 'is']);
     });
 
     test('ano no ponto só com a data de nascimento', () {
@@ -398,6 +422,52 @@ void main() {
     expect(box.left, greaterThanOrEqualTo(0));
     expect(box.right, lessThanOrEqualTo(412));
   });
+
+  testWidgets('"+" no Nascimento abre como "Novo evento", sem etapa',
+      (t) async {
+    await _open(t, _Repo(_sample()));
+    expect(
+        find.descendant(
+            of: _mark('Nascimento'), matching: find.byIcon(Icons.add)),
+        findsOneWidget);
+    await _tap(t, _mark('Nascimento'));
+    expect(find.text('Novo evento'), findsWidgets);
+    expect(find.text('Etapa da vida *'), findsOneWidget);
+    final accent = _palette(t).accent;
+    for (final stage in [
+      'Infância',
+      'Adolescência',
+      'Vida adulta',
+      'Maturidade',
+    ]) {
+      final chip =
+          t.widget<Material>(find.byKey(ValueKey('psy-stage-$stage')));
+      expect(chip.color, isNot(accent), reason: stage);
+    }
+    expect(find.byKey(const ValueKey('psy-stage-Nascimento')), findsNothing);
+  });
+
+  for (final (size, scale) in const [
+    (Size(412, 915), 1.0),
+    (Size(360, 780), 1.3),
+  ]) {
+    testWidgets(
+        'vazia: colunas baixas e a frase sem rolar '
+        '(${size.width.toInt()}, texto $scale)', (t) async {
+      // Barra de status e de navegação do aparelho.
+      t.view.padding = const FakeViewPadding(top: 24, bottom: 48);
+      t.view.viewPadding = const FakeViewPadding(top: 24, bottom: 48);
+      await _open(t, _Repo([]), size: size, scale: scale);
+      expect(t.takeException(), isNull);
+      final message =
+          t.getRect(find.text('Nenhum evento registrado para este paciente.'));
+      // A ficha não é tela de primeiro nível: sem o menu de baixo do app.
+      expect(message.bottom, lessThanOrEqualTo(size.height - 48));
+      expect(t.getSize(find.byKey(const ValueKey('timeline-scroll'))).height,
+          lessThan(240));
+      expect(find.text('1994'), findsOneWidget);
+    });
+  }
 
   testWidgets('6 passos com os campos de hoje, na ordem', (t) async {
     final repo = _Repo([]);
@@ -532,21 +602,53 @@ void main() {
     walk(t.binding.rootPipelineOwner.semanticsOwner?.rootSemanticsNode ??
         t.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!);
     final expected = [
-      'Nascimento, 1994',
-      'Infância',
+      'Adicionar acontecimento em Nascimento',
+      'Adicionar acontecimento em Infância',
       'Nascimento da irmã, 3 anos · 1997',
       'Mudança de cidade, 8 anos · 2002',
-      'Adolescência',
+      'Adicionar acontecimento em Adolescência',
       'Perda do avô, Adolescência, conteúdo sensível',
-      'Vida adulta',
+      'Adicionar acontecimento em Vida adulta',
       'Primeiro emprego, 22 anos · 2016',
-      'Maturidade',
+      'Adicionar acontecimento em Maturidade',
     ];
     expect(labels.where(expected.contains).toList(), expected);
     expect(find.bySemanticsLabel('Alternar tema claro e escuro'),
         findsOneWidget);
     expect(find.bySemanticsLabel('Anterior'), findsOneWidget);
     expect(find.bySemanticsLabel('Próximo'), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('leitor de tela: o "+" diz onde adiciona; sem "+", só o nome',
+      (t) async {
+    final handle = t.ensureSemantics();
+    await _open(t, _Repo([_event('cedo', 'Creche', chapter: 'early_years')]));
+    for (final mark in [
+      'Nascimento',
+      'Infância',
+      'Adolescência',
+      'Vida adulta',
+      'Maturidade',
+    ]) {
+      expect(find.bySemanticsLabel('Adicionar acontecimento em $mark'),
+          findsOneWidget,
+          reason: mark);
+    }
+    // O ano do nascimento segue sendo lido, no texto sob o ponto.
+    expect(find.bySemanticsLabel('1994'), findsOneWidget);
+    expect(find.bySemanticsLabel('Primeiros anos'), findsOneWidget);
+    expect(find.bySemanticsLabel('Hoje, 2026'), findsOneWidget);
+    expect(find.bySemanticsLabel('Adicionar acontecimento em Primeiros anos'),
+        findsNothing);
+
+    // Paciente: todos os períodos têm "+".
+    await _openMine(t, _LifeRepo(_myLife()));
+    for (final c in LifeChapter.values) {
+      expect(find.bySemanticsLabel('Adicionar acontecimento em ${c.label}'),
+          findsOneWidget,
+          reason: c.label);
+    }
     handle.dispose();
   });
 
@@ -589,6 +691,42 @@ void main() {
       final filtered = lifeTimelineMarks(_myLife(), addable: false);
       expect(filtered.map((m) => m.label),
           ['Nascimento', 'Primeiros anos', 'Infância']);
+    });
+
+    test('Nascimento: sem idade ou idade 0 vem primeiro; o resto igual', () {
+      final marks = lifeTimelineMarks([
+        _mine('dois', 'Internação', LifeChapter.birth, age: 2),
+        _mine('um', 'Alta', LifeChapter.birth, age: 1),
+        _mine('sem', 'Nascimento', LifeChapter.birth),
+        _mine('zero', 'Parto', LifeChapter.birth, age: 0),
+        _mine('c9', 'Creche', LifeChapter.earlyYears, age: 4),
+        _mine('cs', 'Sem idade', LifeChapter.earlyYears),
+        _mine('c0', 'Colo', LifeChapter.earlyYears, age: 0),
+      ]);
+      List<String> ids(int i) => [for (final e in marks[i].entries) e.id];
+      expect(ids(0), ['zero', 'sem', 'um', 'dois']);
+      // Fora do Nascimento: pela idade, sem idade no fim.
+      expect(ids(1), ['c0', 'c9', 'cs']);
+    });
+
+    testWidgets('linha contínua com 2 acontecimentos no Nascimento',
+        (t) async {
+      await _openMine(
+          t,
+          _LifeRepo([
+            _mine('n1', 'Nascimento', LifeChapter.birth),
+            _mine('n2', 'Hospital', LifeChapter.birth, age: 2),
+            _mine('p1', 'Creche', LifeChapter.earlyYears, age: 4),
+          ]));
+      Rect line(String id) =>
+          t.getRect(find.byKey(ValueKey('timeline-line-$id')));
+      double dot(String id) => t.getCenter(_point(id)).dx;
+      final birth = line('birth');
+      // Do primeiro ponto ao segundo há traço, sem buraco.
+      expect(birth.left, closeTo(math.min(dot('n1'), dot('n2')), .5));
+      expect(birth.right, greaterThanOrEqualTo(math.max(dot('n1'), dot('n2'))));
+      // E emenda com o período seguinte.
+      expect(line('earlyYears').left - birth.right, closeTo(8, .5));
     });
 
     testWidgets('vazia: convite de abertura e a linha para tocar', (t) async {

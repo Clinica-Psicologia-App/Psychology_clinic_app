@@ -481,10 +481,10 @@ class _EventCardNode extends StatelessWidget {
                           // Título
                           Text(
                             event.title,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.navy,
+                              color: Theme.of(context).colorScheme.onSurface,
                               height: 1.3,
                             ),
                           ),
@@ -495,9 +495,9 @@ class _EventCardNode extends StatelessWidget {
                               event.description!.trim(),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
-                                color: AppColors.textSecondary,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
                                 height: 1.4,
                               ),
                             ),
@@ -521,10 +521,10 @@ class _EventCardNode extends StatelessWidget {
                                     ),
                                     child: Text(
                                       '${e.emoji} ${e.label}',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 10,
                                         fontWeight: FontWeight.w500,
-                                        color: AppColors.textSecondary,
+                                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                                       ),
                                     ),
                                   ),
@@ -538,17 +538,17 @@ class _EventCardNode extends StatelessWidget {
                               if (ageLabel.isNotEmpty) ...[
                                 Text(
                                   ageLabel,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w500,
-                                    color: AppColors.textMuted,
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                                   ),
                                 ),
                                 if (impact != null)
-                                  const Text(' · ',
+                                  Text(' · ',
                                       style: TextStyle(
                                           fontSize: 10,
-                                          color: AppColors.textMuted)),
+                                          color: Theme.of(context).colorScheme.onSurfaceVariant)),
                               ],
                               if (impact != null)
                                 Container(
@@ -571,9 +571,9 @@ class _EventCardNode extends StatelessWidget {
                                 const Spacer(),
                                 Text(
                                   category,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10,
-                                    color: AppColors.textMuted,
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                                   ),
                                 ),
                               ],
@@ -585,10 +585,10 @@ class _EventCardNode extends StatelessWidget {
                               '"$meaning"',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10.5,
                                 fontStyle: FontStyle.italic,
-                                color: AppColors.textMuted,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ],

@@ -72,6 +72,9 @@ Future<List<String>> _pump(
 }
 
 void main() {
+  // A criação abre em folha sobre a linha (etapa 2), sem trocar de rota.
+  final sheet = find.byKey(const ValueKey('psy-flow-save'));
+
   testWidgets('paciente: lista vazia mostra "Novo evento" e abre a criação',
       (tester) async {
     final pushed =
@@ -82,7 +85,8 @@ void main() {
         find.textContaining('Nenhum evento na linha do tempo'), findsOneWidget);
     await tester.tap(find.text('Novo evento'));
     await tester.pumpAndSettle();
-    expect(pushed, [PatientTimelineRoutes.patientCreate]);
+    expect(sheet, findsOneWidget);
+    expect(pushed, isEmpty);
   });
 
   testWidgets('psicólogo: lista vazia mostra "Novo evento" e abre a criação',
@@ -99,10 +103,8 @@ void main() {
         findsOneWidget);
     await tester.tap(find.text('Novo evento'));
     await tester.pumpAndSettle();
-    expect(pushed, [
-      PatientTimelineRoutes.staffCreate(
-          role: ProfileRole.psychologist, patientId: 'p1')
-    ]);
+    expect(sheet, findsOneWidget);
+    expect(pushed, isEmpty);
   });
 
   testWidgets('com 1 evento segue "1 acontecimento registrado" e o botão',

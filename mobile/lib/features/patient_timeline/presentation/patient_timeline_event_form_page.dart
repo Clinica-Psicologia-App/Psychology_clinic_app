@@ -4,22 +4,26 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/errors/app_exception.dart';
 import '../../../core/errors/error_mapper.dart';
+import '../../../core/theme/app_animations.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
+import '../../../shared/widgets/leave_guard.dart';
 import '../../genogram/providers/genogram_providers.dart';
 import '../../patient_check_ins/presentation/widgets/patient_check_in_widgets.dart';
 import '../../profile/domain/profile_role.dart';
+import '../../timeline_line/presentation/timeline_look.dart';
+import '../../timeline_line/presentation/timeline_sheet.dart';
 import '../domain/patient_timeline_event.dart';
 import '../domain/patient_timeline_event_input.dart';
 import '../domain/psychologist_option_labels.dart';
 import '../providers/patient_timeline_providers.dart';
 import '../../../shared/widgets/brand_loading.dart';
 
-class PatientTimelineEventFormPage extends ConsumerStatefulWidget {
+/// Formulário de acontecimento em tela própria (rotas `new` e `edit`).
+class PatientTimelineEventFormPage extends StatelessWidget {
   const PatientTimelineEventFormPage({
     super.key,
     required this.role,
@@ -31,16 +35,47 @@ class PatientTimelineEventFormPage extends ConsumerStatefulWidget {
   final String? patientId;
   final String? eventId;
 
-  bool get isEdit => eventId != null;
-
   @override
-  ConsumerState<PatientTimelineEventFormPage> createState() =>
-      _PatientTimelineEventFormPageState();
+  Widget build(BuildContext context) => TimelineLook(
+        child: PatientTimelineEventForm(
+          role: role,
+          patientId: patientId,
+          eventId: eventId,
+        ),
+      );
 }
 
-class _PatientTimelineEventFormPageState
-    extends ConsumerState<PatientTimelineEventFormPage> {
-  final _formKey = GlobalKey<FormState>();
+/// Os 6 passos do acontecimento. Com [inSheet] é a folha sobre a linha e
+/// devolve o acontecimento salvo; sem, é o corpo da tela das rotas.
+class PatientTimelineEventForm extends ConsumerStatefulWidget {
+  const PatientTimelineEventForm({
+    super.key,
+    required this.role,
+    this.patientId,
+    this.eventId,
+    this.initialStage,
+    this.inSheet = false,
+  });
+
+  final ProfileRole role;
+  final String? patientId;
+  final String? eventId;
+
+  /// Etapa já marcada quando se toca num marco da linha.
+  final String? initialStage;
+  final bool inSheet;
+
+  bool get isEdit => eventId != null;
+
+  static const stepCount = 6;
+
+  @override
+  ConsumerState<PatientTimelineEventForm> createState() =>
+      _PatientTimelineEventFormState();
+}
+
+class _PatientTimelineEventFormState
+    extends ConsumerState<PatientTimelineEventForm> {
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _periodLabelController = TextEditingController();
@@ -63,6 +98,70 @@ class _PatientTimelineEventFormPageState
   bool _saving = false;
   bool _loaded = false;
   String? _relatedPersonId;
+
+  int _step = 0;
+  bool _showErrors = false;
+  String? _error;
+
+  /// Retrato do que foi aberto: diferente disso, há algo a perder.
+  String? _baseline;
+
+  @override
+  void initState() {
+    super.initState();
+    final stage = widget.initialStage;
+    if (stage != null && _lifeStageOptions.any((o) => o.key == stage)) {
+      _periodLabelController.text = stage;
+    }
+    if (!widget.isEdit) _baseline = _snapshot();
+    for (final c in _controllers) {
+      c.addListener(_onTyped);
+    }
+  }
+
+  List<TextEditingController> get _controllers => [
+        _titleController,
+        _descriptionController,
+        _periodLabelController,
+        _categoryController,
+        _emotionalNeedOtherController,
+        _emotionsFeltController,
+        _selfMeaningController,
+        _othersMeaningController,
+        _worldMeaningController,
+        _copingOtherController,
+        _presentReactionController,
+      ];
+
+  bool _wasDirty = false;
+
+  /// Só reconstrói quando muda a resposta de "há algo a perder?" ou um erro
+  /// à mostra precisa sumir.
+  void _onTyped() {
+    if (!mounted || _baseline == null) return;
+    if (_dirty != _wasDirty || _showErrors || _error != null) {
+      setState(() {
+        _wasDirty = _dirty;
+        _error = null;
+      });
+    }
+  }
+
+  String _snapshot() {
+    final input = _buildInput();
+    return [
+      ...input.toUpdateJson().values,
+      input.relatedPersonIds,
+    ].join('\u0001');
+  }
+
+  bool get _dirty => _baseline != null && _snapshot() != _baseline;
+
+  Future<bool> _confirmLeave() async {
+    if (_saving) return false;
+    if (!_dirty) return true;
+    return confirmTimelineDiscard(context);
+  }
 
   @override
   void dispose() {
@@ -106,6 +205,7 @@ class _PatientTimelineEventFormPageState
       _includePresentInfluence = true;
       _presentInfluence = input.presentInfluence!;
     }
+    _baseline = _snapshot();
   }
 
   PatientTimelineEventInput _buildInput() {
@@ -132,30 +232,50 @@ class _PatientTimelineEventFormPageState
     );
   }
 
+  void _fail(int step, String? message) => setState(() {
+        _showErrors = true;
+        _step = step;
+        _error = message;
+      });
+
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_saving) return;
+    FocusScope.of(context).unfocus();
+    if (_lifeStageValue == null || _titleController.text.trim().isEmpty) {
+      _fail(0, null);
+      return;
+    }
 
     final input = _buildInput();
     final localError = input.validate();
     if (localError != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(localError)),
+      _fail(
+        switch (localError) {
+          'Descreva a outra necessidade emocional.' => 1,
+          'Descreva a outra forma de lidar.' => 4,
+          _ => 0,
+        },
+        localError,
       );
       return;
     }
 
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
 
     try {
       final repo = ref.read(patientTimelineRepositoryProvider);
+      final PatientTimelineEvent saved;
 
       if (widget.isEdit) {
-        await repo.update(id: widget.eventId!, input: input);
+        saved = await repo.update(id: widget.eventId!, input: input);
       } else {
         final ctx = await repo.resolvePatientContext(
           patientId: widget.patientId,
         );
-        await repo.create(
+        saved = await repo.create(
           clinicId: ctx.clinicId,
           patientId: ctx.patientId,
           input: input,
@@ -163,18 +283,16 @@ class _PatientTimelineEventFormPageState
       }
 
       if (!mounted) return;
-      context.pop(true);
+      _baseline = null;
+      if (widget.inSheet) {
+        Navigator.of(context).pop(saved);
+      } else {
+        context.pop(true);
+      }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e is AppException
-                  ? userMessageFor(e)
-                  : 'Não foi possível salvar.',
-            ),
-          ),
-        );
+        setState(() => _error =
+            e is AppException ? userMessageFor(e) : 'Não foi possível salvar.');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -189,10 +307,24 @@ class _PatientTimelineEventFormPageState
       firstDate: now.subtract(const Duration(days: 365 * 80)),
       lastDate: now.add(const Duration(days: 365)),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _eventDate = picked);
     }
   }
+
+  String get _title => widget.isEdit ? 'Editar evento' : 'Novo evento';
+
+  /// Carregando, erro ou não encontrado, na folha ou na tela.
+  Widget _state(String title, Widget body) => widget.inSheet
+      ? TimelineSheetFrame(
+          title: title,
+          body: SizedBox(height: 160, child: Center(child: body)),
+        )
+      : AppScaffold(
+          title: title,
+          accent: AppColors.cyan,
+          body: Center(child: body),
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -200,287 +332,74 @@ class _PatientTimelineEventFormPageState
       final eventAsync =
           ref.watch(patientTimelineEventDetailProvider(widget.eventId!));
       return eventAsync.when(
-        loading: () => const AppScaffold(
-          title: 'Carregando...',
-          accent: AppColors.cyan,
-          body: BrandLoader(),
-        ),
-        error: (_, __) => AppScaffold(
-          title: 'Erro',
-          accent: AppColors.cyan,
-          body: Center(
-            child: FilledButton(
-              onPressed: () => ref.invalidate(
-                patientTimelineEventDetailProvider(widget.eventId!),
-              ),
-              child: const Text('Tentar novamente'),
+        loading: () => _state('Carregando...', const BrandLoader()),
+        error: (_, __) => _state(
+          'Erro',
+          FilledButton(
+            onPressed: () => ref.invalidate(
+              patientTimelineEventDetailProvider(widget.eventId!),
             ),
+            child: const Text('Tentar novamente'),
           ),
         ),
         data: (event) {
           if (event == null) {
-            return const AppScaffold(
-              title: 'Evento',
-              accent: AppColors.cyan,
-              body: Center(child: Text('Evento não encontrado.')),
-            );
+            return _state('Evento', const Text('Evento não encontrado.'));
           }
           _populateFromEvent(event);
-          return _buildForm(context);
+          return _buildFlow(context);
         },
       );
     }
 
-    return _buildForm(context);
+    return _buildFlow(context);
   }
 
-  Widget _buildForm(BuildContext context) {
-    return AppScaffold(
-      title: widget.isEdit ? 'Editar evento' : 'Novo evento',
-      accent: AppColors.cyan,
-      body: Form(
-        key: _formKey,
-        child: MotionReveal(
-          child: ListView(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            children: [
-              AppPageHeader(
-                titleInHeader: true,
-                icon: Icons.timeline_outlined,
-                title: widget.isEdit ? 'Editar evento' : 'Novo evento',
-                subtitle:
-                    'Registre o acontecimento, o impacto emocional e a ponte com o presente em etapas clínicas claras.',
+  void _goTo(int step) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _step = step;
+      _error = null;
+    });
+  }
+
+  Widget _buildFlow(BuildContext context) {
+    final p = TimelinePalette.of(context);
+    final back = _step == 0 || _saving ? null : () => _goTo(_step - 1);
+    final body = AnimatedSwitcher(
+      duration: AppAnimations.resolve(context, AppAnimations.section),
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        children: [...previous, if (current != null) current],
+      ),
+      child: KeyedSubtree(
+        key: ValueKey('psy-step-$_step'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: _stepChildren(context),
+        ),
+      ),
+    );
+    final footer = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_error != null)
+          Semantics(
+            liveRegion: true,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-              const SizedBox(height: AppSpacing.lg),
-              DropdownButtonFormField<String>(
-                initialValue: _lifeStageValue,
-                decoration: const InputDecoration(
-                  labelText: 'Etapa da vida *',
-                ),
-                items: _lifeStageOptions
-                    .map(
-                      (option) => DropdownMenuItem(
-                        value: option.key,
-                        child: Text(option.label),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() => _periodLabelController.text = value);
-                  }
-                },
-                validator: (v) => v == null || v.trim().isEmpty
-                    ? 'Selecione a etapa da vida.'
-                    : null,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                controller: _titleController,
-                decoration: const InputDecoration(
-                  labelText: 'Título *',
-                  hintText:
-                      'Ex.: falecimento, nascimento, viagem, conquista, mudança importante',
-                ),
-                textCapitalization: TextCapitalization.sentences,
-                validator: (v) =>
-                    v == null || v.trim().isEmpty ? 'Informe o título.' : null,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                controller: _descriptionController,
-                decoration: const InputDecoration(
-                  labelText: 'Descrição do evento',
-                  alignLabelWithHint: true,
-                ),
-                maxLines: 5,
-                textCapitalization: TextCapitalization.sentences,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Data do evento (opcional)'),
-                subtitle: Text(
-                  _eventDate == null
-                      ? 'Não definida'
-                      : MaterialLocalizations.of(context).formatFullDate(
-                          _eventDate!,
-                        ),
-                ),
-                trailing: IconButton(
-                  icon: const Icon(Icons.calendar_today_outlined),
-                  onPressed: _pickEventDate,
-                ),
-              ),
-              if (_eventDate != null)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: () => setState(() => _eventDate = null),
-                    child: const Text('Remover data'),
-                  ),
-                ),
-              const SizedBox(height: AppSpacing.xs),
-              TextFormField(
-                controller: _categoryController,
-                decoration: const InputDecoration(
-                  labelText: 'Observações',
-                  hintText: 'Ex.: onde isso aconteceu, quem estava envolvido',
-                ),
-                textCapitalization: TextCapitalization.sentences,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              _RelatedPersonField(
-                role: widget.role,
-                patientId: widget.patientId,
-                value: _relatedPersonId,
-                onChanged: (v) => setState(() => _relatedPersonId = v),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const _SectionTitle(
-                  '1. Esse evento impactou em qual necessidade emocional?'),
-              ..._emotionalNeedOptions.map(
-                (option) => CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  value: _emotionalNeedKeys.contains(option.key),
-                  title: Text(option.label),
-                  onChanged: (value) => _toggleKey(
-                    _emotionalNeedKeys,
-                    option.key,
-                    value,
-                  ),
-                ),
-              ),
-              if (_emotionalNeedKeys.contains('other')) ...[
-                const SizedBox(height: AppSpacing.xs),
-                TextFormField(
-                  controller: _emotionalNeedOtherController,
-                  decoration: const InputDecoration(
-                    labelText: 'Outra necessidade emocional *',
-                  ),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                controller: _emotionsFeltController,
-                decoration: const InputDecoration(
-                  labelText: '2. Que emoções você sentiu na época?',
-                  hintText:
-                      'Ex.: medo, insegurança, tristeza, desamparo, felicidade, entusiasmo, orgulho, realização',
-                ),
-                maxLines: 3,
-                textCapitalization: TextCapitalization.sentences,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const _SectionTitle('3. Significado'),
-              TextFormField(
-                controller: _selfMeaningController,
-                decoration: const InputDecoration(
-                  labelText: 'O que você concluiu sobre você mesmo?',
-                  hintText: 'Ex.: "não sou importante"',
-                ),
-                maxLines: 2,
-                textCapitalization: TextCapitalization.sentences,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextFormField(
-                controller: _othersMeaningController,
-                decoration: const InputDecoration(
-                  labelText: 'O que você concluiu sobre os outros?',
-                  hintText: 'Ex.: "não posso confiar em ninguém"',
-                ),
-                maxLines: 2,
-                textCapitalization: TextCapitalization.sentences,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextFormField(
-                controller: _worldMeaningController,
-                decoration: const InputDecoration(
-                  labelText: 'O que você concluiu sobre o mundo?',
-                ),
-                maxLines: 2,
-                textCapitalization: TextCapitalization.sentences,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const _SectionTitle('4. O que você fez para lidar com isso?'),
-              ..._copingOptions.map(
-                (option) => CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  value: _copingKeys.contains(option.key),
-                  title: Text(option.label),
-                  onChanged: (value) => _toggleKey(
-                    _copingKeys,
-                    option.key,
-                    value,
-                  ),
-                ),
-              ),
-              if (_copingKeys.contains('other')) ...[
-                const SizedBox(height: AppSpacing.xs),
-                TextFormField(
-                  controller: _copingOtherController,
-                  decoration: const InputDecoration(
-                    labelText: 'Outra forma de lidar *',
-                  ),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              const _SectionTitle('5. Ponte com o presente'),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title:
-                    const Text('Esse evento ainda influencia sua vida hoje?'),
-                subtitle: const Text('Escala de 0 a 10'),
-                value: _includePresentInfluence,
-                onChanged: (v) => setState(() => _includePresentInfluence = v),
-              ),
-              if (_includePresentInfluence)
-                ScoreSliderField(
-                  label: 'Influência atual',
-                  value: _presentInfluence,
-                  onChanged: (v) => setState(() => _presentInfluence = v),
-                  lowLabel: '0',
-                  highLabel: '10',
-                ),
-              const SizedBox(height: AppSpacing.xs),
-              Text('Em quais áreas?',
-                  style: Theme.of(context).textTheme.titleSmall),
-              ..._presentAreaOptions.map(
-                (option) => CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  value: _presentAreaKeys.contains(option.key),
-                  title: Text(option.label),
-                  onChanged: (value) => _toggleKey(
-                    _presentAreaKeys,
-                    option.key,
-                    value,
-                  ),
-                ),
-              ),
-              TextFormField(
-                controller: _presentReactionController,
-                decoration: const InputDecoration(
-                  labelText:
-                      'Quando algo parecido acontece hoje, você reage como?',
-                ),
-                maxLines: 3,
-                textCapitalization: TextCapitalization.sentences,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Conteúdo sensível'),
-                subtitle: const Text(
-                  'Destaca o evento na linha do tempo para atenção na leitura.',
-                ),
-                value: _isSensitive,
-                onChanged: (v) => setState(() => _isSensitive = v),
-              ),
-              const SizedBox(height: AppSpacing.xxl),
-              FilledButton(
+            ),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                key: const ValueKey('psy-flow-save'),
                 onPressed: _saving ? null : _save,
                 child: _saving
                     ? const SizedBox(
@@ -488,16 +407,314 @@ class _PatientTimelineEventFormPageState
                         width: 22,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : Text(widget.isEdit
-                        ? 'Salvar alterações'
-                        : 'Registrar evento'),
+                    : const Text('Salvar'),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                key: const ValueKey('psy-flow-next'),
+                onPressed:
+                    _saving || _step == PatientTimelineEventForm.stepCount - 1
+                        ? null
+                        : () => _goTo(_step + 1),
+                child: const Text('Avançar'),
+              ),
+            ),
+          ],
         ),
+      ],
+    );
+    final Widget screen = widget.inSheet
+        ? TimelineSheetFrame(
+            title: _title,
+            step: _step,
+            stepCount: PatientTimelineEventForm.stepCount,
+            onBack: back,
+            scrollKey: ValueKey('psy-scroll-$_step'),
+            body: body,
+            footer: footer,
+          )
+        : AppScaffold(
+            title: _title,
+            accent: AppColors.cyan,
+            body: Column(
+              children: [
+                Expanded(
+                  child: MotionReveal(
+                    child: SingleChildScrollView(
+                      key: ValueKey('psy-scroll-$_step'),
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: body,
+                    ),
+                  ),
+                ),
+                Container(
+                  color: p.sheet,
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (back != null)
+                        IconButton(
+                          tooltip: 'Voltar',
+                          onPressed: back,
+                          icon: const Icon(Icons.chevron_left_rounded),
+                        ),
+                      Expanded(child: footer),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+    return LeaveGuard(
+      confirmLeave: _confirmLeave,
+      child: PopScope(
+        // Salvando não se sai: o resultado precisa chegar a quem abriu.
+        canPop: !_dirty && !_saving,
+        onPopInvokedWithResult: (didPop, _) async {
+          if (didPop) return;
+          final navigator = Navigator.of(context);
+          if (await _confirmLeave() && mounted) {
+            _baseline = null;
+            navigator.pop();
+          }
+        },
+        child: screen,
       ),
     );
   }
+
+  List<Widget> _stepChildren(BuildContext context) => switch (_step) {
+        0 => _stepEvent(context),
+        1 => _stepNeed(),
+        2 => _stepEmotions(),
+        3 => _stepMeaning(),
+        4 => _stepCoping(),
+        _ => _stepPresent(context),
+      };
+
+  List<Widget> _stepEvent(BuildContext context) {
+    const subtitle =
+        'Registre o acontecimento, o impacto emocional e a ponte com o presente em etapas clínicas claras.';
+    final p = TimelinePalette.of(context);
+    return [
+      if (widget.inSheet)
+        Text(subtitle,
+            style: TextStyle(fontSize: 13, height: 1.4, color: p.ink2))
+      else
+        AppPageHeader(
+          titleInHeader: true,
+          icon: Icons.timeline_outlined,
+          title: _title,
+          subtitle: subtitle,
+        ),
+      const SizedBox(height: AppSpacing.md),
+      _StageField(
+        selected: _lifeStageValue,
+        errorText: _showErrors && _lifeStageValue == null
+            ? 'Selecione a etapa da vida.'
+            : null,
+        onChanged: (v) => setState(() => _periodLabelController.text = v),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      TextField(
+        key: const ValueKey('psy-title'),
+        controller: _titleController,
+        decoration: InputDecoration(
+          labelText: 'Título *',
+          hintText:
+              'Ex.: falecimento, nascimento, viagem, conquista, mudança importante',
+          errorText: _showErrors && _titleController.text.trim().isEmpty
+              ? 'Informe o título.'
+              : null,
+        ),
+        textCapitalization: TextCapitalization.sentences,
+      ),
+      const SizedBox(height: AppSpacing.md),
+      TextField(
+        key: const ValueKey('psy-description'),
+        controller: _descriptionController,
+        decoration: const InputDecoration(
+          labelText: 'Descrição do evento',
+          alignLabelWithHint: true,
+        ),
+        maxLines: 5,
+        minLines: 2,
+        textCapitalization: TextCapitalization.sentences,
+      ),
+      const SizedBox(height: AppSpacing.md),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Data do evento (opcional)'),
+        subtitle: Text(
+          _eventDate == null
+              ? 'Não definida'
+              : MaterialLocalizations.of(context).formatFullDate(
+                  _eventDate!,
+                ),
+        ),
+        trailing: IconButton(
+          icon: const Icon(Icons.calendar_today_outlined),
+          onPressed: _pickEventDate,
+        ),
+      ),
+      if (_eventDate != null)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => setState(() => _eventDate = null),
+            child: const Text('Remover data'),
+          ),
+        ),
+      const SizedBox(height: AppSpacing.xs),
+      TextField(
+        controller: _categoryController,
+        decoration: const InputDecoration(
+          labelText: 'Observações',
+          hintText: 'Ex.: onde isso aconteceu, quem estava envolvido',
+        ),
+        textCapitalization: TextCapitalization.sentences,
+      ),
+      const SizedBox(height: AppSpacing.md),
+      _RelatedPersonField(
+        role: widget.role,
+        patientId: widget.patientId,
+        value: _relatedPersonId,
+        onChanged: (v) => setState(() => _relatedPersonId = v),
+      ),
+    ];
+  }
+
+  List<Widget> _checks(List<_Option> options, Set<String> selected) => [
+        for (final option in options)
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: selected.contains(option.key),
+            title: Text(option.label),
+            onChanged: (value) => _toggleKey(selected, option.key, value),
+          ),
+      ];
+
+  /// Pergunta por cima do campo, inteira mesmo em tela estreita.
+  List<Widget> _question(
+    String label,
+    TextEditingController controller, {
+    String? hint,
+    int lines = 2,
+  }) =>
+      [
+        _FieldLabel(label),
+        Semantics(
+          label: label,
+          child: TextField(
+            controller: controller,
+            decoration: InputDecoration(hintText: hint),
+            minLines: lines,
+            maxLines: lines + 2,
+            textCapitalization: TextCapitalization.sentences,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+      ];
+
+  List<Widget> _stepNeed() => [
+        const _SectionTitle(
+            '1. Esse evento impactou em qual necessidade emocional?'),
+        ..._checks(_emotionalNeedOptions, _emotionalNeedKeys),
+        if (_emotionalNeedKeys.contains('other')) ...[
+          const SizedBox(height: AppSpacing.xs),
+          TextField(
+            key: const ValueKey('psy-need-other'),
+            controller: _emotionalNeedOtherController,
+            decoration: const InputDecoration(
+              labelText: 'Outra necessidade emocional *',
+            ),
+          ),
+        ],
+      ];
+
+  List<Widget> _stepEmotions() => [
+        ..._question(
+          '2. Que emoções você sentiu na época?',
+          _emotionsFeltController,
+          hint:
+              'Ex.: medo, insegurança, tristeza, desamparo, felicidade, entusiasmo, orgulho, realização',
+          lines: 3,
+        ),
+      ];
+
+  List<Widget> _stepMeaning() => [
+        const _SectionTitle('3. Significado'),
+        ..._question(
+          'O que você concluiu sobre você mesmo?',
+          _selfMeaningController,
+          hint: 'Ex.: "não sou importante"',
+        ),
+        ..._question(
+          'O que você concluiu sobre os outros?',
+          _othersMeaningController,
+          hint: 'Ex.: "não posso confiar em ninguém"',
+        ),
+        ..._question(
+          'O que você concluiu sobre o mundo?',
+          _worldMeaningController,
+        ),
+      ];
+
+  List<Widget> _stepCoping() => [
+        const _SectionTitle('4. O que você fez para lidar com isso?'),
+        ..._checks(_copingOptions, _copingKeys),
+        if (_copingKeys.contains('other')) ...[
+          const SizedBox(height: AppSpacing.xs),
+          TextField(
+            key: const ValueKey('psy-coping-other'),
+            controller: _copingOtherController,
+            decoration: const InputDecoration(
+              labelText: 'Outra forma de lidar *',
+            ),
+          ),
+        ],
+      ];
+
+  List<Widget> _stepPresent(BuildContext context) => [
+        const _SectionTitle('5. Ponte com o presente'),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Esse evento ainda influencia sua vida hoje?'),
+          subtitle: const Text('Escala de 0 a 10'),
+          value: _includePresentInfluence,
+          onChanged: (v) => setState(() => _includePresentInfluence = v),
+        ),
+        if (_includePresentInfluence)
+          ScoreSliderField(
+            label: 'Influência atual',
+            value: _presentInfluence,
+            onChanged: (v) => setState(() => _presentInfluence = v),
+            lowLabel: '0',
+            highLabel: '10',
+          ),
+        const SizedBox(height: AppSpacing.xs),
+        Text('Em quais áreas?', style: Theme.of(context).textTheme.titleSmall),
+        ..._checks(_presentAreaOptions, _presentAreaKeys),
+        ..._question(
+          'Quando algo parecido acontece hoje, você reage como?',
+          _presentReactionController,
+          lines: 3,
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Conteúdo sensível'),
+          subtitle: const Text(
+            'Destaca o evento na linha do tempo para atenção na leitura.',
+          ),
+          value: _isSensitive,
+          onChanged: (v) => setState(() => _isSensitive = v),
+        ),
+      ];
 
   String? get _lifeStageValue {
     final text = _periodLabelController.text.trim();
@@ -550,6 +767,7 @@ class _RelatedPersonField extends ConsumerWidget {
             data.people.any((p) => p.id == value) ? value : null;
         return DropdownButtonFormField<String>(
           initialValue: validValue,
+          isExpanded: true,
           decoration: const InputDecoration(
             labelText: 'Pessoa do genograma relacionada (opcional)',
             helperText:
@@ -581,27 +799,112 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = TimelinePalette.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
-        ),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceWarm,
-          borderRadius: AppRadius.mdAll,
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Text(
-          text,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: AppColors.navy,
-                fontWeight: FontWeight.w700,
-              ),
-        ),
+      child: Text(
+        text,
+        style: TextStyle(
+            fontSize: 15,
+            height: 1.35,
+            fontWeight: FontWeight.w700,
+            color: p.ink),
       ),
+    );
+  }
+}
+
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 6),
+          child: Text(
+            text,
+            style: TextStyle(
+                fontSize: 13.5,
+                height: 1.35,
+                fontWeight: FontWeight.w700,
+                color: TimelinePalette.of(context).ink),
+          ),
+        ),
+      );
+}
+
+/// "Etapa da vida *": as mesmas 4 opções, à vista.
+class _StageField extends StatelessWidget {
+  const _StageField({
+    required this.selected,
+    required this.onChanged,
+    this.errorText,
+  });
+
+  final String? selected;
+  final ValueChanged<String> onChanged;
+  final String? errorText;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = TimelinePalette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _FieldLabel('Etapa da vida *'),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final option in _lifeStageOptions)
+              Semantics(
+                button: true,
+                selected: selected == option.key,
+                child: Material(
+                  key: ValueKey('psy-stage-${option.key}'),
+                  color: selected == option.key ? p.accent : p.field,
+                  shape: StadiumBorder(
+                    side: BorderSide(
+                        color: selected == option.key
+                            ? p.accent
+                            : p.fieldBorder),
+                  ),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: () => onChanged(option.key),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: Text(
+                          option.label,
+                          style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: selected == option.key
+                                  ? p.onAccent
+                                  : p.ink),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (errorText != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 5, left: 4),
+            child: Text(errorText!,
+                style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.error)),
+          ),
+      ],
     );
   }
 }
@@ -633,6 +936,11 @@ const _copingOptions = [
   _Option('perfectionism', 'Tentei "ser perfeito"'),
   _Option('other', 'Outro'),
 ];
+
+/// Rótulos de "O que você fez para lidar com isso?", para a folha de ver.
+final psychologistCopingLabels = {
+  for (final o in _copingOptions) o.key: o.label,
+};
 
 final _presentAreaOptions = [
   for (final o in kPsychologistPresentAreaOptions) _Option(o.$1, o.$2),

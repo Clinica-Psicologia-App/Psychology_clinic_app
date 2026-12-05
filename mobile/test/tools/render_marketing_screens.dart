@@ -14,7 +14,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:terapia_esquema/core/theme/app_colors.dart';
 import 'package:terapia_esquema/core/theme/app_theme.dart';
 import 'package:terapia_esquema/features/clinic_entitlements/domain/clinic_feature_entitlement.dart';
 import 'package:terapia_esquema/features/clinic_entitlements/providers/clinic_entitlements_providers.dart';
@@ -158,7 +157,6 @@ void main() {
                 patientId: _pid,
                 pageTitle: 'PACIENTE',
                 role: ProfileRole.psychologist,
-                accentColor: AppColors.cyan,
               ),
               Padding(
                 padding: const EdgeInsets.all(16),

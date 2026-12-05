@@ -3,9 +3,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/errors/app_exception.dart';
+import '../../../core/errors/error_mapper.dart';
+import '../../../core/theme/app_animations.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/error_banner.dart';
+import '../../../shared/widgets/leave_guard.dart';
 import '../../../shared/widgets/relationship_role_picker.dart';
+import '../../timeline_line/presentation/timeline_look.dart';
+import '../../timeline_line/presentation/timeline_sheet.dart';
 import '../domain/life_story_enums.dart';
 import '../domain/life_timeline_age.dart';
 import '../domain/life_timeline_event.dart';
@@ -14,22 +21,56 @@ import '../providers/life_story_providers.dart';
 import 'widgets/flow_ui.dart' show FlowHeader;
 import '../../../shared/widgets/brand_loading.dart';
 
-/// Fluxo em etapas para registrar ou editar um acontecimento.
-///
-/// Quando [event] é passado, o widget entra em modo de edição: pré-preenche
-/// todos os campos e chama [updateTimelineEventProvider] ao salvar.
-class TimelineEventFlowPage extends ConsumerStatefulWidget {
+/// Fluxo em etapas para registrar ou editar um acontecimento, em tela própria.
+class TimelineEventFlowPage extends StatelessWidget {
   const TimelineEventFlowPage({super.key, this.event});
 
   /// Evento existente a editar; `null` = criar novo.
   final LifeTimelineEvent? event;
 
   @override
-  ConsumerState<TimelineEventFlowPage> createState() =>
-      _TimelineEventFlowPageState();
+  Widget build(BuildContext context) =>
+      TimelineLook(child: TimelineEventFlow(event: event));
 }
 
-class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
+/// Os passos em folha sobre a linha. `true` = gravou.
+Future<bool> showLifeEventForm(
+  BuildContext context, {
+  LifeTimelineEvent? event,
+  LifeChapter? initialChapter,
+}) async {
+  final saved = await showTimelineSheet<bool>(
+    context,
+    (_) => TimelineEventFlow(
+      event: event,
+      initialChapter: initialChapter,
+      inSheet: true,
+    ),
+  );
+  return saved ?? false;
+}
+
+/// Quando [event] é passado, entra em modo de edição: pré-preenche todos os
+/// campos e chama [updateTimelineEventProvider] ao salvar.
+class TimelineEventFlow extends ConsumerStatefulWidget {
+  const TimelineEventFlow({
+    super.key,
+    this.event,
+    this.initialChapter,
+    this.inSheet = false,
+  });
+
+  final LifeTimelineEvent? event;
+
+  /// Período já marcado quando se toca num marco da linha.
+  final LifeChapter? initialChapter;
+  final bool inSheet;
+
+  @override
+  ConsumerState<TimelineEventFlow> createState() => _TimelineEventFlowState();
+}
+
+class _TimelineEventFlowState extends ConsumerState<TimelineEventFlow> {
   static const _stepCountCreate = 5;
   static const _stepCountEdit = 4; // pula etapa "Quem"
   int _step = 0;
@@ -71,7 +112,11 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
   void initState() {
     super.initState();
     final e = widget.event;
-    if (e == null) return;
+    if (e == null) {
+      _chapter = widget.initialChapter;
+      _baseline = _snapshot();
+      return;
+    }
     _chapter = e.lifeChapter;
     _dontRememberAge = e.agePrecision == AgePrecision.approximate;
     if (!_dontRememberAge) {
@@ -88,7 +133,37 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
       _emotionOtherController.text = e.emotionOther!;
     }
     _impact = (e.emotionalImpact ?? 5).toDouble();
+    _baseline = _snapshot();
   }
+
+  String? _error;
+
+  /// Retrato do que foi aberto: diferente disso, há algo a perder.
+  String? _baseline;
+
+  String _snapshot() => [
+        _chapter?.name,
+        _ageController.text.trim(),
+        _ageEndController.text.trim(),
+        _dontRememberAge,
+        _titleController.text.trim(),
+        _descriptionController.text.trim(),
+        ([..._selectedPeople]..sort()).join(','),
+        ([for (final e in _emotions) e.name]..sort()).join(','),
+        _emotionOtherOn,
+        _emotionOtherController.text.trim(),
+        _impact.round(),
+      ].join('\u0001');
+
+  bool get _dirty => _baseline != null && _snapshot() != _baseline;
+
+  Future<bool> _confirmLeave() async {
+    if (_busy) return false;
+    if (!_dirty) return true;
+    return confirmTimelineDiscard(context);
+  }
+
+  TimelinePalette get _p => TimelinePalette.of(context);
 
   @override
   void dispose() {
@@ -100,16 +175,20 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
     super.dispose();
   }
 
+  /// Idade inicial obrigatória, salvo "não lembro exatamente" ou um período
+  /// sem idade (hoje / não consigo localizar).
+  bool get _whenValid {
+    if (_ageError != null) return false;
+    final needsAge = _chapterNeedsAge && !_dontRememberAge;
+    return needsAge
+        ? _ageStart != null
+        : (_chapter != null || _dontRememberAge);
+  }
+
   bool get _canAdvance {
     switch (_step) {
       case 0:
-        // Idade inicial obrigatória, salvo "não lembro exatamente" ou um
-        // período sem idade (hoje / não consigo localizar).
-        if (_ageError != null) return false;
-        final needsAge = _chapterNeedsAge && !_dontRememberAge;
-        return needsAge
-            ? _ageStart != null
-            : (_chapter != null || _dontRememberAge);
+        return _whenValid;
       case 1:
         return _titleController.text.trim().isNotEmpty;
       default:
@@ -117,17 +196,39 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
     }
   }
 
+  void _goTo(int step) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _step = step;
+      _error = null;
+    });
+  }
+
   void _next() {
-    if (_step < _stepCount - 1) setState(() => _step++);
+    if (_step < _stepCount - 1) _goTo(_step + 1);
   }
 
   void _back() {
-    if (_step > 0) setState(() => _step--);
+    if (_step > 0) _goTo(_step - 1);
+  }
+
+  /// "Salvar" em qualquer passo: faltando o título, leva ao passo dele.
+  void _saveFromStep() {
+    if (!_whenValid) {
+      _goTo(0);
+    } else if (_titleController.text.trim().isEmpty) {
+      _goTo(1);
+    } else {
+      _save();
+    }
   }
 
   Future<void> _save() async {
     if (_busy) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     final hasAge = !_dontRememberAge && _chapterNeedsAge;
     final age = hasAge ? _ageStart : null;
     final span = LifeAgeSpan(start: age, end: hasAge ? _ageEnd : null);
@@ -183,6 +284,12 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
             );
       }
       if (!mounted) return;
+      // Os providers guardam a falha no estado em vez de lançar.
+      final result = ref.read(_isEditing
+          ? updateTimelineEventProvider
+          : createTimelineEventProvider);
+      if (result.hasError) throw result.error!;
+      _baseline = null;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(_isEditing
@@ -190,9 +297,17 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
               : 'Este momento foi adicionado à sua história.'),
         ),
       );
-      context.pop();
+      if (widget.inSheet) {
+        Navigator.of(context).pop(true);
+      } else {
+        context.pop();
+      }
     } catch (e) {
-      if (mounted) showErrorBanner(context, e);
+      if (mounted) {
+        setState(() => _error = e is AppException
+            ? userMessageFor(e)
+            : 'Ocorreu um erro. Tente novamente.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -201,45 +316,104 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final title = _isEditing ? 'Editar momento' : 'Minha História';
+    final back = _step == 0 || _busy ? null : _back;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Column(
-        children: [
-          FlowHeader(
-            title: _isEditing ? 'Editar momento' : 'Minha História',
+    final Widget screen = widget.inSheet
+        ? TimelineSheetFrame(
+            title: title,
             step: _step,
             stepCount: _stepCount,
-            onBack: () => context.pop(),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
-              child: _buildStep(theme),
+            onBack: back,
+            scrollKey: ValueKey('life-scroll-$_step'),
+            body: _buildStep(theme),
+            footer: _buildNav(),
+          )
+        : Scaffold(
+            backgroundColor: _p.page,
+            body: Column(
+              children: [
+                FlowHeader(
+                  title: title,
+                  step: _step,
+                  stepCount: _stepCount,
+                  onBack: () => Navigator.of(context).maybePop(),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    key: ValueKey('life-scroll-$_step'),
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
+                    child: _buildStep(theme),
+                  ),
+                ),
+                Container(
+                  color: _p.sheet,
+                  padding: EdgeInsets.fromLTRB(
+                      16, 10, 16, 16 + MediaQuery.paddingOf(context).bottom),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (back != null)
+                        IconButton(
+                          tooltip: 'Voltar',
+                          onPressed: back,
+                          icon: const Icon(Icons.chevron_left_rounded),
+                        ),
+                      Expanded(child: _buildNav()),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ),
-          _buildNav(theme),
-        ],
+          );
+
+    return LeaveGuard(
+      confirmLeave: _confirmLeave,
+      child: PopScope(
+        // Salvando não se sai: o resultado precisa chegar a quem abriu.
+        canPop: !_dirty && !_busy,
+        onPopInvokedWithResult: (didPop, _) async {
+          if (didPop) return;
+          final navigator = Navigator.of(context);
+          if (await _confirmLeave() && mounted) {
+            _baseline = null;
+            navigator.pop();
+          }
+        },
+        child: screen,
       ),
     );
   }
 
   Widget _buildStep(ThemeData theme) {
+    final Widget child;
     if (_isEditing) {
-      return switch (_step) {
+      child = switch (_step) {
         0 => _stepWhen(theme),
         1 => _stepWhat(theme),
         2 => _stepFelt(theme),
         _ => _stepReview(theme),
       };
+    } else {
+      child = switch (_step) {
+        0 => _stepWhen(theme),
+        1 => _stepWhat(theme),
+        2 => _stepWho(theme),
+        3 => _stepFelt(theme),
+        _ => _stepReview(theme),
+      };
     }
-    return switch (_step) {
-      0 => _stepWhen(theme),
-      1 => _stepWhat(theme),
-      2 => _stepWho(theme),
-      3 => _stepFelt(theme),
-      _ => _stepReview(theme),
-    };
+    return AnimatedSwitcher(
+      duration: AppAnimations.resolve(context, AppAnimations.section),
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        children: [...previous, if (current != null) current],
+      ),
+      child: KeyedSubtree(
+        key: ValueKey('life-step-$_step'),
+        child: SizedBox(width: double.infinity, child: child),
+      ),
+    );
   }
 
   // ── Etapa 1 · Quando (§4) ────────────────────────────────────────────────
@@ -251,28 +425,17 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
         _question('Em qual período da sua vida aconteceu?'),
         _hint('Comece pela lembrança que vier primeiro.'),
         // Card largo para Nascimento
-        _phaseCardWide(LifeChapter.birth),
+        _phaseCard(LifeChapter.birth),
         const SizedBox(height: 8),
         // Grade 2×2 para os quatro capítulos principais
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 8,
-          mainAxisSpacing: 8,
-          childAspectRatio: 1.55,
-          children: [
-            _phaseCard(LifeChapter.earlyYears),
-            _phaseCard(LifeChapter.childhood),
-            _phaseCard(LifeChapter.adolescence),
-            _phaseCard(LifeChapter.adulthood),
-          ],
-        ),
+        _phaseRow(LifeChapter.earlyYears, LifeChapter.childhood),
+        const SizedBox(height: 8),
+        _phaseRow(LifeChapter.adolescence, LifeChapter.adulthood),
         const SizedBox(height: 8),
         // Cards de largura total para as opções especiais
-        _phaseCardWide(LifeChapter.today),
+        _phaseCard(LifeChapter.today),
         const SizedBox(height: 6),
-        _phaseCardWide(LifeChapter.cannotLocate),
+        _phaseCard(LifeChapter.cannotLocate),
       ],
     );
   }
@@ -314,32 +477,40 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
         if (error != null) ...[
           const SizedBox(height: 6),
           Text(error,
-              style: const TextStyle(fontSize: 12.5, color: AppColors.error)),
+              style: TextStyle(
+                  fontSize: 12.5, color: Theme.of(context).colorScheme.error)),
         ],
         const SizedBox(height: 10),
-        GestureDetector(
-          onTap: () => setState(() {
-            _dontRememberAge = !_dontRememberAge;
-            if (_dontRememberAge) {
-              _ageController.clear();
-              _ageEndController.clear();
-            }
-          }),
-          child: Row(
-            children: [
-              Icon(
-                _dontRememberAge
-                    ? Icons.check_circle
-                    : Icons.radio_button_unchecked,
-                size: 18,
-                color:
-                    _dontRememberAge ? AppColors.turquoise : AppColors.textMuted,
+        Semantics(
+          button: true,
+          selected: _dontRememberAge,
+          child: InkWell(
+            onTap: () => setState(() {
+              _dontRememberAge = !_dontRememberAge;
+              if (_dontRememberAge) {
+                _ageController.clear();
+                _ageEndController.clear();
+              }
+            }),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: [
+                  Icon(
+                    _dontRememberAge
+                        ? Icons.check_circle
+                        : Icons.radio_button_unchecked,
+                    size: 20,
+                    color: _dontRememberAge ? _p.accent : _p.ink2,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text('Não lembro exatamente',
+                        style: TextStyle(fontSize: 13.5, color: _p.ink)),
+                  ),
+                ],
               ),
-              const SizedBox(width: 7),
-              const Text('Não lembro exatamente',
-                  style:
-                      TextStyle(fontSize: 13, color: AppColors.textSecondary)),
-            ],
+            ),
           ),
         ),
         const SizedBox(height: 24),
@@ -347,155 +518,69 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
     );
   }
 
-  /// Card de fase para a grade 2×2.
-  Widget _phaseCard(LifeChapter chapter) {
-    final meta = _chapterMeta(chapter);
-    final selected = _chapter == chapter;
-    return GestureDetector(
-      onTap: () => setState(() {
-        _chapter = _chapter == chapter ? null : chapter;
-      }),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        padding: const EdgeInsets.fromLTRB(12, 12, 8, 10),
-        decoration: BoxDecoration(
-          color: selected ? meta.bg : Colors.white,
-          border: Border.all(
-            color: selected ? meta.accent : AppColors.border,
-            width: selected ? 1.8 : 1,
-          ),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(meta.icon, size: 22, color: meta.accent),
-            const SizedBox(height: 7),
-            Text(chapter.label,
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: selected ? meta.textColor : AppColors.navy)),
-            const SizedBox(height: 2),
-            Text(meta.ageRange,
-                style: TextStyle(
-                    fontSize: 10.5,
-                    color: selected
-                        ? meta.textColor.withValues(alpha: 0.7)
-                        : AppColors.textMuted)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Card de fase de largura total (linha inteira).
-  Widget _phaseCardWide(LifeChapter chapter) {
-    final meta = _chapterMeta(chapter);
-    final selected = _chapter == chapter;
-    return GestureDetector(
-      onTap: () => setState(() {
-        _chapter = _chapter == chapter ? null : chapter;
-      }),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: selected ? meta.bg : Colors.white,
-          border: Border.all(
-            color: selected ? meta.accent : AppColors.border,
-            width: selected ? 1.8 : 1,
-          ),
-          borderRadius: BorderRadius.circular(12),
-        ),
+  Widget _phaseRow(LifeChapter a, LifeChapter b) => IntrinsicHeight(
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(meta.icon, size: 20, color: meta.accent),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(chapter.label,
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: selected ? meta.textColor : AppColors.navy)),
-                  if (meta.ageRange.isNotEmpty)
-                    Text(meta.ageRange,
-                        style: TextStyle(
-                            fontSize: 11,
-                            color: selected
-                                ? meta.textColor.withValues(alpha: 0.7)
-                                : AppColors.textMuted)),
-                ],
-              ),
-            ),
-            if (selected)
-              Icon(Icons.check_circle, size: 18, color: meta.accent),
+            Expanded(child: _phaseCard(a)),
+            const SizedBox(width: 8),
+            Expanded(child: _phaseCard(b)),
           ],
+        ),
+      );
+
+  /// Um período para escolher: nome e faixa, sem desenho.
+  Widget _phaseCard(LifeChapter chapter) {
+    final range = _chapterRangeHint(chapter);
+    final selected = _chapter == chapter;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+      side: BorderSide(color: selected ? _p.accent : _p.fieldBorder),
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        key: ValueKey('life-chapter-${chapter.name}'),
+        color: selected ? _p.accent : _p.field,
+        shape: shape,
+        child: InkWell(
+          customBorder: shape,
+          onTap: () => setState(() => _chapter = selected ? null : chapter),
+          child: Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(chapter.label,
+                    style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: selected ? _p.onAccent : _p.ink)),
+                if (range.isNotEmpty)
+                  Text(range,
+                      style: TextStyle(
+                          fontSize: 12,
+                          color: selected ? _p.onAccent : _p.ink2)),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
-  ({
-    IconData icon,
-    Color accent,
-    Color bg,
-    Color textColor,
-    String ageRange,
-  }) _chapterMeta(LifeChapter chapter) => switch (chapter) {
-        LifeChapter.birth => (
-            icon: Icons.child_friendly_rounded,
-            accent: const Color(0xFF9B59B6),
-            bg: const Color(0xFFF5EEF8),
-            textColor: const Color(0xFF6C3483),
-            ageRange: 'Ao nascer',
-          ),
-        LifeChapter.earlyYears => (
-            icon: Icons.child_care,
-            accent: const Color(0xFFD85A30),
-            bg: const Color(0xFFFFF0EB),
-            textColor: const Color(0xFF993C1D),
-            ageRange: '0 a 6 anos',
-          ),
-        LifeChapter.childhood => (
-            icon: Icons.directions_run,
-            accent: const Color(0xFFD85A30),
-            bg: const Color(0xFFFFF0EB),
-            textColor: const Color(0xFF993C1D),
-            ageRange: '7 a 11 anos',
-          ),
-        LifeChapter.adolescence => (
-            icon: Icons.school,
-            accent: const Color(0xFFBA7517),
-            bg: const Color(0xFFFFF8EC),
-            textColor: const Color(0xFF854F0B),
-            ageRange: '12 a 17 anos',
-          ),
-        LifeChapter.adulthood => (
-            icon: Icons.person,
-            accent: const Color(0xFF1D9E75),
-            bg: const Color(0xFFECFBF5),
-            textColor: const Color(0xFF0F6E56),
-            ageRange: '18 anos ou mais',
-          ),
-        LifeChapter.today => (
-            icon: Icons.location_on,
-            accent: const Color(0xFF378ADD),
-            bg: const Color(0xFFEBF4FF),
-            textColor: const Color(0xFF185FA5),
-            ageRange: 'O que está acontecendo agora',
-          ),
-        LifeChapter.cannotLocate => (
-            icon: Icons.help_outline,
-            accent: AppColors.textMuted,
-            bg: const Color(0xFFF5F5F5),
-            textColor: AppColors.textSecondary,
-            ageRange: '',
-          ),
+  String _chapterRangeHint(LifeChapter chapter) => switch (chapter) {
+        LifeChapter.birth => 'Ao nascer',
+        LifeChapter.earlyYears => '0 a 6 anos',
+        LifeChapter.childhood => '7 a 11 anos',
+        LifeChapter.adolescence => '12 a 17 anos',
+        LifeChapter.adulthood => '18 anos ou mais',
+        LifeChapter.today => 'O que está acontecendo agora',
+        LifeChapter.cannotLocate => '',
       };
 
   // ── Etapa 2 · O quê (§5) ─────────────────────────────────────────────────
@@ -509,20 +594,22 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
         _label('Como você chamaria esse momento?'),
         const SizedBox(height: 6),
         TextField(
+          key: const ValueKey('life-title'),
           controller: _titleController,
           onChanged: (_) => setState(() {}),
           decoration: _fieldDecoration(hint: 'Ex.: Separação dos meus pais'),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Este será o nome exibido na sua linha do tempo.',
-          style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+          style: TextStyle(fontSize: 12, color: _p.ink2),
         ),
         const SizedBox(height: 20),
         _label('Conte o que aconteceu'),
         const SizedBox(height: 6),
         TextField(
           controller: _descriptionController,
+          onChanged: (_) => setState(() {}),
           maxLines: 4,
           decoration: _fieldDecoration(
             hint: 'Ex.: meus pais se separaram; mudei de cidade; '
@@ -566,17 +653,19 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
                   width: 28,
                   height: 28,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEBF4FF),
+                    color: _p.panel,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(Icons.add, size: 16, color: AppColors.blue),
+                  child: Icon(Icons.add, size: 16, color: _p.accent),
                 ),
                 const SizedBox(width: 8),
-                const Text('Adicionar outra pessoa',
-                    style: TextStyle(
-                        fontSize: 13,
-                        color: AppColors.blue,
-                        fontWeight: FontWeight.w500)),
+                Flexible(
+                  child: Text('Adicionar outra pessoa',
+                      style: TextStyle(
+                          fontSize: 13.5,
+                          color: _p.accent,
+                          fontWeight: FontWeight.w700)),
+                ),
               ],
             ),
           ),
@@ -598,10 +687,10 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
           duration: const Duration(milliseconds: 140),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: selected ? const Color(0xFFE1F5EE) : Colors.white,
+            color: selected ? _p.panel : _p.field,
             border: Border.all(
-              color: selected ? const Color(0xFF1D9E75) : AppColors.border,
-              width: selected ? 1.5 : 1,
+              color: selected ? _p.accent : _p.fieldBorder,
+              width: selected ? 2 : 1,
             ),
             borderRadius: BorderRadius.circular(12),
           ),
@@ -609,16 +698,12 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
             children: [
               CircleAvatar(
                 radius: 17,
-                backgroundColor: selected
-                    ? const Color(0xFF9FE1CB)
-                    : const Color(0xFFDDE7F7),
+                backgroundColor: selected ? _p.accent : _p.card,
                 child: Text(p.initials,
                     style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: selected
-                            ? const Color(0xFF0F6E56)
-                            : const Color(0xFF2E5A9E))),
+                        color: selected ? _p.onAccent : _p.ink)),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -629,21 +714,16 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
                         style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
-                            color: selected
-                                ? const Color(0xFF0F6E56)
-                                : AppColors.textPrimary)),
+                            color: _p.ink)),
                     if (p.role != null)
                       Text(p.role!.label,
-                          style: const TextStyle(
-                              fontSize: 11, color: AppColors.textMuted)),
+                          style: TextStyle(fontSize: 12, color: _p.ink2)),
                   ],
                 ),
               ),
               Icon(
                 selected ? Icons.check_circle : Icons.circle_outlined,
-                color: selected
-                    ? const Color(0xFF1D9E75)
-                    : AppColors.borderStrong,
+                color: selected ? _p.accent : _p.ink2,
                 size: 22,
               ),
             ],
@@ -657,11 +737,14 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
     final created = await showModalBottomSheet<TimelinePerson>(
       context: context,
       isScrollControlled: true,
+      useRootNavigator: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
-      builder: (_) => const _AddPersonSheet(),
+      // O seletor de parentesco é de tema claro: a folha dele fica clara.
+      builder: (_) =>
+          Theme(data: AppTheme.light, child: const _AddPersonSheet()),
     );
     if (created != null && mounted) {
       setState(() => _selectedPeople.add(created.id));
@@ -703,6 +786,7 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
           const SizedBox(height: 10),
           TextField(
             controller: _emotionOtherController,
+            onChanged: (_) => setState(() {}),
             decoration:
                 _fieldDecoration(hint: 'Como você chamaria esse sentimento?'),
           ),
@@ -718,36 +802,35 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
               width: 52,
               height: 52,
               decoration: BoxDecoration(
-                color: const Color(0xFFECFBF5),
+                color: _p.field,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFF9FE1CB)),
+                border: Border.all(color: _p.accent),
               ),
               child: Center(
                 child: Text(
                   '${_impact.round()}',
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F6E56)),
+                      color: _p.ink),
                 ),
               ),
             ),
             const SizedBox(width: 10),
-            const Padding(
-              padding: EdgeInsets.only(bottom: 6),
-              child: Text('/10',
-                  style: TextStyle(
-                      fontSize: 13, color: AppColors.textMuted)),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child:
+                  Text('/10', style: TextStyle(fontSize: 13, color: _p.ink2)),
             ),
           ],
         ),
         const SizedBox(height: 10),
         SliderTheme(
           data: SliderTheme.of(context).copyWith(
-            activeTrackColor: const Color(0xFF1D9E75),
-            inactiveTrackColor: const Color(0xFFD1EDE4),
-            thumbColor: const Color(0xFF1D9E75),
-            overlayColor: const Color(0x221D9E75),
+            activeTrackColor: _p.accent,
+            inactiveTrackColor: _p.border,
+            thumbColor: _p.accent,
+            overlayColor: _p.accent.withValues(alpha: .15),
             trackHeight: 5,
           ),
           child: Slider(
@@ -758,15 +841,20 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
             onChanged: (v) => setState(() => _impact = v),
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 4),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Quase nada',
-                  style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
-              Text('Marcou profundamente',
-                  style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+              Expanded(
+                child: Text('Quase nada',
+                    style: TextStyle(fontSize: 12, color: _p.ink2)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('Marcou profundamente',
+                    textAlign: TextAlign.end,
+                    style: TextStyle(fontSize: 12, color: _p.ink2)),
+              ),
             ],
           ),
         ),
@@ -776,10 +864,9 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
 
   // ── Revisão / salvar (§13) ───────────────────────────────────────────────
   Widget _stepReview(ThemeData theme) {
-    final chapterMeta = _chapter != null ? _chapterMeta(_chapter!) : null;
-    final accentColor = chapterMeta?.accent ?? AppColors.turquoise;
-    final bgColor = chapterMeta?.bg ?? const Color(0xFFE6F1FB);
-    final textColor = chapterMeta?.textColor ?? AppColors.navy;
+    final accentColor = _p.border;
+    final bgColor = _p.panel;
+    final textColor = _p.ink;
 
     final ageText = _dontRememberAge
         ? 'Idade aproximada'
@@ -816,8 +903,8 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
         // Card de revisão com header colorido (cor do capítulo)
         Container(
           decoration: BoxDecoration(
-            color: Colors.white,
-            border: Border.all(color: AppColors.border),
+            color: _p.field,
+            border: Border.all(color: _p.fieldBorder),
             borderRadius: BorderRadius.circular(14),
           ),
           clipBehavior: Clip.hardEdge,
@@ -849,7 +936,7 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
                 ),
               ),
               // Divisor
-              Divider(height: 1, color: accentColor.withValues(alpha: 0.2)),
+              Divider(height: 1, color: accentColor),
               // Linhas de detalhe
               if (hasDesc) _reviewRow(Icons.notes_rounded, 'Descrição', desc),
               if (hasEmo) _reviewRow(Icons.sentiment_satisfied_alt_outlined, 'Emoções', emo),
@@ -859,43 +946,20 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
               _reviewRow(Icons.bar_chart_rounded, 'Impacto',
                   '${_impact.round()} de 10'),
               if (!hasDesc && !hasEmo && !hasPeople)
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(14, 12, 14, 12),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                   child: Text('Apenas o período e o título foram registrados.',
-                      style: TextStyle(
-                          fontSize: 12, color: AppColors.textMuted)),
+                      style: TextStyle(fontSize: 12.5, color: _p.ink2)),
                 ),
             ],
           ),
         ),
-        const SizedBox(height: 20),
-        // Botão de salvar dentro do step (nav vai mostrar só "Voltar")
-        FilledButton(
-          onPressed: _titleController.text.trim().isNotEmpty && !_busy
-              ? _save
-              : null,
-          style: FilledButton.styleFrom(
-            backgroundColor: accentColor,
-            minimumSize: const Size.fromHeight(50),
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-          child: _busy
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child:
-                      CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-              : Text(
-                  _isEditing ? 'Salvar alterações' : 'Adicionar à minha história',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                ),
-        ),
         if (!_isEditing) ...[
-          const SizedBox(height: 8),
-          const Center(
+          const SizedBox(height: 10),
+          Center(
             child: Text('Você pode editar depois tocando no evento.',
-                style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: _p.ink2)),
           ),
         ],
       ],
@@ -905,28 +969,27 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
   Widget _reviewRow(IconData icon, String label, String value) {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: _p.border)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 16, color: AppColors.textMuted),
+          Icon(icon, size: 16, color: _p.ink2),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(label,
-                    style: const TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textMuted,
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: _p.accent,
                         letterSpacing: .4)),
                 const SizedBox(height: 1),
                 Text(value,
-                    style: const TextStyle(
-                        fontSize: 13, color: AppColors.textPrimary)),
+                    style: TextStyle(fontSize: 13.5, color: _p.ink)),
               ],
             ),
           ),
@@ -936,55 +999,83 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
   }
 
   // ── Navegação inferior ───────────────────────────────────────────────────
-  Widget _buildNav(ThemeData theme) {
+  Widget _buildNav() {
     final isLast = _step == _stepCount - 1;
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-          16, 10, 16, 16 + MediaQuery.paddingOf(context).bottom),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
-      child: Row(
-        children: [
-          if (_step > 0)
-            TextButton(
-                onPressed: _busy ? null : _back,
-                child: const Text('← Voltar')),
-          const Spacer(),
-          // Na revisão o botão de salvar está no body — aqui só "Voltar"
-          if (!isLast)
-            FilledButton(
-              onPressed: _canAdvance && !_busy ? _next : null,
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.navy,
-                minimumSize: const Size(120, 46),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24)),
-              ),
-              child: const Text('Avançar'),
+    final hasTitle = _titleController.text.trim().isNotEmpty;
+    const spinner = SizedBox(
+      width: 20,
+      height: 20,
+      child: CircularProgressIndicator(strokeWidth: 2),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_error != null)
+          Semantics(
+            liveRegion: true,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(_error!,
+                  style:
+                      TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
-        ],
-      ),
+          ),
+        if (isLast)
+          FilledButton(
+            key: const ValueKey('life-flow-finish'),
+            onPressed: hasTitle && !_busy ? _save : null,
+            child: _busy
+                ? spinner
+                : Text(
+                    _isEditing
+                        ? 'Salvar alterações'
+                        : 'Adicionar à minha história',
+                    textAlign: TextAlign.center,
+                  ),
+          )
+        else
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  key: const ValueKey('life-flow-save'),
+                  onPressed: _canAdvance && !_busy ? _saveFromStep : null,
+                  child: _busy ? spinner : const Text('Salvar'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  key: const ValueKey('life-flow-next'),
+                  onPressed: _canAdvance && !_busy ? _next : null,
+                  child: const Text('Avançar'),
+                ),
+              ),
+            ],
+          ),
+      ],
     );
   }
 
   // ── Helpers de UI ────────────────────────────────────────────────────────
   Widget _question(String text) => Text(
         text,
-        style: const TextStyle(
-            fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.navy, height: 1.3),
+        style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: _p.ink,
+            height: 1.3),
       );
 
   Widget _label(String text) => Text(text,
-      style: const TextStyle(
-          fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary));
+      style: TextStyle(
+          fontSize: 13.5, fontWeight: FontWeight.w700, color: _p.ink));
 
   Widget _hint(String text) => Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 14),
         child: Text(text,
-            style: const TextStyle(
-                fontSize: 12.5, color: AppColors.textMuted, height: 1.4)),
+            style: TextStyle(fontSize: 13, color: _p.ink2, height: 1.4)),
       );
 
   Widget _choiceChip({
@@ -992,46 +1083,39 @@ class _TimelineEventFlowPageState extends ConsumerState<TimelineEventFlowPage> {
     required bool selected,
     required VoidCallback onTap,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0xFFE0F2F1) : Colors.white,
-          border: Border.all(
-              color: selected ? AppColors.turquoise : AppColors.border),
-          borderRadius: BorderRadius.circular(16),
+    final shape = StadiumBorder(
+      side: BorderSide(color: selected ? _p.accent : _p.fieldBorder),
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? _p.accent : _p.field,
+        shape: shape,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: shape,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text(label,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: selected ? _p.onAccent : _p.ink,
+                    fontWeight: FontWeight.w700,
+                  )),
+            ),
+          ),
         ),
-        child: Text(label,
-            style: TextStyle(
-              fontSize: 13,
-              color: selected ? const Color(0xFF0F766E) : AppColors.textPrimary,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            )),
       ),
     );
   }
 
-  InputDecoration _fieldDecoration({required String hint}) => InputDecoration(
-        hintText: hint,
-        hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.turquoise, width: 1.5),
-        ),
-      );
+  InputDecoration _fieldDecoration({required String hint}) =>
+      InputDecoration(hintText: hint);
 }
 
 /// Folha "Adicionar pessoa" (§8): nome + parentesco. Sem perguntas de vínculo

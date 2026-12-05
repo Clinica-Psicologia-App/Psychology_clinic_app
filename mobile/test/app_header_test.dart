@@ -825,15 +825,15 @@ void main() {
       }
     });
 
-    testWidgets('o título do cartão não se repete no celular', (tester) async {
+    testWidgets('linha do tempo: barra, título da linha e botão no celular',
+        (tester) async {
       _view(tester);
       await pump(tester, screens['linha do tempo']!.$1, _psi);
       expect(find.text('Linha do Tempo'), findsOneWidget);
-      expect(find.text('Linha do tempo clínica'), findsNothing);
-      // A introdução e o botão continuam.
-      expect(find.textContaining('Visualize eventos-chave'), findsOneWidget);
+      // Protótipo da linha horizontal: título com o sol/lua, sem cartão.
+      expect(find.text('Linha do tempo clínica'), findsOneWidget);
       expect(find.text('Novo evento'), findsOneWidget);
-      expect(find.byType(AppPageHeader), findsOneWidget);
+      expect(find.byType(AppPageHeader), findsNothing);
     });
 
     testWidgets('início sem a palavra "carteira" no cabeçalho', (tester) async {

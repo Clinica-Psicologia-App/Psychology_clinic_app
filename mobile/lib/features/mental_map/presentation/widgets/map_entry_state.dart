@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_animations.dart';
 import 'constellation/constellation_loading.dart';
 import 'constellation/constellation_model.dart';
+import 'constellation/constellation_overview.dart';
 import 'glass/map_night.dart';
 
 /// Entrada do Mapa mental: a página nasce direto no fundo da constelação e o
@@ -63,6 +64,7 @@ class _MapEntryGateState<T extends Object> extends State<MapEntryGate<T>>
   final _tl = ValueNotifier<double>(0); // ms desde o início da carga
   late final AnimationController _exit; // saída do laço (350 ms / 200 ms)
   late final AnimationController _err; // laço sai no erro (350 ms)
+  late final AnimationController _pulse; // respiração do ícone (1 s × 2 = 2 s)
   late final Ticker _ticker;
   Timer? _minTimer;
 
@@ -82,6 +84,7 @@ class _MapEntryGateState<T extends Object> extends State<MapEntryGate<T>>
       ..addStatusListener((s) {
         if (s == AnimationStatus.completed && mounted) {
           _ticker.stop();
+          _pulse.stop(); // overlay sumiu; ícone não anima mais
           setState(() => _phase = _Phase.done);
         }
       });
@@ -92,6 +95,8 @@ class _MapEntryGateState<T extends Object> extends State<MapEntryGate<T>>
           _ticker.stop(); // constelação fraca, parada
         }
       });
+    _pulse = AnimationController(
+        vsync: this, duration: const Duration(seconds: 1));
     _ticker = createTicker((d) => _tl.value = d.inMicroseconds / 1000);
   }
 
@@ -99,6 +104,12 @@ class _MapEntryGateState<T extends Object> extends State<MapEntryGate<T>>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduce = !AppAnimations.shouldAnimate(context);
+    if (_reduce) {
+      _pulse.stop();
+      _pulse.value = 0;
+    } else if (!_pulse.isAnimating && _phase != _Phase.done) {
+      _pulse.repeat(reverse: true);
+    }
     if (!_booted) {
       _booted = true;
       if (widget.async.valueOrNull != null) {
@@ -129,6 +140,7 @@ class _MapEntryGateState<T extends Object> extends State<MapEntryGate<T>>
     _ticker.dispose();
     _exit.dispose();
     _err.dispose();
+    _pulse.dispose();
     _tl.dispose();
     super.dispose();
   }
@@ -186,6 +198,7 @@ class _MapEntryGateState<T extends Object> extends State<MapEntryGate<T>>
 
   void _toError({bool notify = true}) {
     _minTimer?.cancel();
+    _pulse.stop(); // ícone parado no erro, igual às estrelas
     _err.duration = Duration(milliseconds: _reduce ? 200 : 350);
     if (notify) {
       setState(() => _phase = _Phase.error);
@@ -202,6 +215,7 @@ class _MapEntryGateState<T extends Object> extends State<MapEntryGate<T>>
     _ticker
       ..stop()
       ..start();
+    if (!_reduce && !_pulse.isAnimating) _pulse.repeat(reverse: true);
   }
 
   void _retry() {
@@ -244,6 +258,19 @@ class _MapEntryGateState<T extends Object> extends State<MapEntryGate<T>>
     final inset = MediaQuery.paddingOf(context).top;
     final width = MediaQuery.sizeOf(context).width;
     final cy = kConstellationCenterY + inset;
+    // Centro visual real da constelação (coincide com o ponto central pintado).
+    final visualCy = layoutOverview(
+      width: width,
+      screenHeight: MediaQuery.sizeOf(context).height,
+      headerBottom: inset + (widget.patientView ? 114 : 148),
+      hudHeight: widget.patientView ? 74 : 92,
+      bottomInset: MediaQuery.paddingOf(context).bottom,
+      textScale: MediaQuery.textScalerOf(context).scale(10) / 10,
+      nodes: {
+        for (final slot in kConstellationSlots)
+          slot.id: const OverviewNodeBox(radius: 31, label: Size(72, 26)),
+      },
+    ).cy;
     final colors = palette.gradient;
     final error = _phase == _Phase.error;
     final exiting = _phase == _Phase.exiting;
@@ -283,6 +310,45 @@ class _MapEntryGateState<T extends Object> extends State<MapEntryGate<T>>
                       reduce: _reduce,
                     ),
                     size: Size.infinite,
+                  ),
+                ),
+              ),
+              // Ícone do EsquemaCore sobre a constelação — decorativo.
+              Positioned(
+                top: visualCy - 32,
+                left: 0,
+                right: 0,
+                height: 64,
+                child: ExcludeSemantics(
+                  child: Center(
+                    child: AnimatedBuilder(
+                      animation: _pulse,
+                      builder: (context, child) => Transform.scale(
+                        scale: _reduce ? 1.0 : 1.0 + _pulse.value * 0.04,
+                        child: child,
+                      ),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: .22),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: Image.asset(
+                            'assets/branding/esquema_core_icon.png',
+                            width: 64,
+                            height: 64,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),

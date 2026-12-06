@@ -24,6 +24,9 @@ class PatientHistoryRepository {
 
   String? get _currentProfileId => _client.auth.currentUser?.id;
 
+  /// Usuário logado (para saber se o acontecimento é dele).
+  String? get currentUserId => _currentProfileId;
+
   Future<String> getPatientIdForCurrentProfile() async {
     try {
       final userId = _currentProfileId;
@@ -116,7 +119,7 @@ class PatientHistoryRepository {
     int? emotionalImpact,
     List<TimelineBelief> beliefs = const [],
     String? beliefOther,
-    bool isSensitive = false,
+    bool? isSensitive,
     bool? sharedWithPatient,
     required String filledByRole,
   }) {
@@ -128,7 +131,8 @@ class PatientHistoryRepository {
       'emotional_impact': emotionalImpact,
       'belief_keys': beliefs.isEmpty ? null : [for (final b in beliefs) b.key],
       'belief_other': beliefOther,
-      'is_sensitive': isSensitive,
+      // Só a equipe envia (o banco recusa a paciente marcar sensível).
+      if (isSensitive != null) 'is_sensitive': isSensitive,
       // Só a equipe envia; para o paciente a coluna é protegida no banco.
       if (sharedWithPatient != null) 'shared_with_patient': sharedWithPatient,
       'filled_by_profile_id': _currentProfileId,
@@ -146,7 +150,7 @@ class PatientHistoryRepository {
     int? emotionalImpact,
     List<TimelineBelief> beliefs = const [],
     String? beliefOther,
-    bool isSensitive = false,
+    bool? isSensitive,
     bool? sharedWithPatient,
   }) async {
     if (title.trim().isEmpty) {
@@ -194,7 +198,7 @@ class PatientHistoryRepository {
     int? emotionalImpact,
     List<TimelineBelief> beliefs = const [],
     String? beliefOther,
-    bool isSensitive = false,
+    bool? isSensitive,
     bool? sharedWithPatient,
   }) async {
     if (title.trim().isEmpty) {
@@ -220,7 +224,15 @@ class PatientHistoryRepository {
           ))
           .eq('id', eventId)
           .select(_select)
-          .single();
+          .maybeSingle();
+      // RLS: o paciente não altera o que não criou; 0 linhas não é sucesso.
+      if (row == null) {
+        throw AppException(
+          code: AppExceptionCodes.forbidden,
+          message: 'Não foi possível salvar. Este acontecimento só pode ser '
+              'alterado por quem o registrou.',
+        );
+      }
       return TimelineEntry.fromJson(Map<String, dynamic>.from(row));
     } catch (e) {
       throw mapToAppException(e);
@@ -229,7 +241,19 @@ class PatientHistoryRepository {
 
   Future<void> deleteEntry(String eventId) async {
     try {
-      await _client.from('patient_timeline_events').delete().eq('id', eventId);
+      final rows = await _client
+          .from('patient_timeline_events')
+          .delete()
+          .eq('id', eventId)
+          .select('id');
+      // Sem policy de DELETE para o paciente: 0 linhas = nada foi excluído.
+      if ((rows as List).isEmpty) {
+        throw AppException(
+          code: AppExceptionCodes.forbidden,
+          message: 'Não foi possível excluir este acontecimento. '
+              'Peça à equipe para removê-lo.',
+        );
+      }
     } catch (e) {
       throw mapToAppException(e);
     }

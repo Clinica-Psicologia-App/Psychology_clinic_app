@@ -705,6 +705,8 @@ class _PatientTimelineEventFormState
           _presentReactionController,
           lines: 3,
         ),
+        // Só a equipe marca como sensível (o banco recusa a paciente).
+        if (widget.role != ProfileRole.patient)
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Conteúdo sensível'),

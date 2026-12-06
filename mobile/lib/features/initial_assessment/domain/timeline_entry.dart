@@ -20,6 +20,7 @@ class TimelineEntry {
     this.clinicalComment,
     this.filledByRole,
     this.createdAt,
+    this.createdBy,
   });
 
   final String id;
@@ -41,6 +42,9 @@ class TimelineEntry {
   final String? filledByRole;
   final DateTime? createdAt;
 
+  /// Autor do registro (`created_by`). O paciente só altera o que ele mesmo criou.
+  final String? createdBy;
+
   factory TimelineEntry.fromJson(Map<String, dynamic> json) {
     return TimelineEntry(
       id: json['id'] as String,
@@ -56,6 +60,7 @@ class TimelineEntry {
       sharedWithPatient: json['shared_with_patient'] as bool? ?? false,
       filledByRole: json['filled_by_role'] as String?,
       createdAt: _parse(json['created_at']),
+      createdBy: json['created_by'] as String?,
     );
   }
 
@@ -75,6 +80,7 @@ class TimelineEntry {
       clinicalComment: clinicalComment ?? this.clinicalComment,
       filledByRole: filledByRole,
       createdAt: createdAt,
+      createdBy: createdBy,
     );
   }
 

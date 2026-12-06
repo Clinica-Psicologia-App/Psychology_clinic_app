@@ -233,7 +233,7 @@ class _RailEntryNode extends StatelessWidget {
   }
 }
 
-class _EventCard extends StatelessWidget {
+class _EventCard extends ConsumerWidget {
   const _EventCard({
     required this.ctx,
     required this.entry,
@@ -251,15 +251,21 @@ class _EventCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    // A paciente só abre para editar o que ela mesma registrou (o da equipe é
+    // só leitura; o banco também recusa).
+    final canEdit = ctx.role != ProfileRole.patient ||
+        entry.createdBy == ref.read(patientHistoryRepositoryProvider).currentUserId;
     return ClayCard(
       child: InkWell(
-        onTap: () => showTimelineEventEditor(
-          context: context,
-          ctx: ctx,
-          entry: entry,
-        ),
+        onTap: canEdit
+            ? () => showTimelineEventEditor(
+                  context: context,
+                  ctx: ctx,
+                  entry: entry,
+                )
+            : null,
         borderRadius: BorderRadius.circular(12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,

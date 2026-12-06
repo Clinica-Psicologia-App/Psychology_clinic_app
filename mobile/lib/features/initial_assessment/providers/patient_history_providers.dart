@@ -66,7 +66,7 @@ class PatientHistoryMutationNotifier
     int? emotionalImpact,
     List<TimelineBelief> beliefs = const [],
     String? beliefOther,
-    bool isSensitive = false,
+    bool? isSensitive,
     bool? sharedWithPatient,
   }) {
     return _run(() => _repo.createEntry(
@@ -93,7 +93,7 @@ class PatientHistoryMutationNotifier
     int? emotionalImpact,
     List<TimelineBelief> beliefs = const [],
     String? beliefOther,
-    bool isSensitive = false,
+    bool? isSensitive,
     bool? sharedWithPatient,
   }) {
     return _run(() => _repo.updateEntry(

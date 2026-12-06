@@ -197,6 +197,7 @@ LifeTimelineEvent _mine(
       lifeChapter: chapter,
       ageAtEvent: age,
       description: description,
+      createdBy: 'pac-user',
     );
 
 class _LifeRepo implements LifeStoryRepository {
@@ -206,6 +207,9 @@ class _LifeRepo implements LifeStoryRepository {
   final created = <LifeTimelineEvent>[];
   final updated = <(String, LifeTimelineEvent)>[];
   bool fail = false;
+
+  @override
+  String? get currentUserId => 'pac-user';
 
   @override
   Future<String> getPatientIdForCurrentProfile() async => 'pac-1';
@@ -809,6 +813,23 @@ void main() {
       expect(repo.updated.single.$1, 'm3');
       expect(repo.updated.single.$2.description, 'Fomos para outra cidade.');
       expect(find.text('Mudança de estado'), findsOneWidget);
+    });
+
+    testWidgets('acontecimento da equipe: só leitura (sem editar nem aprofundar)',
+        (t) async {
+      final team = LifeTimelineEvent(
+        id: 'eq1',
+        patientId: 'pac-1',
+        title: 'Registro da equipe',
+        lifeChapter: LifeChapter.childhood,
+        ageAtEvent: 8,
+        createdBy: 'psi-user',
+      );
+      await _openMine(t, _LifeRepo([team, ..._myLife()]));
+      await _tapEvent(t, 'Registro da equipe');
+      expect(find.text('Editar acontecimento'), findsNothing);
+      expect(find.text('Aprofundar este momento'), findsNothing);
+      expect(find.textContaining('Registrado pela equipe'), findsOneWidget);
     });
 
     for (final dark in [false, true]) {

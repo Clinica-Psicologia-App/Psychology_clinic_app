@@ -36,6 +36,7 @@ class LifeTimelineEvent {
     this.unknownNeedKeys = const [],
     this.unknownPresentAreaKeys = const [],
     this.createdAt,
+    this.createdBy,
   });
 
   final String id;
@@ -83,6 +84,9 @@ class LifeTimelineEvent {
   final List<String> unknownPresentAreaKeys;
 
   final DateTime? createdAt;
+
+  /// Autor (`created_by`): a paciente só altera o que ela mesma registrou.
+  final String? createdBy;
 
   bool get hasDeepenData =>
       eventRecurrence != null ||
@@ -139,6 +143,7 @@ class LifeTimelineEvent {
       createdAt: json['created_at'] == null
           ? null
           : DateTime.tryParse(json['created_at'] as String),
+      createdBy: json['created_by'] as String?,
     );
   }
 

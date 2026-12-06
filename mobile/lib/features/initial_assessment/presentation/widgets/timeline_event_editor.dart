@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../shared/widgets/visibility_badge.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -115,7 +116,7 @@ class _TimelineEventEditorState extends ConsumerState<_TimelineEventEditor> {
           emotionalImpact: _impact,
           beliefs: _beliefs.toList(),
           beliefOther: beliefOther.isEmpty ? null : beliefOther,
-          isSensitive: _isSensitive,
+          isSensitive: _isStaff ? _isSensitive : null,
           sharedWithPatient: _isStaff ? _sharedWithPatient : null,
         );
       } else {
@@ -127,7 +128,7 @@ class _TimelineEventEditorState extends ConsumerState<_TimelineEventEditor> {
           emotionalImpact: _impact,
           beliefs: _beliefs.toList(),
           beliefOther: beliefOther.isEmpty ? null : beliefOther,
-          isSensitive: _isSensitive,
+          isSensitive: _isStaff ? _isSensitive : null,
           sharedWithPatient: _isStaff ? _sharedWithPatient : null,
         );
       }
@@ -274,17 +275,19 @@ class _TimelineEventEditorState extends ConsumerState<_TimelineEventEditor> {
                 ),
               ),
               const SizedBox(height: 12),
-              SwitchListTile(
-                value: _isSensitive,
-                onChanged: (v) => setState(() => _isSensitive = v),
-                title: const Text('Acontecimento sensível'),
-                subtitle: const Text(
-                  'Marca que este conteúdo é delicado e deve ser tratado com cuidado.',
+              // Só a equipe marca como sensível (o banco recusa a paciente).
+              if (_isStaff)
+                SwitchListTile(
+                  value: _isSensitive,
+                  onChanged: (v) => setState(() => _isSensitive = v),
+                  title: const Text('Acontecimento sensível'),
+                  subtitle: const Text(
+                    'Marca que este conteúdo é delicado e deve ser tratado com cuidado.',
+                  ),
+                  secondary: const Icon(Icons.lock_outline),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
                 ),
-                secondary: const Icon(Icons.lock_outline),
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-              ),
               if (_isStaff)
                 SwitchListTile(
                   value: _sharedWithPatient,
@@ -296,6 +299,16 @@ class _TimelineEventEditorState extends ConsumerState<_TimelineEventEditor> {
                   secondary: const Icon(Icons.visibility_outlined),
                   contentPadding: EdgeInsets.zero,
                   dense: true,
+                ),
+              // O selo acompanha o botão: muda na hora ao ligar/desligar.
+              if (_isStaff)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, top: 2),
+                  child: VisibilityBadge(
+                    Visibilidade.compartilhado(_sharedWithPatient),
+                    key: const Key('timeline_visibility_badge'),
+                    compact: true,
+                  ),
                 ),
               const SizedBox(height: 12),
               Row(

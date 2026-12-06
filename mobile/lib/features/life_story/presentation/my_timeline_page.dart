@@ -116,8 +116,10 @@ class _MyTimelinePageState extends ConsumerState<MyTimelinePage> {
   }
 
   Future<void> _view(BuildContext context, LifeTimelineEvent event) async {
+    final mine =
+        event.createdBy == ref.read(lifeStoryRepositoryProvider).currentUserId;
     final action = await showTimelineSheet<_ViewAction>(
-        context, (_) => _EventView(event: event));
+        context, (_) => _EventView(event: event, canEdit: mine));
     if (!mounted || !context.mounted) return;
     switch (action) {
       case _ViewAction.edit:
@@ -443,9 +445,12 @@ enum _ViewAction { edit, deepen }
 
 /// Relato completo do acontecimento, na folha do ponto.
 class _EventView extends StatelessWidget {
-  const _EventView({required this.event});
+  const _EventView({required this.event, this.canEdit = true});
 
   final LifeTimelineEvent event;
+
+  /// Falso para o acontecimento registrado pela equipe: só leitura.
+  final bool canEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -530,6 +535,12 @@ class _EventView extends StatelessWidget {
             meta(Icons.refresh_rounded,
                 'Ainda influencia: ${event.stillInfluences!.label}'),
           const SizedBox(height: 16),
+          if (!canEdit)
+            Text(
+              'Registrado pela equipe. Você pode ver, mas só a equipe altera.',
+              style: TextStyle(fontSize: 13, color: p.ink, height: 1.4),
+            ),
+          if (canEdit) ...[
           _ActionTile(
             icon: event.hasDeepenData
                 ? Icons.edit_outlined
@@ -550,6 +561,7 @@ class _EventView extends StatelessWidget {
             primary: true,
             onTap: () => Navigator.of(context).pop(_ViewAction.edit),
           ),
+          ],
           const SizedBox(height: 4),
         ],
       ),

@@ -27,6 +27,9 @@ class LifeStoryRepository {
   static const _familyPersonSelect =
       'id, patient_id, full_name, relationship_to_patient, gender, age_approx, deceased_status, death_age, caregiver_role, closeness, conflict, bond_type, bond_change_note, current_relationship, current_relationship_note, felt_in_relationship, received_needs, wished_more_needs';
 
+  /// Usuário logado (para saber se o acontecimento é dele).
+  String? get currentUserId => _client.auth.currentUser?.id;
+
   Future<String> getPatientIdForCurrentProfile() async {
     try {
       final userId = _client.auth.currentUser?.id;
@@ -330,10 +333,19 @@ class LifeStoryRepository {
     required LifeTimelineEvent event,
   }) async {
     try {
-      await _client
+      final rows = await _client
           .from('patient_timeline_events')
           .update(event.toRow())
-          .eq('id', eventId);
+          .eq('id', eventId)
+          .select('id');
+      // RLS: a paciente não altera o que não registrou; 0 linhas não é sucesso.
+      if ((rows as List).isEmpty) {
+        throw AppException(
+          code: AppExceptionCodes.forbidden,
+          message: 'Não foi possível salvar. Este acontecimento só pode ser '
+              'alterado por quem o registrou.',
+        );
+      }
     } catch (e) {
       throw mapToAppException(e);
     }

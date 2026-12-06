@@ -12,7 +12,9 @@ import '../domain/genogram_bootstrap.dart';
 import '../domain/genogram_layout.dart' show GEdge, GEdgeType;
 import '../domain/genogram_relationship_input.dart';
 import '../domain/genogram_relationship_type.dart';
+import '../../profile/domain/profile_role.dart';
 import '../providers/genogram_providers.dart';
+import 'widgets/genogram_diagram_chrome.dart';
 
 /// Tela do bootstrap: mostra os vínculos estruturais propostos a partir dos
 /// papéis e deixa o terapeuta confirmar quais gravar. Escreve em
@@ -114,10 +116,21 @@ class _GenogramBootstrapPageState extends ConsumerState<GenogramBootstrapPage> {
   Widget build(BuildContext context) {
     final async = ref.watch(genogramBootstrapProvider(widget.patientId));
 
-    return AppScaffold(
-      title: 'Sugerir vínculos',
-      accent: AppColors.turquoise,
-      body: AsyncStateBody<GBootstrapData>(
+    // Cabeçalho padrão do app (barra), como no desenho do genograma.
+    return AppCanopyScaffold(
+      body: Column(
+        children: [
+          GenogramCompactHeader(
+            patientId: widget.patientId,
+            role: ProfileRole.psychologist,
+            title: 'Sugerir vínculos',
+            actions: const [],
+          ),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: AsyncStateBody<GBootstrapData>(
         asyncValue: async,
         onRetry: () =>
             ref.invalidate(genogramBootstrapProvider(widget.patientId)),
@@ -245,6 +258,10 @@ class _GenogramBootstrapPageState extends ConsumerState<GenogramBootstrapPage> {
             ],
           );
         },
+      ),
+            ),
+          ),
+        ],
       ),
     );
   }

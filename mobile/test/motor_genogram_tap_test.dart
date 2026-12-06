@@ -68,11 +68,17 @@ void main() {
         ),
       ),
     ));
+    // O desenho abre enquadrado (aproxima e recua): espera acomodar.
     await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
 
-    // O InteractiveViewer (constrained:false) posiciona o filho no topo-esquerda,
-    // então as coordenadas do diagrama batem com as globais.
-    await tester.tapAt(Offset(patient.x, patient.y));
+    // Posição do símbolo na tela = origem do visor + a matriz do enquadramento.
+    final viewer = tester.widget<InteractiveViewer>(
+        find.byType(InteractiveViewer));
+    final at = MatrixUtils.transformPoint(
+        viewer.transformationController!.value,
+        Offset(patient.x, patient.y));
+    await tester.tapAt(tester.getTopLeft(find.byType(InteractiveViewer)) + at);
     await tester.pump();
 
     expect(tapped, 'P');

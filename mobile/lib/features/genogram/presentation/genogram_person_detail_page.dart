@@ -209,7 +209,9 @@ class _PersonDetailBodyState extends ConsumerState<_PersonDetailBody> {
                 const SizedBox(height: AppSpacing.md),
               ],
               _SectionLabel(
-                '${linked.length} relação${linked.length == 1 ? '' : 'ões'} vinculada${linked.length == 1 ? '' : 's'}',
+                linked.length == 1
+                    ? '1 relação vinculada'
+                    : '${linked.length} relações vinculadas',
               ),
               const SizedBox(height: AppSpacing.sm),
               if (linked.isEmpty)

@@ -8,6 +8,67 @@ import '../../domain/genogram_gender.dart';
 import '../../domain/genogram_layout.dart';
 import '../../domain/genogram_layout_adapter.dart';
 import '../../domain/genogram_person.dart';
+import 'genogram_palette.dart';
+
+/// Nome da faixa de cada geração (textos aprovados no protótipo). Gerações sem
+/// nome aprovado ficam sem rótulo.
+String? genogramGenerationLabel(int generation) => switch (generation) {
+      -2 => 'Avós',
+      -1 => 'Pais',
+      0 => 'Paciente e irmãos',
+      1 => 'Filhos',
+      _ => null,
+    };
+
+/// Pessoas do genograma por geração (mais antiga primeiro), na mesma ordem do
+/// desenho. Quem o motor não consegue ligar à família fica na chave
+/// [genogramUnlinkedGeneration].
+const genogramUnlinkedGeneration = 99;
+
+Map<int, List<GenogramPerson>> genogramPeopleByGeneration(GenogramData data) {
+  final input = buildLayoutInput(
+    people: data.people,
+    relationships: data.relationships,
+  );
+  final byId = {for (final p in data.people) p.id: p};
+  final out = <int, List<GenogramPerson>>{};
+  if (input == null) {
+    return {
+      genogramUnlinkedGeneration: [...data.people],
+    };
+  }
+  final layout = buildGenogramStructure(
+    people: input.people,
+    edges: input.edges,
+    focusId: input.focusId,
+    twins: input.twins,
+  );
+  final diagram = positionGenogram(layout, colWidth: 116, rowHeight: 150);
+  for (final n in diagram.nodes) {
+    final p = byId[n.id];
+    if (p == null) continue;
+    out
+        .putIfAbsent(
+            n.connected ? n.generation : genogramUnlinkedGeneration, () => [])
+        .add(p);
+  }
+  for (final list in out.values) {
+    list.sort((a, b) => (a.birthYear ?? 9999).compareTo(b.birthYear ?? 9999));
+  }
+  final keys = out.keys.toList()..sort();
+  return {for (final k in keys) k: out[k]!};
+}
+
+/// Comando do desenho para os botões da tela ("Ajustar à tela", + e −).
+class GenogramViewController {
+  _MotorGenogramDiagramState? _state;
+
+  /// Enquadra a família inteira na tela.
+  void fit() => _state?._fit();
+
+  /// Aproxima (>1) ou afasta (<1) em torno do centro da tela.
+  void zoomBy(double factor) => _state?._zoomBy(factor);
+}
 
 /// Desenho do genograma pelo MOTOR: monta a topologia + posições a partir dos
 /// vínculos estruturais explícitos e desenha a árvore bilateral (linhagem
@@ -20,6 +81,10 @@ class MotorGenogramDiagram extends StatefulWidget {
     this.showEmotional = true,
     this.onTapPerson,
     this.interactive = true,
+    this.themeT = 0,
+    this.viewController,
+    this.focusPersonId,
+    this.fitPadding = const EdgeInsets.all(8),
   });
 
   final GenogramData data;
@@ -35,6 +100,18 @@ class MotorGenogramDiagram extends StatefulWidget {
   /// pessoa. Quando nulo, os toques não fazem nada.
   final void Function(String personId)? onTapPerson;
 
+  /// 0 = tema claro (padrão), 1 = escuro; valores no meio são a troca.
+  final double themeT;
+
+  /// Botões "Ajustar à tela" e zoom.
+  final GenogramViewController? viewController;
+
+  /// Pessoa aberta na folha: o resto do desenho esmaece.
+  final String? focusPersonId;
+
+  /// Folga ao enquadrar (os botões do zoom ficam sobre o desenho).
+  final EdgeInsets fitPadding;
+
   /// `true` se há estrutura suficiente para o motor desenhar (ao menos um
   /// vínculo estrutural e um paciente).
   static bool hasStructure(GenogramData data) {
@@ -49,57 +126,120 @@ class MotorGenogramDiagram extends StatefulWidget {
   State<MotorGenogramDiagram> createState() => _MotorGenogramDiagramState();
 }
 
+const _entryMs = 1400.0;
+
+/// Escala (x) da matriz do enquadramento. O máximo entre os eixos não serve: o
+/// eixo z fica em 1 e esconderia escalas menores que 1.
+double _scaleX(Matrix4 m) => m.storage[0];
+
 class _MotorGenogramDiagramState extends State<MotorGenogramDiagram>
     with TickerProviderStateMixin {
-  /// Entrada: pessoas surgem em cascata e as ligações se desenham depois.
-  late final AnimationController _entry = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  );
+  /// Entrada: linhas se desenham por geração e os símbolos surgem.
+  late final AnimationController _entry;
 
-  /// Halo do paciente "respirando" — sinaliza quem é o índice sem poluir.
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2600),
-  );
+  /// Camada das relações liga/desliga (fade).
+  late final AnimationController _rel;
 
+  /// Esmaecer o resto do desenho quando a folha de uma pessoa está aberta.
+  late final AnimationController _focus;
+
+  /// Enquadrar e zoom.
+  late final AnimationController _move;
+
+  TransformationController? _tc;
+  Matrix4Tween? _tween;
+  Size? _viewport;
+  bool _moved = false;
   bool _started = false;
+  String? _focusShown;
+
+  @override
+  void initState() {
+    super.initState();
+    _entry = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    );
+    _rel = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+      value: widget.showEmotional ? 1 : 0,
+    );
+    _focus = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 360),
+    );
+    _move = AnimationController(vsync: this)..addListener(_onMove);
+    widget.viewController?._state = this;
+    _focusShown = widget.focusPersonId;
+    if (widget.focusPersonId != null) _focus.value = 1;
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    if (!widget.interactive) {
-      _entry.value = 1;
-      return;
-    }
-    if (AppAnimations.shouldAnimate(context)) {
+    if (widget.interactive && AppAnimations.shouldAnimate(context)) {
       _entry.forward();
-      _pulse.repeat(reverse: true);
     } else {
       _entry.value = 1;
     }
   }
 
   @override
+  void didUpdateWidget(MotorGenogramDiagram old) {
+    super.didUpdateWidget(old);
+    if (old.viewController != widget.viewController) {
+      if (old.viewController?._state == this) old.viewController?._state = null;
+      widget.viewController?._state = this;
+    }
+    if (old.showEmotional != widget.showEmotional) {
+      final d = AppAnimations.resolve(
+          context, const Duration(milliseconds: 220));
+      _rel.duration = d;
+      if (d == Duration.zero) {
+        _rel.value = widget.showEmotional ? 1 : 0;
+      } else {
+        widget.showEmotional ? _rel.forward() : _rel.reverse();
+      }
+    }
+    if (old.focusPersonId != widget.focusPersonId) {
+      if (widget.focusPersonId != null) _focusShown = widget.focusPersonId;
+      final d = AppAnimations.resolve(
+          context, const Duration(milliseconds: 360));
+      _focus.duration = d;
+      if (d == Duration.zero) {
+        _focus.value = widget.focusPersonId == null ? 0 : 1;
+      } else {
+        widget.focusPersonId == null ? _focus.reverse() : _focus.forward();
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    if (widget.viewController?._state == this) {
+      widget.viewController?._state = null;
+    }
     _entry.dispose();
-    _pulse.dispose();
+    _rel.dispose();
+    _focus.dispose();
+    _move.dispose();
+    _tc?.dispose();
     super.dispose();
   }
 
   GenogramData get data => widget.data;
 
-  @override
-  Widget build(BuildContext context) {
+  _Built? _built;
+
+  _Built _build() {
     final input = buildLayoutInput(
       people: data.people,
       relationships: data.relationships,
     );
-    if (input == null) {
-      return const Center(child: Text('Sem paciente identificado.'));
-    }
+    if (input == null) return const _Built.empty();
     final layout = buildGenogramStructure(
       people: input.people,
       edges: input.edges,
@@ -107,29 +247,112 @@ class _MotorGenogramDiagramState extends State<MotorGenogramDiagram>
       twins: input.twins,
     );
     final diagram = positionGenogram(layout, colWidth: 116, rowHeight: 150);
+    return _Built(layout, diagram, input.focusId);
+  }
+
+  // ── Enquadrar e zoom ────────────────────────────────────────────────────────
+
+  Matrix4 _fitMatrix(Size vp, GDiagram d) {
+    final pad = widget.fitPadding;
+    final aw = math.max(1.0, vp.width - pad.horizontal);
+    final ah = math.max(1.0, vp.height - pad.vertical);
+    final s = math.min(2.5, math.min(aw / d.width, ah / math.max(d.height, 1)));
+    final tx = pad.left + (aw - d.width * s) / 2;
+    final ty = pad.top + (ah - d.height * s) / 2;
+    return Matrix4.translationValues(tx, ty, 0)..scaleByDouble(s, s, 1.0, 1.0);
+  }
+
+  void _onMove() {
+    final tween = _tween;
+    final tc = _tc;
+    if (tween == null || tc == null) return;
+    tc.value = tween.transform(Curves.easeOutCubic.transform(_move.value));
+  }
+
+  void _animateTo(Matrix4 target, Duration duration) {
+    final tc = _tc;
+    if (tc == null || !mounted) return;
+    _move.stop();
+    final d = AppAnimations.resolve(context, duration);
+    if (d == Duration.zero) {
+      tc.value = target;
+      return;
+    }
+    _tween = Matrix4Tween(begin: tc.value.clone(), end: target);
+    _move.duration = d;
+    _move.forward(from: 0);
+  }
+
+  void _fit() {
+    final b = _built, vp = _viewport;
+    if (b == null || b.diagram == null || vp == null) return;
+    _moved = false;
+    _animateTo(_fitMatrix(vp, b.diagram!), const Duration(milliseconds: 320));
+  }
+
+  void _zoomBy(double factor) {
+    final tc = _tc, vp = _viewport;
+    if (tc == null || vp == null) return;
+    _moved = true;
+    final cur = _scaleX(tc.value);
+    final next = (cur * factor).clamp(_minScale, 2.5);
+    final k = next / cur;
+    final c = Offset(vp.width / 2, vp.height / 2);
+    final m = tc.value.clone();
+    final tx = m.getTranslation().x, ty = m.getTranslation().y;
+    final target = Matrix4.translationValues(
+        c.dx - (c.dx - tx) * k, c.dy - (c.dy - ty) * k, 0)
+      ..scaleByDouble(next, next, 1.0, 1.0);
+    _animateTo(target, const Duration(milliseconds: 320));
+  }
+
+  double _minScale = 0.4;
+
+  /// Ao abrir: parte de 1,5x sobre o paciente e recua até caber.
+  Matrix4 _startMatrix(Size vp, _Built b) {
+    final fit = _fitMatrix(vp, b.diagram!);
+    final focus = b.diagram!.byId(b.focusId);
+    if (focus == null || !AppAnimations.shouldAnimate(context)) return fit;
+    const s = 1.5;
+    return Matrix4.translationValues(
+        vp.width / 2 - focus.x * s, vp.height / 2 - focus.y * s, 0)
+      ..scaleByDouble(s, s, 1.0, 1.0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final built = _built = _build();
+    if (built.diagram == null) {
+      return const Center(child: Text('Sem paciente identificado.'));
+    }
+    final diagram = built.diagram!;
+    final layout = built.layout!;
     final byId = {for (final p in data.people) p.id: p};
     final fontFamily = DefaultTextStyle.of(context).style.fontFamily;
-    final emotional = widget.showEmotional
-        ? emotionalRelations(data.relationships)
-        : const <GEmotionalRel>[];
+    final emotional = emotionalRelations(data.relationships);
     final onTapPerson = widget.onTapPerson;
+    final palette = GenogramPalette.of(widget.themeT);
 
-    final painter = AnimatedBuilder(
-      animation: Listenable.merge([_entry, _pulse]),
-      builder: (context, _) => CustomPaint(
-        size: Size(diagram.width, diagram.height),
-        painter: _MotorGenogramPainter(
-          layout: layout,
-          diagram: diagram,
-          byId: byId,
-          focusId: input.focusId,
-          emotional: emotional,
-          fontFamily: fontFamily,
-          entry: _entry.value,
-          pulse: _pulse.value,
-        ),
-      ),
-    );
+    Widget painterBox() => AnimatedBuilder(
+          animation: Listenable.merge([_entry, _rel, _focus]),
+          builder: (context, _) => CustomPaint(
+            size: Size(diagram.width, diagram.height),
+            painter: _MotorGenogramPainter(
+              layout: layout,
+              diagram: diagram,
+              byId: byId,
+              focusId: built.focusId,
+              emotional: emotional,
+              fontFamily: fontFamily,
+              palette: palette,
+              themeT: widget.themeT,
+              entry: _entry.value,
+              rel: _rel.value,
+              focusAmount: _focus.value,
+              focusPersonId: _focusShown,
+            ),
+          ),
+        );
 
     if (!widget.interactive) {
       return AspectRatio(
@@ -139,43 +362,81 @@ class _MotorGenogramDiagramState extends State<MotorGenogramDiagram>
           child: SizedBox(
             width: diagram.width,
             height: math.max(diagram.height, 1),
-            child: painter,
+            child: painterBox(),
           ),
         ),
       );
     }
 
-    final viewer = InteractiveViewer(
-      constrained: false,
-      minScale: 0.4,
-      maxScale: 2.5,
-      boundaryMargin: const EdgeInsets.all(80),
-      child: onTapPerson == null
-          ? painter
-          : GestureDetector(
-              behavior: HitTestBehavior.deferToChild,
-              onTapUp: (d) {
-                final id = _hitTest(diagram, d.localPosition);
-                if (id != null) onTapPerson(id);
-              },
-              child: painter,
-            ),
-    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final vp = constraints.biggest;
+        if (_tc == null) {
+          _tc = TransformationController(_startMatrix(vp, built));
+          _viewport = vp;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || _moved) return;
+            _animateTo(_fitMatrix(vp, diagram),
+                const Duration(milliseconds: 600));
+          });
+        } else if (_viewport != vp) {
+          _viewport = vp;
+          // Enquanto ninguém mexeu, o desenho acompanha o espaço (legenda,
+          // folha, girar a tela).
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || _moved) return;
+            _animateTo(_fitMatrix(vp, diagram),
+                const Duration(milliseconds: 320));
+          });
+        }
+        _minScale = math.min(
+          0.4,
+          _scaleX(_fitMatrix(vp, diagram)),
+        );
 
-    // Fundo fica FORA do InteractiveViewer: não acompanha o zoom/arraste, então
-    // funciona como ambiente da tela em vez de parte do desenho.
-    return Stack(
-      children: [
-        const Positioned.fill(child: _GenogramBackdrop()),
-        Positioned.fill(child: viewer),
-      ],
+        final viewer = InteractiveViewer(
+          transformationController: _tc,
+          constrained: false,
+          minScale: _minScale,
+          maxScale: 2.5,
+          boundaryMargin: const EdgeInsets.all(80),
+          onInteractionStart: (_) {
+            _moved = true;
+            _move.stop();
+          },
+          child: onTapPerson == null
+              ? painterBox()
+              : GestureDetector(
+                  behavior: HitTestBehavior.deferToChild,
+                  onTapUp: (d) {
+                    final scale = _scaleX(_tc!.value);
+                    final id = _hitTest(diagram, d.localPosition, scale);
+                    if (id != null) onTapPerson(id);
+                  },
+                  child: painterBox(),
+                ),
+        );
+
+        // Fundo fica FORA do InteractiveViewer: não acompanha o zoom/arraste.
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(gradient: palette.backdrop),
+              ),
+            ),
+            Positioned.fill(child: viewer),
+          ],
+        );
+      },
     );
   }
 
   /// Nó mais próximo do toque (dentro do raio do símbolo). `localPosition` está
   /// no espaço do diagrama porque o GestureDetector é filho do InteractiveViewer.
-  static String? _hitTest(GDiagram diagram, Offset at) {
-    const hitRadius = 26.0;
+  static String? _hitTest(GDiagram diagram, Offset at, double scale) {
+    // Com o desenho afastado o símbolo fica pequeno: o raio de toque cresce.
+    final hitRadius = math.max(26.0, 24 / math.max(scale, 0.2));
     String? best;
     var bestD = hitRadius;
     for (final n in diagram.nodes) {
@@ -189,6 +450,320 @@ class _MotorGenogramDiagramState extends State<MotorGenogramDiagram>
   }
 }
 
+class _Built {
+  _Built(this.layout, this.diagram, this.focusId);
+  const _Built.empty()
+      : layout = null,
+        diagram = null,
+        focusId = '';
+
+  final GLayout? layout;
+  final GDiagram? diagram;
+  final String focusId;
+}
+
+// ── Linhas de relação sobre uma curva ──────────────────────────────────────────
+
+/// Curva (polilinha) com comprimento acumulado, para andar por distância.
+class _Poly {
+  _Poly(List<Offset> pts) {
+    this.pts = _resample(pts, 2);
+    cum = [0];
+    for (var i = 1; i < this.pts.length; i++) {
+      cum.add(cum.last + (this.pts[i] - this.pts[i - 1]).distance);
+    }
+  }
+
+  late final List<Offset> pts;
+  late final List<double> cum;
+
+  double get length => cum.last;
+
+  static List<Offset> _resample(List<Offset> src, double step) {
+    if (src.length < 2) return src;
+    final acc = <double>[0];
+    for (var i = 1; i < src.length; i++) {
+      acc.add(acc.last + (src[i] - src[i - 1]).distance);
+    }
+    final total = acc.last;
+    if (total < 1e-6) return [src.first, src.last];
+    final n = math.max(2, (total / step).round());
+    final out = <Offset>[];
+    var j = 1;
+    for (var k = 0; k <= n; k++) {
+      final s = total * k / n;
+      while (j < src.length - 1 && acc[j] < s) {
+        j++;
+      }
+      final seg = acc[j] - acc[j - 1];
+      final t = seg < 1e-9 ? 0.0 : ((s - acc[j - 1]) / seg).clamp(0.0, 1.0);
+      out.add(Offset.lerp(src[j - 1], src[j], t)!);
+    }
+    return out;
+  }
+
+  /// Posição e normal à distância [s] do início.
+  (Offset, Offset) at(double s) {
+    s = s.clamp(0.0, length);
+    var i = 1;
+    while (i < pts.length - 1 && cum[i] < s) {
+      i++;
+    }
+    final seg = cum[i] - cum[i - 1];
+    final t = seg < 1e-9 ? 0.0 : (s - cum[i - 1]) / seg;
+    final p = Offset.lerp(pts[i - 1], pts[i], t)!;
+    final d = pts[i] - pts[i - 1];
+    final m = d.distance;
+    final n = m < 1e-9 ? const Offset(0, -1) : Offset(-d.dy / m, d.dx / m);
+    return (p, n);
+  }
+
+  List<Offset> slice(double s0, double s1, {double offset = 0}) {
+    final out = <Offset>[];
+    final steps = math.max(1, ((s1 - s0) / 2).ceil());
+    for (var k = 0; k <= steps; k++) {
+      final (p, n) = at(s0 + (s1 - s0) * k / steps);
+      out.add(p + n * offset);
+    }
+    return out;
+  }
+}
+
+void _strokePoly(Canvas canvas, List<Offset> pts, Paint paint) {
+  if (pts.length < 2) return;
+  final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+  for (final p in pts.skip(1)) {
+    path.lineTo(p.dx, p.dy);
+  }
+  canvas.drawPath(path, paint);
+}
+
+/// Desenha uma linha de relação emocional sobre [curve], com o mesmo traço
+/// que a legenda usa (linha dupla, tracejada, ziguezague, traços).
+void paintGenogramRelationLine(
+  Canvas canvas,
+  List<Offset> curve,
+  GEmotion kind,
+  GenogramPalette pal, {
+  double width = 1.8,
+}) {
+  if (curve.length < 2) return;
+  final poly = _Poly(curve);
+  if (poly.length < 2) return;
+  Paint stroke(Color c) => Paint()
+    ..color = c
+    ..strokeWidth = width
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+
+  void doubleLine(Color c) {
+    _strokePoly(canvas, poly.slice(0, poly.length, offset: 2.4), stroke(c));
+    _strokePoly(canvas, poly.slice(0, poly.length, offset: -2.4), stroke(c));
+  }
+
+  void zigzag(Color c) {
+    const step = 9.0, amp = 4.0;
+    final pts = <Offset>[poly.at(0).$1];
+    var d = 0.0, s = 1.0;
+    while (d < poly.length) {
+      final next = math.min(d + step, poly.length);
+      final (mid, n) = poly.at((d + next) / 2);
+      pts.add(mid + n * (amp * s));
+      pts.add(poly.at(next).$1);
+      s = -s;
+      d = next;
+    }
+    _strokePoly(canvas, pts, stroke(c));
+  }
+
+  switch (kind) {
+    case GEmotion.close:
+      doubleLine(pal.close);
+    case GEmotion.closeAndConflict:
+      doubleLine(pal.close);
+      zigzag(pal.conflict);
+    case GEmotion.conflict:
+      zigzag(pal.conflict);
+    case GEmotion.distant:
+      const dash = 6.0, gap = 4.0;
+      var d = 0.0;
+      while (d < poly.length) {
+        _strokePoly(canvas, poly.slice(d, math.min(d + dash, poly.length)),
+            stroke(pal.distant));
+        d += dash + gap;
+      }
+    case GEmotion.broken:
+      final paint = stroke(pal.broken);
+      final mid = poly.length / 2;
+      _strokePoly(canvas, poly.slice(0, mid - 3), paint);
+      _strokePoly(canvas, poly.slice(mid + 3, poly.length), paint);
+      for (final off in [-3.0, 3.0]) {
+        final (p, n) = poly.at(mid + off);
+        canvas.drawLine(p + n * 5, p - n * 5, paint);
+      }
+  }
+}
+
+/// Amostra da linha de uma relação, na legenda e na folha da pessoa.
+class GenogramLinePreview extends StatelessWidget {
+  const GenogramLinePreview({
+    super.key,
+    required this.kind,
+    required this.palette,
+    this.width = 30,
+    this.height = 12,
+  });
+
+  final GEmotion kind;
+  final GenogramPalette palette;
+  final double width;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: CustomPaint(
+        size: Size(width, height),
+        painter: _LinePreviewPainter(kind, palette),
+      ),
+    );
+  }
+}
+
+class _LinePreviewPainter extends CustomPainter {
+  _LinePreviewPainter(this.kind, this.palette);
+  final GEmotion kind;
+  final GenogramPalette palette;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    paintGenogramRelationLine(
+      canvas,
+      [Offset(2, size.height / 2), Offset(size.width - 2, size.height / 2)],
+      kind,
+      palette,
+      width: 1.6,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LinePreviewPainter old) =>
+      old.kind != kind || old.palette != palette;
+}
+
+/// Símbolo de uma pessoa (quadrado, círculo ou losango), com a idade dentro, e
+/// o X do falecimento atrás de uma plaquinha: a idade fica sempre legível.
+class GenogramSymbolIcon extends StatelessWidget {
+  const GenogramSymbolIcon({
+    super.key,
+    required this.person,
+    required this.palette,
+    this.size = 44,
+    this.isPatient = false,
+  });
+
+  final GenogramPerson person;
+  final GenogramPalette palette;
+  final double size;
+  final bool isPatient;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DefaultTextStyle.of(context).style;
+    return ExcludeSemantics(
+      child: CustomPaint(
+        size: Size.square(size),
+        painter: _SymbolIconPainter(
+            person, palette, isPatient, style.fontFamily),
+      ),
+    );
+  }
+}
+
+class _SymbolIconPainter extends CustomPainter {
+  _SymbolIconPainter(this.person, this.pal, this.isPatient, this.fontFamily);
+  final GenogramPerson person;
+  final GenogramPalette pal;
+  final bool isPatient;
+  final String? fontFamily;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.width * 0.34;
+    final g = person.gender;
+    final fill = Paint()
+      ..color = isPatient ? pal.patientFill : pal.fill
+      ..style = PaintingStyle.fill;
+    final stroke = Paint()
+      ..color = isPatient ? pal.patientStroke : pal.stroke
+      ..strokeWidth = 2.2
+      ..style = PaintingStyle.stroke;
+    void shape(Paint p) {
+      if (g == GenogramGender.female) {
+        canvas.drawCircle(c, r, p);
+      } else if (g == GenogramGender.male) {
+        canvas.drawRect(Rect.fromCenter(center: c, width: r * 2, height: r * 2), p);
+      } else {
+        canvas.drawPath(
+            Path()
+              ..moveTo(c.dx, c.dy - r * 1.15)
+              ..lineTo(c.dx + r * 1.15, c.dy)
+              ..lineTo(c.dx, c.dy + r * 1.15)
+              ..lineTo(c.dx - r * 1.15, c.dy)
+              ..close(),
+            p);
+      }
+    }
+
+    shape(fill);
+    shape(stroke);
+    final age = _genogramAge(person);
+    if (person.isDeceased) {
+      final x = Paint()
+        ..color = pal.stroke
+        ..strokeWidth = 1.5
+        ..style = PaintingStyle.stroke;
+      canvas.drawLine(c + Offset(-r, -r), c + Offset(r, r), x);
+      canvas.drawLine(c + Offset(r, -r), c + Offset(-r, r), x);
+      if (age != null) {
+        canvas.drawRRect(
+            RRect.fromRectAndRadius(
+                Rect.fromCenter(center: c, width: r * 1.2, height: r * 0.9),
+                const Radius.circular(4)),
+            fill);
+      }
+    }
+    if (age != null) {
+      final tp = TextPainter(
+        text: TextSpan(
+            text: '$age',
+            style: TextStyle(
+                fontFamily: fontFamily,
+                fontSize: size.width * 0.27,
+                fontWeight: FontWeight.w700,
+                color: pal.name)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SymbolIconPainter old) =>
+      old.person != person || old.pal != pal || old.isPatient != isPatient;
+}
+
+int? _genogramAge(GenogramPerson p) {
+  if (p.birthYear == null) return null;
+  // Falecido sem ano de morte: a idade de hoje seria enganosa.
+  if (p.isDeceased && p.deathYear == null) return null;
+  final end = p.deathYear ?? DateTime.now().year;
+  final a = end - p.birthYear!;
+  return a >= 0 && a < 130 ? a : null;
+}
+
 class _MotorGenogramPainter extends CustomPainter {
   _MotorGenogramPainter({
     required this.layout,
@@ -196,73 +771,122 @@ class _MotorGenogramPainter extends CustomPainter {
     required this.byId,
     required this.focusId,
     required this.emotional,
+    required this.palette,
+    this.themeT = 0,
     this.fontFamily,
     this.entry = 1,
-    this.pulse = 0,
-  });
+    this.rel = 1,
+    this.focusAmount = 0,
+    this.focusPersonId,
+  }) {
+    var g = 1 << 30;
+    for (final n in diagram.nodes) {
+      if (n.connected) g = math.min(g, n.generation);
+    }
+    _minGen = g == 1 << 30 ? 0 : g;
+    if (focusPersonId != null && focusAmount > 0) {
+      _lit = _litSet(focusPersonId!);
+    }
+  }
 
   final GLayout layout;
   final GDiagram diagram;
   final Map<String, GenogramPerson> byId;
   final String focusId;
   final List<GEmotionalRel> emotional;
+  final GenogramPalette palette;
+  final double themeT;
   final String? fontFamily;
 
-  /// 0→1: progresso da entrada (cascata das pessoas + traçado das ligações).
+  /// 0→1: progresso da entrada (linhas por geração, depois os símbolos).
   final double entry;
 
-  /// 0→1→0: respiração do halo do paciente.
-  final double pulse;
+  /// 0→1: camada das relações emocionais.
+  final double rel;
 
-  static const _green = Color(0xFF2E7D6B);
-  static const _ochre = Color(0xFFB5651D);
+  /// 0→1: o resto do desenho esmaece enquanto a folha de uma pessoa está aberta.
+  final double focusAmount;
+  final String? focusPersonId;
+
+  late final int _minGen;
+  Set<String>? _lit;
+
+  static const _pat = Color(0xFF1F7A8C);
+  static const _mat = Color(0xFF8A5CB0);
+  static const _tealDeep = Color(0xFF0A5F59);
   static const _red = Color(0xFFB03A3A);
-  static const _care = Color(0xFFE0A400); // cuidador principal (destaque)
 
   static const _r = 22.0;
 
-  /// Cor base do ambiente atrás do diagrama — usada no contorno dos rótulos.
-  static const _canvasBg = Color(0xFFF7FBFA);
-  static const _navy = Color(0xFF0D1B3D);
-  static const _line = Color(0xFF5B6B86);
-  static const _teal = Color(0xFF0F9C90);
-  static const _tealDeep = Color(0xFF0A5F59);
-  static const _pat = Color(0xFF1F7A8C);
-  static const _mat = Color(0xFF8A5CB0);
-  static const _muted = Color(0xFF7B8798);
-
   GPositioned? _p(String id) => diagram.byId(id);
+
+  /// Quanto do trecho [startMs, startMs + durMs] da entrada já passou.
+  double _seg(double startMs, double durMs) =>
+      ((entry * _entryMs - startMs) / durMs).clamp(0.0, 1.0);
+
+  int _gi(GPositioned n) => n.generation - _minGen;
+
+  Set<String> _litSet(String id) {
+    final s = {id};
+    for (final c in layout.couples) {
+      if (c.a == id || c.b == id) {
+        s
+          ..add(c.a)
+          ..add(c.b);
+      }
+    }
+    for (final g in layout.sibGroups) {
+      if (g.members.contains(id)) s.addAll(g.parents);
+      if (g.parents.contains(id)) s.addAll(g.members);
+    }
+    for (final e in emotional) {
+      if (e.a == id || e.b == id) {
+        s
+          ..add(e.a)
+          ..add(e.b);
+      }
+    }
+    return s;
+  }
+
+  double get _dim => 1 - 0.68 * focusAmount;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Sem fundo opaco: o ambiente atrás do InteractiveViewer aparece.
     final rect = Offset.zero & size;
 
-    // Ligações entram depois das pessoas, "se desenhando".
-    final linkT = Curves.easeOut.transform(
-      ((entry - 0.30) / 0.55).clamp(0.0, 1.0),
-    );
-    if (linkT > 0) {
-      canvas.saveLayer(rect, Paint()..color = Color.fromRGBO(0, 0, 0, linkT));
+    // Faixas de geração e de linhagem.
+    final bandT = _seg(200, 400);
+    if (bandT > 0) {
+      canvas.saveLayer(rect, Paint()..color = Color.fromRGBO(0, 0, 0, bandT));
+      _stripes(canvas, size);
       _bands(canvas);
-      _connectors(canvas);
-      _emotionalLayer(canvas);
       canvas.restore();
     }
 
-    // Pessoas surgem em cascata, com um leve "pop".
-    for (var i = 0; i < diagram.nodes.length; i++) {
-      final n = diagram.nodes[i];
-      final t = Curves.easeOutBack.transform(
-        ((entry - i * 0.05) / 0.45).clamp(0.0, 1.0),
-      );
-      if (t <= 0) continue;
-      final fade = ((entry - i * 0.05) / 0.45).clamp(0.0, 1.0);
+    // Linhas da família: se desenham por geração.
+    final dim = focusPersonId == null ? 1.0 : _dim;
+    if (dim < 0.999) {
+      canvas.saveLayer(rect, Paint()..color = Color.fromRGBO(0, 0, 0, dim));
+    }
+    _connectors(canvas);
+    if (dim < 0.999) canvas.restore();
+
+    // Camada das relações emocionais.
+    if (rel > 0 && emotional.isNotEmpty) _emotionalLayer(canvas, rect);
+
+    // Pessoas surgem em cascata (fade + escala 0,9→1).
+    for (final n in diagram.nodes) {
+      final fade = _seg(120.0 + 90 * _gi(n), 250);
+      if (fade <= 0) continue;
+      final t = Curves.easeOutCubic.transform(fade);
+      final lit = focusPersonId == null || (_lit?.contains(n.id) ?? true);
+      final alpha = fade * (lit ? 1.0 : _dim);
       final bounds = Rect.fromCircle(center: Offset(n.x, n.y), radius: 110);
 
-      canvas.saveLayer(bounds, Paint()..color = Color.fromRGBO(0, 0, 0, fade));
+      canvas.saveLayer(bounds, Paint()..color = Color.fromRGBO(0, 0, 0, alpha));
       canvas.save();
-      final s = 0.84 + 0.16 * t.clamp(0.0, 1.0);
+      final s = 0.9 + 0.1 * t;
       canvas.translate(n.x, n.y);
       canvas.scale(s);
       canvas.translate(-n.x, -n.y);
@@ -279,18 +903,17 @@ class _MotorGenogramPainter extends CustomPainter {
       final cx = loose.map((n) => n.x).reduce((a, b) => a + b) / loose.length;
       _text(canvas, 'Sem vínculo definido',
           Offset(cx, loose.first.y - _r - 30),
-          size: 11, weight: FontWeight.w600, color: _muted, center: true);
+          size: 11, weight: FontWeight.w600, color: palette.role, center: true);
     }
   }
 
-  /// Halo que "respira" no paciente — só aparece com a entrada concluída e
-  /// segue a forma do símbolo (círculo no feminino, quadrado no restante).
+  /// Halo do paciente: segue a forma do símbolo (círculo no feminino, quadrado
+  /// no masculino, losango nos demais). Parado: nada fica em loop.
   void _focusHalo(Canvas canvas, GPositioned n) {
-    if (entry < 0.9) return;
     final c = Offset(n.x, n.y);
-    final r = _r + 8 + 6 * pulse;
+    const r = _r + 8;
     final paint = Paint()
-      ..color = _teal.withValues(alpha: 0.20 - 0.12 * pulse)
+      ..color = palette.patientStroke.withValues(alpha: 0.20)
       ..style = PaintingStyle.fill;
 
     final gender = byId[n.id]?.gender;
@@ -308,7 +931,6 @@ class _MotorGenogramPainter extends CustomPainter {
     }
   }
 
-  /// Desenha um losango (diamante) centrado em [c] com "raio" [r].
   void _drawDiamond(Canvas canvas, Offset c, double r, Paint paint) {
     final path = Path()
       ..moveTo(c.dx, c.dy - r)
@@ -320,29 +942,108 @@ class _MotorGenogramPainter extends CustomPainter {
   }
 
   // ── Camada emocional (overlay) ─────────────────────────────────────────────
-  void _emotionalLayer(Canvas canvas) {
+
+  /// Retângulos que uma relação deve evitar: símbolos, nomes e linhas de casal.
+  List<(Rect, double)> _obstacles() {
+    final out = <(Rect, double)>[];
+    for (final n in diagram.nodes) {
+      out.add((Rect.fromCircle(center: Offset(n.x, n.y), radius: _r + 6), 3));
+      out.add((
+        Rect.fromLTWH(n.x - 34, n.y + _r + 2, 68, 34),
+        3,
+      ));
+    }
+    for (final c in layout.couples) {
+      final a = _p(c.a), b = _p(c.b);
+      if (a == null || b == null) continue;
+      final left = a.x < b.x ? a : b;
+      final right = a.x < b.x ? b : a;
+      out.add((
+        Rect.fromLTRB(left.x + _r, left.y - 6, right.x - _r, right.y + 6),
+        1,
+      ));
+    }
+    return out;
+  }
+
+  /// Curva da relação entre [a] e [b], desviada dos nomes e símbolos: testa
+  /// alguns arcos (de cima, depois de baixo) e fica com o que menos cruza.
+  List<Offset> _curve(GPositioned a, GPositioned b, List<(Rect, double)> obs) {
+    final pa = Offset(a.x, a.y), pb = Offset(b.x, b.y);
+    final d = pb - pa;
+    final len = d.distance;
+    if (len < 1) return [pa, pb];
+    var n = Offset(-d.dy / len, d.dx / len);
+    if (n.dy > 0 || (n.dy == 0 && n.dx > 0)) n = -n; // prefere o arco de cima
+    final mid = (pa + pb) / 2;
+    const fractions = [0.0, 0.14, -0.14, 0.26, -0.26, 0.38, -0.38, 0.5, -0.5];
+    List<Offset>? best;
+    var bestScore = double.infinity;
+    for (final f in fractions) {
+      final ctrl = mid + n * (f * len * 2);
+      final pts = <Offset>[];
+      for (var i = 0; i <= 40; i++) {
+        final t = i / 40, u = 1 - t;
+        pts.add(pa * (u * u) + ctrl * (2 * u * t) + pb * (t * t));
+      }
+      var score = 0.0;
+      for (var i = 4; i <= 36; i++) {
+        final p = pts[i];
+        for (final (r, w) in obs) {
+          if (!r.contains(p)) continue;
+          // O próprio símbolo e o próprio nome do par não contam.
+          final own = (r.center - pa).distance < 60 ||
+              (r.center - pb).distance < 60;
+          if (own && r.height <= 2 * (_r + 6) + 1 && r.width <= 2 * (_r + 6) + 1) {
+            continue;
+          }
+          if (own && r.height == 34) {
+            if (i < 12 || i > 28) continue;
+          }
+          score += w;
+        }
+      }
+      score += f.abs() * 4; // desvio grande só quando compensa
+      if (score < bestScore - 1e-9) {
+        bestScore = score;
+        best = pts;
+      }
+    }
+    final pts = best!;
+    // Encosta na borda dos símbolos.
+    final start = pts.indexWhere((p) {
+      final u = p - pa;
+      return u.distance >= _edgeDistance(a.id, u / math.max(u.distance, 1e-6)) + 1.5;
+    });
+    var end = pts.lastIndexWhere((p) {
+      final u = p - pb;
+      return u.distance >= _edgeDistance(b.id, u / math.max(u.distance, 1e-6)) + 1.5;
+    });
+    if (start < 0 || end <= start) return [pa, pb];
+    return pts.sublist(start, end + 1);
+  }
+
+  void _emotionalLayer(Canvas canvas, Rect rect) {
+    final obs = _obstacles();
     for (final e in emotional) {
       final a = _p(e.a), b = _p(e.b);
       if (a == null || b == null) continue;
-      if (e.kind == GEmotion.closeAndConflict) {
-        // Linha dupla (próxima) + zigzag por cima (conflituosa)
-        _styledLine(canvas, Offset(a.x, a.y), Offset(b.x, b.y),
-            _CurveKind.doubleLine, _green,
-            fromId: e.a, toId: e.b);
-        _styledLine(canvas, Offset(a.x, a.y), Offset(b.x, b.y),
-            _CurveKind.zigzag, _ochre,
-            fromId: e.a, toId: e.b);
-        continue;
+      final touches = focusPersonId == null ||
+          focusPersonId == e.a ||
+          focusPersonId == e.b;
+      final alpha = rel * (touches ? 1.0 : 1 - 0.88 * focusAmount);
+      if (alpha <= 0) continue;
+      if (alpha < 0.999) {
+        canvas.saveLayer(rect, Paint()..color = Color.fromRGBO(0, 0, 0, alpha));
       }
-      final (color, draw) = switch (e.kind) {
-        GEmotion.close => (_green, _CurveKind.doubleLine),
-        GEmotion.distant => (const Color(0xFF6B7A90), _CurveKind.dashed),
-        GEmotion.conflict => (_ochre, _CurveKind.zigzag),
-        GEmotion.broken => (_red, _CurveKind.slashed),
-        GEmotion.closeAndConflict => (_green, _CurveKind.doubleLine), // unreachable
-      };
-      _styledLine(canvas, Offset(a.x, a.y), Offset(b.x, b.y), draw, color,
-          fromId: e.a, toId: e.b);
+      paintGenogramRelationLine(
+        canvas,
+        _curve(a, b, obs),
+        e.kind,
+        palette,
+        width: 1.9,
+      );
+      if (alpha < 0.999) canvas.restore();
     }
   }
 
@@ -362,38 +1063,10 @@ class _MotorGenogramPainter extends CustomPainter {
     return m < 1e-6 ? _r : _r / m;
   }
 
-  void _styledLine(
-      Canvas canvas, Offset a, Offset b, _CurveKind kind, Color color,
-      {required String fromId, required String toId}) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1.8
-      ..style = PaintingStyle.stroke;
-    final dir = b - a;
-    final len = dir.distance;
-    if (len < 1) return;
-    final unit = dir / len;
-    // Encosta na borda do símbolo: nada de folga entre a linha e a forma.
-    final start = a + unit * _edgeDistance(fromId, unit);
-    final end = b - unit * _edgeDistance(toId, -unit);
-    switch (kind) {
-      case _CurveKind.doubleLine:
-        final n = Offset(-unit.dy, unit.dx) * 2.4;
-        canvas.drawLine(start + n, end + n, paint);
-        canvas.drawLine(start - n, end - n, paint);
-      case _CurveKind.dashed:
-        _dashed(canvas, start, end, paint);
-      case _CurveKind.zigzag:
-        _zigzag(canvas, start, end, paint);
-      case _CurveKind.slashed:
-        canvas.drawLine(start, end, paint);
-        _slashes(canvas, start, end, paint);
-    }
-  }
-
   void _dashed(Canvas canvas, Offset a, Offset b, Paint paint) {
     const dash = 6.0, gap = 4.0;
     final total = (b - a).distance;
+    if (total < 1e-6) return;
     final unit = (b - a) / total;
     var d = 0.0;
     while (d < total) {
@@ -403,32 +1076,30 @@ class _MotorGenogramPainter extends CustomPainter {
     }
   }
 
-  void _zigzag(Canvas canvas, Offset a, Offset b, Paint paint) {
-    final total = (b - a).distance;
-    final unit = (b - a) / total;
-    final normal = Offset(-unit.dy, unit.dx);
-    const step = 9.0, amp = 4.0;
-    final path = Path()..moveTo(a.dx, a.dy);
-    var d = 0.0, s = 1.0;
-    while (d < total) {
-      final next = math.min(d + step, total);
-      final mid = a + unit * ((d + next) / 2) + normal * (amp * s);
-      final e = a + unit * next;
-      path.lineTo(mid.dx, mid.dy);
-      path.lineTo(e.dx, e.dy);
-      s = -s;
-      d = next;
+  /// Faixas horizontais por geração, com o nome da geração.
+  void _stripes(Canvas canvas, Size size) {
+    final rows = <int, double>{};
+    for (final n in diagram.nodes) {
+      if (n.connected) rows[n.generation] = n.y;
     }
-    canvas.drawPath(path, paint);
-  }
-
-  void _slashes(Canvas canvas, Offset a, Offset b, Paint paint) {
-    final mid = (a + b) / 2;
-    final unit = (b - a) / (b - a).distance;
-    final normal = Offset(-unit.dy, unit.dx) * 5;
-    for (final off in [-3.0, 3.0]) {
-      final c = mid + unit * off;
-      canvas.drawLine(c + normal, c - normal, paint);
+    final gens = rows.keys.toList()..sort();
+    final h = diagram.rowHeight;
+    for (var i = 0; i < gens.length; i++) {
+      final y = rows[gens[i]]!;
+      final top = y - h / 2;
+      if (i.isEven) {
+        canvas.drawRect(
+            Rect.fromLTWH(0, top, size.width, h), Paint()..color = palette.stripe);
+      }
+      final label = genogramGenerationLabel(gens[i]);
+      if (label != null) {
+        _text(canvas, label.toUpperCase(), Offset(8, top + 6),
+            size: 9,
+            weight: FontWeight.w700,
+            color: palette.stripeLabel,
+            letterSpacing: 0.9,
+            outline: false);
+      }
     }
   }
 
@@ -451,9 +1122,22 @@ class _MotorGenogramPainter extends CustomPainter {
     band(GLineage.maternal, _mat);
   }
 
+  /// Linha que cresce de [a] até [b] (se desenha) na geração [gi].
+  void _grow(Canvas canvas, Offset a, Offset b, Paint paint, int gi,
+      {bool dashed = false}) {
+    final t = Curves.easeOutCubic.transform(_seg(250.0 + 90 * gi, 450));
+    if (t <= 0) return;
+    final end = Offset.lerp(a, b, t)!;
+    if (dashed) {
+      _dashed(canvas, a, end, paint);
+    } else {
+      canvas.drawLine(a, end, paint);
+    }
+  }
+
   void _connectors(Canvas canvas) {
     final paint = Paint()
-      ..color = _line
+      ..color = palette.line
       ..strokeWidth = 1.8
       ..style = PaintingStyle.stroke;
 
@@ -462,10 +1146,11 @@ class _MotorGenogramPainter extends CustomPainter {
       if (a == null || b == null) continue;
       final left = a.x < b.x ? a : b;
       final right = a.x < b.x ? b : a;
-      canvas.drawLine(
-          Offset(left.x + _r, left.y), Offset(right.x - _r, right.y), paint);
+      final gi = _gi(left);
+      _grow(canvas, Offset(left.x + _r, left.y), Offset(right.x - _r, right.y),
+          paint, gi);
       // Separação (1 barra) ou divórcio (2 barras) sobre a linha do casal.
-      if (!c.current) {
+      if (!c.current && _seg(250.0 + 90 * gi, 450) >= 1) {
         final mx = (left.x + right.x) / 2;
         final my = left.y;
         final dp = Paint()
@@ -473,11 +1158,8 @@ class _MotorGenogramPainter extends CustomPainter {
           ..strokeWidth = 2
           ..style = PaintingStyle.stroke;
         if (c.separated) {
-          // Uma barra "/" — separação conjugal
-          canvas.drawLine(
-              Offset(mx - 4, my + 7), Offset(mx + 4, my - 7), dp);
+          canvas.drawLine(Offset(mx - 4, my + 7), Offset(mx + 4, my - 7), dp);
         } else {
-          // Duas barras "//" — divórcio
           for (final off in [-4.0, 4.0]) {
             canvas.drawLine(
                 Offset(mx + off - 4, my + 7), Offset(mx + off + 4, my - 7), dp);
@@ -490,31 +1172,29 @@ class _MotorGenogramPainter extends CustomPainter {
       final parents = g.parents.map(_p).whereType<GPositioned>().toList();
       final kids = g.members.map(_p).whereType<GPositioned>().toList();
       if (parents.isEmpty || kids.isEmpty) continue;
+      final gi = _gi(kids.first);
       final midX = sibGroupDropX(layout, diagram, g) ??
           parents.map((p) => p.x).reduce((a, b) => a + b) / parents.length;
       final parentY = parents.first.y;
       final childY = kids.first.y;
       final barY = (parentY + childY) / 2 + 20;
-      canvas.drawLine(Offset(midX, parentY), Offset(midX, barY), paint);
+      _grow(canvas, Offset(midX, parentY), Offset(midX, barY), paint, gi);
       // A barra de irmãos cobre os filhos E o ponto de descida do casal, para
       // o traço nunca ficar solto quando o casal não fica exatamente em cima.
-      final barLeft =
-          math.min(midX, kids.map((k) => k.x).reduce(math.min));
-      final barRight =
-          math.max(midX, kids.map((k) => k.x).reduce(math.max));
+      final barLeft = math.min(midX, kids.map((k) => k.x).reduce(math.min));
+      final barRight = math.max(midX, kids.map((k) => k.x).reduce(math.max));
       if (barRight > barLeft) {
-        canvas.drawLine(Offset(barLeft, barY), Offset(barRight, barY), paint);
+        _grow(canvas, Offset(barLeft, barY), Offset(barRight, barY), paint, gi);
       }
-      _descents(canvas, kids, barY, paint);
+      _descents(canvas, kids, barY, paint, gi);
     }
   }
 
   /// Desce da barra de irmãos até cada filho. Gêmeos convergem num único ponto
   /// (Λ); filhos adotivos descem tracejado.
   void _descents(
-      Canvas canvas, List<GPositioned> kids, double barY, Paint paint) {
+      Canvas canvas, List<GPositioned> kids, double barY, Paint paint, int gi) {
     final kidIds = {for (final k in kids) k.id};
-    // Grupos de gêmeos presentes neste conjunto de irmãos.
     final twinOf = <String, Set<String>>{};
     for (final tg in layout.twinGroups) {
       final here = tg.where(kidIds.contains).toSet();
@@ -525,7 +1205,7 @@ class _MotorGenogramPainter extends CustomPainter {
       }
     }
     final dashed = Paint()
-      ..color = _line
+      ..color = palette.line
       ..strokeWidth = 2
       ..style = PaintingStyle.stroke;
 
@@ -533,9 +1213,9 @@ class _MotorGenogramPainter extends CustomPainter {
       final a = Offset(fromX, barY);
       final b = Offset(k.x, k.y - _r);
       if (layout.adoptedChildren.contains(k.id)) {
-        _dashed(canvas, a, b, dashed);
+        _grow(canvas, a, b, dashed, gi, dashed: true);
       } else {
-        canvas.drawLine(a, b, paint);
+        _grow(canvas, a, b, paint, gi);
       }
     }
 
@@ -543,7 +1223,7 @@ class _MotorGenogramPainter extends CustomPainter {
     for (final k in kids) {
       final group = twinOf[k.id];
       if (group == null) {
-        drop(k.x, k); // filho comum: vertical
+        drop(k.x, k);
         continue;
       }
       if (done.contains(k.id)) continue;
@@ -551,19 +1231,10 @@ class _MotorGenogramPainter extends CustomPainter {
       final apexX =
           members.map((c) => c.x).reduce((a, b) => a + b) / members.length;
       for (final m in members) {
-        drop(apexX, m); // gêmeos: convergem no apex sobre a barra
+        drop(apexX, m);
         done.add(m.id);
       }
     }
-  }
-
-  int? _age(GenogramPerson p) {
-    if (p.birthYear == null) return null;
-    // Falecido sem ano de morte: a idade de hoje seria enganosa.
-    if (p.isDeceased && p.deathYear == null) return null;
-    final end = p.deathYear ?? DateTime.now().year;
-    final a = end - p.birthYear!;
-    return a >= 0 && a < 130 ? a : null;
   }
 
   void _node(Canvas canvas, GPositioned n) {
@@ -584,18 +1255,19 @@ class _MotorGenogramPainter extends CustomPainter {
       return;
     }
 
+    final fillColor = isIndex ? palette.patientFill : palette.fill;
     final fill = Paint()
-      ..color = isIndex ? const Color(0xFFEAFAF7) : Colors.white
+      ..color = fillColor
       ..style = PaintingStyle.fill;
     final stroke = Paint()
-      ..color = isIndex ? _teal : _navy
+      ..color = isIndex ? palette.patientStroke : palette.stroke
       ..strokeWidth = isIndex ? 2.6 : 2.2
       ..style = PaintingStyle.stroke;
 
     // Cuidador(a) principal: halo âmbar atrás do símbolo.
     if (person?.isPrimaryCaregiver ?? false) {
       final haloPaint = Paint()
-        ..color = _care.withValues(alpha: 0.18)
+        ..color = palette.care.withValues(alpha: 0.18)
         ..style = PaintingStyle.fill;
       if (isFemale) {
         canvas.drawCircle(c, _r + 9, haloPaint);
@@ -626,9 +1298,9 @@ class _MotorGenogramPainter extends CustomPainter {
     final illnessType = person?.illnessType;
     if (illnessType != null) {
       final illColor = switch (illnessType) {
-        'mental' => const Color(0xFF7240C0),   // roxo — transtorno mental
-        'both'   => const Color(0xFFBA7517),   // âmbar — física e mental
-        _        => const Color(0xFFE24B4A),   // vermelho — doença física
+        'mental' => const Color(0xFF7240C0), // roxo — transtorno mental
+        'both' => const Color(0xFFBA7517), // âmbar — física e mental
+        _ => const Color(0xFFE24B4A), // vermelho — doença física
       };
       final halfFill = Paint()
         ..color = illColor.withValues(alpha: 0.80)
@@ -651,56 +1323,66 @@ class _MotorGenogramPainter extends CustomPainter {
     // ── Anel de cuidador ──────────────────────────────────────────────────────
     if (person?.isPrimaryCaregiver ?? false) {
       final ringPaint = Paint()
-        ..color = _care
+        ..color = palette.care
         ..strokeWidth = 2.4
         ..style = PaintingStyle.stroke;
-      if (isFemale) {
-        canvas.drawCircle(c, _r + 6, ringPaint);
-      } else if (isDiamond) {
-        _drawDiamond(canvas, c, _r + 6, ringPaint);
-      } else {
-        canvas.drawRect(
-            Rect.fromCenter(
-                center: c, width: (_r + 6) * 2, height: (_r + 6) * 2),
-            ringPaint);
-      }
+      _ring(canvas, c, isFemale, isDiamond, ringPaint);
     } else if (person?.isPartialCaregiver ?? false) {
       final ringPaint = Paint()
-        ..color = _care.withValues(alpha: 0.55)
+        ..color = palette.care.withValues(alpha: 0.55)
         ..strokeWidth = 1.6
         ..style = PaintingStyle.stroke;
-      if (isFemale) {
-        canvas.drawCircle(c, _r + 6, ringPaint);
-      } else if (isDiamond) {
-        _drawDiamond(canvas, c, _r + 6, ringPaint);
-      } else {
-        canvas.drawRect(
-            Rect.fromCenter(
-                center: c, width: (_r + 6) * 2, height: (_r + 6) * 2),
-            ringPaint);
-      }
+      _ring(canvas, c, isFemale, isDiamond, ringPaint);
     }
 
-    // Idade dentro do símbolo.
-    final age = person == null ? null : _age(person);
-    if (age != null) {
-      _text(canvas, '$age', c,
-          size: 13, weight: FontWeight.w600, color: _navy, center: true);
-    }
+    final age = person == null ? null : _genogramAge(person);
 
-    // Falecimento: "X" sobre o símbolo.
+    // Falecimento: "X" sobre o símbolo, por trás de uma plaquinha: o X nunca
+    // cobre a idade.
     if (person?.isDeceased ?? false) {
       final x = Paint()
-        ..color = _navy
+        ..color = palette.stroke
         ..strokeWidth = 1.8
         ..style = PaintingStyle.stroke;
       canvas.drawLine(
           Offset(c.dx - _r, c.dy - _r), Offset(c.dx + _r, c.dy + _r), x);
       canvas.drawLine(
           Offset(c.dx + _r, c.dy - _r), Offset(c.dx - _r, c.dy + _r), x);
+      if (age != null) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+              Rect.fromCenter(center: c, width: 25, height: 19),
+              const Radius.circular(5)),
+          fill,
+        );
+      }
+    }
+
+    // Idade dentro do símbolo.
+    if (age != null) {
+      _text(canvas, '$age', c,
+          size: 13,
+          weight: FontWeight.w600,
+          color: palette.name,
+          center: true,
+          outlineColor: fillColor);
     }
 
     _drawLabel(canvas, n, c, person, isIndex);
+  }
+
+  void _ring(Canvas canvas, Offset c, bool isFemale, bool isDiamond,
+      Paint ringPaint) {
+    if (isFemale) {
+      canvas.drawCircle(c, _r + 6, ringPaint);
+    } else if (isDiamond) {
+      _drawDiamond(canvas, c, _r + 6, ringPaint);
+    } else {
+      canvas.drawRect(
+          Rect.fromCenter(
+              center: c, width: (_r + 6) * 2, height: (_r + 6) * 2),
+          ringPaint);
+    }
   }
 
   /// Símbolo pequeno de perda gestacional (triângulo) + rótulo.
@@ -709,8 +1391,7 @@ class _MotorGenogramPainter extends CustomPainter {
     final lossType = person.pregnancyLossType!;
     // Natimorto: triângulo preenchido; aborto espontâneo: apenas contorno;
     // interrupção: triângulo com X interno.
-    final isFilled =
-        lossType == 'stillbirth' || lossType == 'abortion';
+    final isFilled = lossType == 'stillbirth' || lossType == 'abortion';
     final rSmall = _r * 0.7;
     final path = Path()
       ..moveTo(c.dx, c.dy - rSmall)
@@ -719,26 +1400,27 @@ class _MotorGenogramPainter extends CustomPainter {
       ..close();
     if (isFilled) {
       canvas.drawPath(
-          path, Paint()..color = _navy..style = PaintingStyle.fill);
+          path,
+          Paint()
+            ..color = palette.stroke
+            ..style = PaintingStyle.fill);
     }
     canvas.drawPath(
         path,
         Paint()
-          ..color = _navy
+          ..color = palette.stroke
           ..strokeWidth = 1.8
           ..style = PaintingStyle.stroke);
     // Interrupção voluntária: pequeno "X" dentro.
     if (lossType == 'abortion') {
       final x = Paint()
-        ..color = Colors.white
+        ..color = palette.fill
         ..strokeWidth = 1.4
         ..style = PaintingStyle.stroke;
       final s = rSmall * 0.45;
-      canvas.drawLine(
-          Offset(c.dx - s, c.dy - s + rSmall * 0.2),
+      canvas.drawLine(Offset(c.dx - s, c.dy - s + rSmall * 0.2),
           Offset(c.dx + s, c.dy + s + rSmall * 0.2), x);
-      canvas.drawLine(
-          Offset(c.dx + s, c.dy - s + rSmall * 0.2),
+      canvas.drawLine(Offset(c.dx + s, c.dy - s + rSmall * 0.2),
           Offset(c.dx - s, c.dy + s + rSmall * 0.2), x);
     }
   }
@@ -750,19 +1432,21 @@ class _MotorGenogramPainter extends CustomPainter {
         : (person.nickname != null && person.nickname!.trim().isNotEmpty
             ? person.nickname!.trim()
             : person.fullName);
-    final nameColor = isIndex
+    final lightName = isIndex
         ? _tealDeep
         : n.lineage == GLineage.paternal
             ? _pat
             : n.lineage == GLineage.maternal
                 ? _mat
-                : _navy;
+                : palette.name;
+    // No escuro todos os nomes ficam claros (a cor da linhagem não tem contraste).
+    final nameColor = Color.lerp(lightName, palette.name, themeT) ?? lightName;
     _text(canvas, name, Offset(c.dx, c.dy + _r + 14),
         size: 12, weight: FontWeight.w700, color: nameColor, center: true);
     final role = person?.relationshipLabel;
     if (role != null && !isIndex) {
       _text(canvas, role, Offset(c.dx, c.dy + _r + 30),
-          size: 10, weight: FontWeight.w400, color: _muted, center: true);
+          size: 10, weight: FontWeight.w400, color: palette.role, center: true);
     }
   }
 
@@ -770,17 +1454,21 @@ class _MotorGenogramPainter extends CustomPainter {
       {required double size,
       required FontWeight weight,
       required Color color,
-      bool center = false}) {
+      bool center = false,
+      double letterSpacing = 0,
+      bool outline = true,
+      Color? outlineColor}) {
     TextPainter build(TextStyle style) => TextPainter(
           text: TextSpan(text: text, style: style),
           textAlign: TextAlign.center,
           textDirection: TextDirection.ltr,
-        )..layout(maxWidth: 104);
+        )..layout(maxWidth: letterSpacing > 0 ? 220 : 104);
 
     final tp = build(TextStyle(
       fontFamily: fontFamily,
       fontSize: size,
       fontWeight: weight,
+      letterSpacing: letterSpacing,
       color: color,
     ));
     final dx = center ? at.dx - tp.width / 2 : at.dx;
@@ -788,68 +1476,24 @@ class _MotorGenogramPainter extends CustomPainter {
 
     // Contorno na cor do fundo: as linhas de parentesco passam por trás do
     // nome sem cortá-lo (mesma técnica de rótulo sobre mapa).
-    final outline = build(TextStyle(
-      fontFamily: fontFamily,
-      fontSize: size,
-      fontWeight: weight,
-      foreground: Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.5
-        ..strokeJoin = StrokeJoin.round
-        ..color = _canvasBg,
-    ));
-    outline.paint(canvas, Offset(dx, dy));
+    if (outline) {
+      final o = build(TextStyle(
+        fontFamily: fontFamily,
+        fontSize: size,
+        fontWeight: weight,
+        letterSpacing: letterSpacing,
+        foreground: Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.5
+          ..strokeJoin = StrokeJoin.round
+          ..color = outlineColor ?? palette.outline,
+      ));
+      o.paint(canvas, Offset(dx, dy));
+    }
 
     tp.paint(canvas, Offset(dx, dy));
   }
 
-
   @override
-  bool shouldRepaint(_MotorGenogramPainter old) =>
-      old.diagram != diagram ||
-      old.layout != layout ||
-      old.emotional != emotional ||
-      old.entry != entry ||
-      old.pulse != pulse;
+  bool shouldRepaint(_MotorGenogramPainter old) => true;
 }
-
-/// Ambiente da tela do genograma: formas orgânicas discretas da paleta, para o
-/// diagrama não flutuar num vazio branco. Fica atrás do zoom/arraste.
-class _GenogramBackdrop extends StatelessWidget {
-  const _GenogramBackdrop();
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: ClipRect(
-        child: Stack(
-          children: [
-            Positioned(
-              top: -120,
-              left: -100,
-              child: _blob(340, const Color(0xFF0F9C90).withValues(alpha: 0.10)),
-            ),
-            Positioned(
-              bottom: -130,
-              right: -110,
-              child: _blob(370, const Color(0xFF1F7A8C).withValues(alpha: 0.09)),
-            ),
-            Positioned(
-              top: 80,
-              right: -60,
-              child: _blob(180, const Color(0xFF8A5CB0).withValues(alpha: 0.07)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _blob(double size, Color color) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      );
-}
-
-enum _CurveKind { doubleLine, dashed, zigzag, slashed }

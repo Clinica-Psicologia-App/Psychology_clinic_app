@@ -143,7 +143,7 @@ void main() {
     await _pump(t);
     expect(find.byType(MotorGenogramDiagram), findsOneWidget);
     expect(find.byKey(GenogramDiagramPageKeys.addPerson), findsOneWidget);
-    expect(find.byKey(GenogramDiagramPageKeys.listAndPanel), findsOneWidget);
+    expect(find.byTooltip('Lista e painel'), findsOneWidget);
     expect(find.text('Genograma'), findsOneWidget);
     expect(find.text('Editar pessoa'), findsNothing);
   });
@@ -187,7 +187,7 @@ void main() {
 
   testWidgets('Lista e painel leva ao painel', (t) async {
     final r = await _pump(t);
-    await t.tap(find.byKey(GenogramDiagramPageKeys.listAndPanel));
+    await t.tap(find.byTooltip('Lista e painel'));
     for (var i = 0; i < 8; i++) {
       await t.pump(const Duration(milliseconds: 100));
     }
@@ -206,7 +206,7 @@ void main() {
         'Adicionar pessoa':
             find.byKey(GenogramDiagramPageKeys.addPerson),
         'Adicionar vínculo': find.byKey(GenogramDiagramPageKeys.addBond),
-        'Lista e painel': find.byKey(GenogramDiagramPageKeys.listAndPanel),
+        'Lista e painel': find.byTooltip('Lista e painel'),
       };
       for (final e in controles.entries) {
         expect(e.value, findsOneWidget, reason: e.key);

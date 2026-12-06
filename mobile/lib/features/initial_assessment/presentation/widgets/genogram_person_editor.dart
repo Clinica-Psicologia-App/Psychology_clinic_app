@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/widgets/error_banner.dart';
 import '../../../../shared/widgets/relationship_role_picker.dart';
+import '../../../genogram/providers/genogram_providers.dart';
+import '../../../profile/domain/profile_role.dart';
 import '../../domain/genogram_enums.dart';
 import '../../domain/genogram_person_entry.dart';
 import '../../providers/patient_family_providers.dart';
@@ -63,6 +65,16 @@ class _GenogramPersonEditorState extends ConsumerState<_GenogramPersonEditor> {
   bool _saving = false;
 
   bool get _isEditing => widget.person != null;
+
+  /// A paciente só exclui pessoa que ela mesma cadastrou (a da equipe é só leitura).
+  bool get _canDelete =>
+      _isEditing &&
+      // A pessoa do próprio paciente nunca é excluída (o banco recusa).
+      widget.person!.relationshipToPatient != 'Paciente' &&
+      widget.person!.relationshipToPatient != 'self' &&
+      (widget.ctx.role != ProfileRole.patient ||
+          widget.person!.createdBy ==
+              ref.read(genogramRepositoryProvider).currentUserId);
 
   @override
   void initState() {
@@ -384,7 +396,7 @@ class _GenogramPersonEditorState extends ConsumerState<_GenogramPersonEditor> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  if (_isEditing)
+                  if (_canDelete)
                     TextButton.icon(
                       onPressed: _saving ? null : _delete,
                       icon: const Icon(Icons.delete_outline),

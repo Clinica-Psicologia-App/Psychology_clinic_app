@@ -19,6 +19,8 @@ class GenogramPerson {
     this.illnessType,
     this.pregnancyLossType,
     this.notes,
+    this.notesLoaded = false,
+    this.notesLocked = false,
     required this.isSensitive,
     required this.createdAt,
     required this.updatedAt,
@@ -50,6 +52,12 @@ class GenogramPerson {
   final String? pregnancyLossType;
 
   final String? notes;
+
+  /// false (padrão) = observações não lidas com sucesso: não editar nem enviar notes.
+  final bool notesLoaded;
+
+  /// true = já existe observação escrita pela equipe (a paciente não a lê nem a altera).
+  final bool notesLocked;
 
   /// Cuidador(a) principal (teve papel importante) — destaque no genograma.
   bool get isPrimaryCaregiver => caregiverRole == 'important';
@@ -93,6 +101,8 @@ class GenogramPerson {
       illnessType: json['illness_type'] as String?,
       pregnancyLossType: json['pregnancy_loss_type'] as String?,
       notes: json['notes'] as String?,
+      notesLoaded: json['notes_loaded'] as bool? ?? false,
+      notesLocked: json['notes_locked'] as bool? ?? false,
       isSensitive: json['is_sensitive'] as bool? ?? false,
       createdAt: DateTime.parse(json['created_at'] as String).toLocal(),
       updatedAt: DateTime.parse(json['updated_at'] as String).toLocal(),

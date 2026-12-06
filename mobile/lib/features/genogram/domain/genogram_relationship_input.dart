@@ -7,6 +7,7 @@ class GenogramRelationshipInput {
     required this.personBId,
     required this.relationshipType,
     this.notes,
+    this.writeNotes = true,
     this.isAdoptive = false,
     this.isSensitive = false,
   });
@@ -15,6 +16,9 @@ class GenogramRelationshipInput {
   final String personBId;
   final GenogramRelationshipType relationshipType;
   final String? notes;
+
+  /// Só envia `notes` ao banco quando true (carregadas com sucesso e alteradas).
+  final bool writeNotes;
 
   /// Só relevante em [GenogramRelationshipType.parentChild]: filiação adotiva.
   final bool isAdoptive;
@@ -28,6 +32,7 @@ class GenogramRelationshipInput {
       personBId: relationship.personBId,
       relationshipType: relationship.relationshipType,
       notes: relationship.notes,
+      writeNotes: false,
       isAdoptive: relationship.isAdoptive,
       isSensitive: relationship.isSensitive,
     );
@@ -48,7 +53,7 @@ class GenogramRelationshipInput {
       'person_a_id': personAId,
       'person_b_id': personBId,
       'relationship_type': relationshipType.storageValue,
-      'notes': _nullableTrim(notes),
+      if (writeNotes) 'notes': _nullableTrim(notes),
       // Adoção só faz sentido em pai/mãe–filho; nos demais tipos grava false.
       'is_adoptive':
           isAdoptive && relationshipType == GenogramRelationshipType.parentChild,

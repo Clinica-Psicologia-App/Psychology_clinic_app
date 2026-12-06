@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/errors/app_exception.dart';
@@ -16,11 +17,84 @@ class GenogramRepository {
 
   final SupabaseClient _client;
 
+  // `notes` NÃO entra nos selects acima: a coluna só é legível pela função
+  // get_genogram_notes (a paciente não lê observações escritas pela equipe).
+  // Nunca usar select('*') nestas tabelas.
+
+  /// Quem está logado (para decidir o que a paciente pode editar).
+  String? get currentUserId => _client.auth.currentUser?.id;
+
+  /// A paciente só altera o que ela criou, e a própria pessoa (vínculo
+  /// 'Paciente'/'self'); linhas da equipe ficam só leitura para ela.
+  static bool patientMayEdit({
+    required String? createdBy,
+    required String? currentUserId,
+    String? relationshipToPatient,
+  }) {
+    if (relationshipToPatient == 'Paciente' || relationshipToPatient == 'self') {
+      return true;
+    }
+    return createdBy != null && createdBy == currentUserId;
+  }
+
+  /// Observações (pessoas e relações) pela função do banco. Chaves
+  /// `person:<id>` e `relationship:<id>`. Falha ou função ausente: `ok = false`
+  /// (o genograma carrega, mas as observações NÃO são editáveis nem enviadas, para
+  /// nunca gravar vazio por cima do que está no banco).
+  Future<_Notes> _loadNotes(String patientId) async {
+    try {
+      final rows = await _client
+          .rpc('get_genogram_notes', params: {'p_patient_id': patientId});
+      final texts = <String, String>{};
+      final locked = <String>{};
+      for (final r in rows as List) {
+        final row = Map<String, dynamic>.from(r as Map);
+        final key = '${row['kind']}:${row['id']}';
+        final text = row['notes'] as String?;
+        if (row['locked'] == true) locked.add(key);
+        if (text != null && text.trim().isNotEmpty) texts[key] = text;
+      }
+      return _Notes(texts, locked, ok: true);
+    } catch (e) {
+      debugPrint('Genograma: observações indisponíveis (${e.runtimeType}).');
+      return const _Notes({}, {}, ok: false);
+    }
+  }
+
+  /// Linha devolvida por insert/update (sem a coluna notes): usa o texto do
+  /// formulário, que é o que a pessoa vê depois de salvar.
+  static Map<String, dynamic> _returned(
+    Object? row,
+    String? notes, {
+    required bool loaded,
+  }) {
+    final t = notes?.trim();
+    return {
+      ...Map<String, dynamic>.from(row as Map),
+      'notes': (t == null || t.isEmpty) ? null : t,
+      // Falha fechada: o objeto devolvido pelo save só vale como "notas lidas"
+      // se o texto acabou de ser gravado; senão, recarregar antes de editar.
+      'notes_loaded': loaded,
+    };
+  }
+
+  static Map<String, dynamic> _withNotes(
+    Map<String, dynamic> row,
+    _Notes notes,
+    String key,
+  ) =>
+      {
+        ...row,
+        'notes': notes.texts[key],
+        'notes_loaded': notes.ok,
+        'notes_locked': notes.locked.contains(key),
+      };
+
   static const _personSelect =
-      'id, clinic_id, patient_id, created_by, full_name, nickname, relationship_to_patient, gender, birth_year, death_year, is_deceased, caregiver_role, notes, is_sensitive, created_at, updated_at';
+      'id, clinic_id, patient_id, created_by, full_name, nickname, relationship_to_patient, gender, birth_year, death_year, is_deceased, caregiver_role, is_sensitive, created_at, updated_at';
 
   static const _relationshipSelect =
-      'id, clinic_id, patient_id, created_by, person_a_id, person_b_id, relationship_type, notes, is_adoptive, is_sensitive, created_at, updated_at';
+      'id, clinic_id, patient_id, created_by, person_a_id, person_b_id, relationship_type, is_adoptive, is_sensitive, created_at, updated_at';
 
   Future<String> getPatientIdForCurrentProfile() async {
     try {
@@ -80,7 +154,7 @@ class GenogramRepository {
 
   Future<GenogramData> loadForPatient(String patientId) async {
     try {
-      await _ensurePatientPerson(patientId);
+      final viewerIsPatient = await _ensurePatientPerson(patientId);
 
       final peopleRows = await _client
           .from('genogram_people')
@@ -94,15 +168,45 @@ class GenogramRepository {
           .eq('patient_id', patientId)
           .order('created_at', ascending: false);
 
-      final people = (peopleRows as List)
-          .map((r) => GenogramPerson.fromJson(Map<String, dynamic>.from(r)))
-          .toList();
+      final notes = await _loadNotes(patientId);
 
-      final relationships = (relationshipRows as List)
+      var people = (peopleRows as List)
           .map(
-            (r) => GenogramRelationship.fromJson(Map<String, dynamic>.from(r)),
+            (r) => GenogramPerson.fromJson(
+              _withNotes(
+                Map<String, dynamic>.from(r),
+                notes,
+                'person:${r['id']}',
+              ),
+            ),
           )
           .toList();
+
+      var relationships = (relationshipRows as List)
+          .map(
+            (r) => GenogramRelationship.fromJson(
+              _withNotes(
+                Map<String, dynamic>.from(r),
+                notes,
+                'relationship:${r['id']}',
+              ),
+            ),
+          )
+          .toList();
+
+      if (viewerIsPatient) {
+        // Defesa em profundidade: o banco já esconde o sensível da paciente.
+        people = people.where((p) => !p.isSensitive).toList();
+        final visible = {for (final p in people) p.id};
+        relationships = relationships
+            .where(
+              (r) =>
+                  !r.isSensitive &&
+                  visible.contains(r.personAId) &&
+                  visible.contains(r.personBId),
+            )
+            .toList();
+      }
 
       return GenogramData(people: people, relationships: relationships);
     } catch (e) {
@@ -115,7 +219,8 @@ class GenogramRepository {
     return loadForPatient(patientId);
   }
 
-  Future<void> _ensurePatientPerson(String patientId) async {
+  /// Garante a pessoa do paciente; devolve true se quem está logado é a própria paciente.
+  Future<bool> _ensurePatientPerson(String patientId) async {
     final existing = await _client
         .from('genogram_people')
         .select('id, gender, birth_year')
@@ -125,11 +230,13 @@ class GenogramRepository {
 
     final patient = await _client
         .from('patients')
-        .select('id, clinic_id, full_name, gender, birth_date')
+        .select('id, clinic_id, profile_id, full_name, gender, birth_date')
         .eq('id', patientId)
         .maybeSingle();
 
-    if (patient == null) return;
+    if (patient == null) return false;
+    final viewerIsPatient =
+        _client.auth.currentUser?.id == patient['profile_id'];
 
     final rawGender = patient['gender'] as String?;
     final genderValue = GenogramRepository.mapPatientGender(rawGender);
@@ -153,7 +260,7 @@ class GenogramRepository {
             'birth_year': birthYear,
         }).eq('id', row['id'] as String);
       }
-      return;
+      return viewerIsPatient;
     }
 
     final userId = _client.auth.currentUser?.id;
@@ -169,6 +276,7 @@ class GenogramRepository {
       if (genderValue != null) 'gender': genderValue,
       if (birthYear != null) 'birth_year': birthYear,
     });
+    return viewerIsPatient;
   }
 
   static String? mapPatientGender(String? patientGender) {
@@ -190,7 +298,10 @@ class GenogramRepository {
           .maybeSingle();
 
       if (row == null) return null;
-      return GenogramPerson.fromJson(Map<String, dynamic>.from(row));
+      final notes = await _loadNotes(row['patient_id'] as String);
+      return GenogramPerson.fromJson(
+        _withNotes(Map<String, dynamic>.from(row), notes, 'person:$id'),
+      );
     } catch (e) {
       throw mapToAppException(e);
     }
@@ -205,7 +316,10 @@ class GenogramRepository {
           .maybeSingle();
 
       if (row == null) return null;
-      return GenogramRelationship.fromJson(Map<String, dynamic>.from(row));
+      final notes = await _loadNotes(row['patient_id'] as String);
+      return GenogramRelationship.fromJson(
+        _withNotes(Map<String, dynamic>.from(row), notes, 'relationship:$id'),
+      );
     } catch (e) {
       throw mapToAppException(e);
     }
@@ -284,7 +398,9 @@ class GenogramRepository {
           .select(_personSelect)
           .single();
 
-      return GenogramPerson.fromJson(Map<String, dynamic>.from(row));
+      return GenogramPerson.fromJson(
+        _returned(row, input.notes, loaded: input.writeNotes),
+      );
     } catch (e) {
       throw mapToAppException(e);
     }
@@ -310,7 +426,9 @@ class GenogramRepository {
           .select(_personSelect)
           .single();
 
-      return GenogramPerson.fromJson(Map<String, dynamic>.from(row));
+      return GenogramPerson.fromJson(
+        _returned(row, input.notes, loaded: input.writeNotes),
+      );
     } catch (e) {
       throw mapToAppException(e);
     }
@@ -343,7 +461,9 @@ class GenogramRepository {
           .select(_relationshipSelect)
           .single();
 
-      return GenogramRelationship.fromJson(Map<String, dynamic>.from(row));
+      return GenogramRelationship.fromJson(
+        _returned(row, input.notes, loaded: input.writeNotes),
+      );
     } catch (e) {
       throw mapToAppException(e);
     }
@@ -369,9 +489,21 @@ class GenogramRepository {
           .select(_relationshipSelect)
           .single();
 
-      return GenogramRelationship.fromJson(Map<String, dynamic>.from(row));
+      return GenogramRelationship.fromJson(
+        _returned(row, input.notes, loaded: input.writeNotes),
+      );
     } catch (e) {
       throw mapToAppException(e);
     }
   }
+}
+
+/// Resultado de get_genogram_notes: textos, linhas "locked" (observação da equipe
+/// que a paciente não lê) e se a leitura deu certo.
+class _Notes {
+  const _Notes(this.texts, this.locked, {required this.ok});
+
+  final Map<String, String> texts;
+  final Set<String> locked;
+  final bool ok;
 }

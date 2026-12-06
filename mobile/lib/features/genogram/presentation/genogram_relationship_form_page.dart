@@ -10,6 +10,7 @@ import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../profile/domain/profile_role.dart';
+import '../data/genogram_repository.dart';
 import '../domain/genogram_data.dart';
 import '../domain/genogram_relationship.dart';
 import '../domain/genogram_relationship_input.dart';
@@ -48,6 +49,10 @@ class _GenogramRelationshipFormPageState
   bool _isSensitive = false;
   bool _saving = false;
   bool _loaded = false;
+  bool _lockedByTeam = false;
+  bool _notesEditable = true;
+  String? _notesNotice;
+  String _notesInitial = '';
 
   @override
   void dispose() {
@@ -65,6 +70,18 @@ class _GenogramRelationshipFormPageState
     _notesController.text = input.notes ?? '';
     _isAdoptive = input.isAdoptive;
     _isSensitive = input.isSensitive;
+    _notesInitial = input.notes ?? '';
+    _notesEditable = relationship.notesLoaded && !relationship.notesLocked;
+    _notesNotice = !relationship.notesLoaded
+        ? 'Observações indisponíveis no momento. Tente de novo mais tarde.'
+        : relationship.notesLocked
+            ? 'Esta relação já tem uma observação da equipe. Você não pode alterá-la.'
+            : null;
+    _lockedByTeam = widget.role == ProfileRole.patient &&
+        !GenogramRepository.patientMayEdit(
+          createdBy: relationship.createdBy,
+          currentUserId: ref.read(genogramRepositoryProvider).currentUserId,
+        );
   }
 
   GenogramRelationshipInput _buildInput() {
@@ -73,12 +90,19 @@ class _GenogramRelationshipFormPageState
       personBId: _personBId ?? '',
       relationshipType: _type,
       notes: _notesController.text,
+      // Só envia observações lidas com sucesso e alteradas (nunca grava vazio por cima).
+      writeNotes: widget.isEdit
+          ? _notesEditable &&
+              !_lockedByTeam &&
+              _notesController.text.trim() != _notesInitial.trim()
+          : _notesController.text.trim().isNotEmpty,
       isAdoptive: _isAdoptive,
       isSensitive: _isSensitive,
     );
   }
 
   Future<void> _save() async {
+    if (_lockedByTeam) return;
     final input = _buildInput();
     final localError = input.validate();
     if (localError != null) {
@@ -273,6 +297,14 @@ class _GenogramRelationshipFormPageState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (_lockedByTeam) ...[
+                        Text(
+                          'Esta relação foi cadastrada pela equipe. Você pode ver, mas só a equipe pode alterar.',
+                          key: const Key('genogram_team_row_notice'),
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
                       const AppSectionHeader(
                         title: 'Pessoas envolvidas',
                         subtitle:
@@ -330,8 +362,19 @@ class _GenogramRelationshipFormPageState
                         ),
                       ],
                       const SizedBox(height: AppSpacing.md),
+                      // Relação da equipe: a paciente nem vê o campo (e ele nunca é enviado).
+                      if (!_lockedByTeam) ...[
+                      if (_notesNotice != null) ...[
+                        Text(
+                          _notesNotice!,
+                          key: const Key('genogram_notes_notice'),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                      ],
                       TextFormField(
                         controller: _notesController,
+                        enabled: _notesEditable,
                         decoration: const InputDecoration(
                           labelText: 'Observações',
                           hintText:
@@ -343,19 +386,22 @@ class _GenogramRelationshipFormPageState
                         ),
                         maxLines: 3,
                       ),
+                      ],
                       const SizedBox(height: AppSpacing.xs),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Conteúdo sensível'),
-                        subtitle: const Text(
-                          'Oculta detalhes na visualização principal e exibe aviso antes do acesso.',
+                      // Só a equipe marca conteúdo sensível.
+                      if (widget.role != ProfileRole.patient)
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Conteúdo sensível'),
+                          subtitle: const Text(
+                            'Oculta detalhes na visualização principal e exibe aviso antes do acesso.',
+                          ),
+                          value: _isSensitive,
+                          onChanged: (v) => setState(() => _isSensitive = v),
                         ),
-                        value: _isSensitive,
-                        onChanged: (v) => setState(() => _isSensitive = v),
-                      ),
                       const SizedBox(height: AppSpacing.xl),
                       FilledButton(
-                        onPressed: _saving ? null : _save,
+                        onPressed: _saving || _lockedByTeam ? null : _save,
                         child: _saving
                             ? const SizedBox(
                                 height: 22,

@@ -22,6 +22,11 @@ class LifeStoryRepository {
 
   final SupabaseClient _client;
 
+  // Colunas lidas de `genogram_people`. Nunca `select('*')`: a coluna `notes`
+  // só é legível pela função get_genogram_notes (genograma sensível, M2).
+  static const _familyPersonSelect =
+      'id, patient_id, full_name, relationship_to_patient, gender, age_approx, deceased_status, death_age, caregiver_role, closeness, conflict, bond_type, bond_change_note, current_relationship, current_relationship_note, felt_in_relationship, received_needs, wished_more_needs';
+
   Future<String> getPatientIdForCurrentProfile() async {
     try {
       final userId = _client.auth.currentUser?.id;
@@ -121,7 +126,7 @@ class LifeStoryRepository {
     try {
       final rows = await _client
           .from('genogram_people')
-          .select('*, timeline_event_people(count)')
+          .select('$_familyPersonSelect, timeline_event_people(count)')
           .eq('patient_id', patientId)
           .order('created_at');
 
@@ -383,7 +388,7 @@ class LifeStoryRepository {
             'filled_by_role': 'patient',
             ...person.toRow(),
           })
-          .select('*')
+          .select(_familyPersonSelect)
           .single();
       return FamilyPerson.fromJson(Map<String, dynamic>.from(row));
     } catch (e) {

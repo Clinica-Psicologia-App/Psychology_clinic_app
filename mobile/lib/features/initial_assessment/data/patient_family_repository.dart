@@ -18,7 +18,7 @@ class PatientFamilyRepository {
   final SupabaseClient _client;
 
   static const _peopleSelect =
-      'id, clinic_id, patient_id, full_name, relationship_to_patient, gender, '
+      'id, clinic_id, patient_id, created_by, full_name, relationship_to_patient, gender, '
       'birth_year, death_year, is_deceased, is_sensitive, is_caregiver, '
       'bond_quality, emotional_presence, caregiver_traits, caregiver_traits_other, '
       'felt_needs, wished_needs, linked_events, linked_events_other, '

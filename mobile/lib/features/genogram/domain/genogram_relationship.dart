@@ -10,6 +10,8 @@ class GenogramRelationship {
     required this.personBId,
     required this.relationshipType,
     this.notes,
+    this.notesLoaded = false,
+    this.notesLocked = false,
     this.isAdoptive = false,
     required this.isSensitive,
     required this.createdAt,
@@ -24,6 +26,12 @@ class GenogramRelationship {
   final String personBId;
   final GenogramRelationshipType relationshipType;
   final String? notes;
+
+  /// false (padrão) = observações não lidas com sucesso: não editar nem enviar notes.
+  final bool notesLoaded;
+
+  /// true = já existe observação escrita pela equipe (a paciente não a lê nem a altera).
+  final bool notesLocked;
 
   /// Só relevante em [GenogramRelationshipType.parentChild]: filiação adotiva.
   final bool isAdoptive;
@@ -56,6 +64,8 @@ class GenogramRelationship {
         json['relationship_type'] as String?,
       ),
       notes: json['notes'] as String?,
+      notesLoaded: json['notes_loaded'] as bool? ?? false,
+      notesLocked: json['notes_locked'] as bool? ?? false,
       isAdoptive: json['is_adoptive'] as bool? ?? false,
       isSensitive: json['is_sensitive'] as bool? ?? false,
       createdAt: DateTime.parse(json['created_at'] as String).toLocal(),

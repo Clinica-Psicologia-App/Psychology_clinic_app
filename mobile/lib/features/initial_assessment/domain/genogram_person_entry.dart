@@ -27,6 +27,7 @@ class GenogramPersonEntry {
     this.isSensitive = false,
     this.clinicalComment,
     this.filledByRole,
+    this.createdBy,
   });
 
   final String id;
@@ -54,6 +55,9 @@ class GenogramPersonEntry {
   /// Comentário clínico do terapeuta (staff-only).
   final String? clinicalComment;
   final String? filledByRole;
+
+  /// Quem cadastrou a pessoa (a paciente só exclui o que ela mesma criou).
+  final String? createdBy;
 
   /// Rótulo curto "Nome (Parentesco)".
   String get displayLabel {
@@ -87,6 +91,7 @@ class GenogramPersonEntry {
       linkedEventsOther: json['linked_events_other'] as String?,
       isSensitive: json['is_sensitive'] as bool? ?? false,
       filledByRole: json['filled_by_role'] as String?,
+      createdBy: json['created_by'] as String?,
     );
   }
 
@@ -112,6 +117,7 @@ class GenogramPersonEntry {
       isSensitive: isSensitive,
       clinicalComment: clinicalComment ?? this.clinicalComment,
       filledByRole: filledByRole,
+      createdBy: createdBy,
     );
   }
 }

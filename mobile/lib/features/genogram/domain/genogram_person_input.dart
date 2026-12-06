@@ -12,6 +12,7 @@ class GenogramPersonInput {
     this.illnessType,
     this.pregnancyLossType,
     this.notes,
+    this.writeNotes = true,
     this.isSensitive = false,
   });
 
@@ -29,6 +30,10 @@ class GenogramPersonInput {
   final String? pregnancyLossType;
 
   final String? notes;
+
+  /// Só envia `notes` ao banco quando true (carregadas com sucesso e alteradas).
+  /// Omitir a chave no PATCH preserva a observação que está no banco.
+  final bool writeNotes;
   final bool isSensitive;
 
   factory GenogramPersonInput.fromPerson(GenogramPerson person) {
@@ -42,6 +47,7 @@ class GenogramPersonInput {
       illnessType: person.illnessType,
       pregnancyLossType: person.pregnancyLossType,
       notes: person.notes,
+      writeNotes: false,
       isSensitive: person.isSensitive,
     );
   }
@@ -80,7 +86,7 @@ class GenogramPersonInput {
       'is_deceased': isDeceased,
       'illness_type': illnessType,
       'pregnancy_loss_type': pregnancyLossType,
-      'notes': _nullableTrim(notes),
+      if (writeNotes) 'notes': _nullableTrim(notes),
       'is_sensitive': isSensitive,
     };
   }

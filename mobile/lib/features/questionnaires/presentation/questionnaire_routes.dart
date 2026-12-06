@@ -47,6 +47,28 @@ abstract final class QuestionnaireRoutes {
     return '${list(role: role, patientId: patientId)}/dashboard';
   }
 
+  /// Resultado dos esquemas (psicóloga). `extra` opcional: código do
+  /// questionário para abrir já nele.
+  static String schemasResult({
+    required ProfileRole role,
+    String? patientId,
+  }) =>
+      '${list(role: role, patientId: patientId)}/result';
+
+  /// Liberação de Esquemas numa tela só (psicóloga).
+  static String schemasRelease({
+    required ProfileRole role,
+    String? patientId,
+  }) =>
+      '${list(role: role, patientId: patientId)}/release';
+
+  /// Aplicações anteriores (psicóloga).
+  static String schemasHistory({
+    required ProfileRole role,
+    String? patientId,
+  }) =>
+      '${list(role: role, patientId: patientId)}/history';
+
   static String answer({
     required ProfileRole role,
     String? patientId,

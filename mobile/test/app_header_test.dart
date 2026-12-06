@@ -144,6 +144,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({
         for (final id in [
           'tour_esquemas_paciente',
+          'tour_esquemas_entrada',
           'tour_ficha_paciente',
           'tour_home_paciente',
           'tour_home_psicologo',

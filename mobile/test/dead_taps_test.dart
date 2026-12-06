@@ -96,6 +96,7 @@ void _start(WidgetTester tester, [Size size = _phone]) {
   SharedPreferences.setMockInitialValues({
     for (final id in const [
       'tour_esquemas_paciente',
+      'tour_esquemas_entrada',
       'tour_ficha_paciente',
       'tour_home_paciente',
       'tour_home_psicologo',
@@ -483,21 +484,21 @@ void main() {
       final repo = _Questionnaires();
       await _pumpStaffTab(tester, repo);
 
-      await _tap(tester, find.text('Liberado'));
+      await _tap(tester, find.text('Cancelar o envio'));
       expect(find.text('Revogar liberação?'), findsOneWidget);
       expect(repo.calls, isEmpty);
       await _tap(tester, find.text('Cancelar'));
       expect(repo.calls, isEmpty);
-      expect(find.text('Liberado'), findsOneWidget);
+      expect(find.text('Cancelar o envio'), findsOneWidget);
 
-      await _tap(tester, find.text('Liberado'));
+      await _tap(tester, find.text('Cancelar o envio'));
       await _tap(tester, find.text('Revogar liberação'));
       expect(repo.calls, ['cancel q1']);
       expect(find.text('Liberação revogada.'), findsOneWidget);
-      expect(find.text('Liberado'), findsNothing);
+      expect(find.text('Cancelar o envio'), findsNothing);
       await _settle(tester, 50);
 
-      await _tap(tester, find.text('Liberar').first);
+      await _tap(tester, find.text('Enviar para a paciente responder').first);
       expect(find.text('Liberar “Fictício A”?'), findsOneWidget);
       expect(repo.calls, ['cancel q1']);
       await _tap(tester, find.text('Confirmar liberação'));
@@ -513,7 +514,7 @@ void main() {
             code: AppExceptionCodes.unknown,
             message: 'Falha fictícia ao gravar.');
       await _pumpStaffTab(tester, repo);
-      await _tap(tester, find.text('Liberado'));
+      await _tap(tester, find.text('Cancelar o envio'));
       await _tap(tester, find.text('Revogar liberação'));
       expect(repo.calls, ['cancel q1']);
       expect(find.byType(SnackBar), findsOneWidget);
@@ -523,7 +524,7 @@ void main() {
               of: find.byType(SnackBar),
               matching: find.text('Falha fictícia ao gravar.')),
           findsOneWidget);
-      expect(find.text('Liberado'), findsOneWidget);
+      expect(find.text('Cancelar o envio'), findsOneWidget);
       await _end(tester);
     });
 
@@ -535,8 +536,8 @@ void main() {
             message: 'Falha fictícia ao gravar.');
       await _pumpStaffTab(tester, repo);
       // Só o Fictício B está por liberar.
-      expect(find.text('Liberar'), findsOneWidget);
-      await _tap(tester, find.text('Liberar'));
+      expect(find.text('Enviar para a paciente responder'), findsOneWidget);
+      await _tap(tester, find.text('Enviar para a paciente responder'));
       expect(find.text('Liberar “Fictício B”?'), findsOneWidget);
       expect(repo.calls, isEmpty);
       await _tap(tester, find.text('Confirmar liberação'));
@@ -549,11 +550,11 @@ void main() {
       expect(find.text('Liberado para o paciente.'), findsNothing);
       // Continua "não liberado": o botão "Liberar", sem carregando.
       expect(repo.assigned, {'q1'});
-      expect(find.text('Liberar'), findsOneWidget);
-      expect(find.text('Liberado'), findsOneWidget);
+      expect(find.text('Enviar para a paciente responder'), findsOneWidget);
+      expect(find.text('Cancelar o envio'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       // E dá para tentar de novo.
-      await _tap(tester, find.text('Liberar'));
+      await _tap(tester, find.text('Enviar para a paciente responder'));
       expect(find.text('Liberar “Fictício B”?'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _end(tester);

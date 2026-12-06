@@ -2091,7 +2091,6 @@ class _ThresholdBar extends StatelessWidget {
 
 // ── Sheet de ativação consolidada ───────────────────────────────────────────
 
-@visibleForTesting
 class ConsolidatedActivationSheet extends ConsumerStatefulWidget {
   const ConsolidatedActivationSheet({
     super.key,

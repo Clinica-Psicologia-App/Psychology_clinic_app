@@ -144,6 +144,7 @@ void _view(WidgetTester tester, Size size) {
   SharedPreferences.setMockInitialValues({
     for (final id in const [
       'tour_esquemas_paciente',
+      'tour_esquemas_entrada',
       'tour_ficha_paciente',
       'tour_home_paciente',
       'tour_home_psicologo',

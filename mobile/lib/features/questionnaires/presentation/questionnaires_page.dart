@@ -10,19 +10,16 @@ import '../../../shared/widgets/app_page_header.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
-import '../../clinical_dashboard/presentation/widgets/clinical_dashboard_widgets.dart';
-import '../../clinical_dashboard/providers/clinical_dashboard_providers.dart';
 import '../../coach/domain/coach_step.dart';
 import '../../coach/domain/coach_tour.dart';
 import '../../coach/providers/coach_providers.dart';
-import '../../patients/presentation/widgets/results_release_card.dart';
 import '../../patients/providers/patients_providers.dart';
 import '../../profile/domain/profile_role.dart';
-import '../../results/presentation/result_routes.dart';
 import '../domain/questionnaire.dart';
 import '../providers/questionnaires_providers.dart';
 import 'questionnaire_route_helpers.dart';
 import 'questionnaire_routes.dart';
+import 'schemas_entry_view.dart';
 import 'widgets/questionnaire_list_tile.dart';
 import '../../../shared/widgets/brand_loading.dart';
 import '../../patients/presentation/releases/releases_actions.dart';
@@ -58,25 +55,25 @@ class _QuestionnairesPageState extends ConsumerState<QuestionnairesPage> {
       );
 
   CoachTour _esquemasTour() => CoachTour(
-        id: 'tour_esquemas_paciente',
+        id: 'tour_esquemas_entrada',
         steps: [
           CoachStep(
-            id: 'abas',
+            id: 'resumo',
             text:
-                'Esta é a central clínica do paciente, organizada em três abas.',
+                'Aqui está tudo de Esquemas da paciente: o que ela já respondeu, o que está em andamento e o que falta enviar.',
             pose: MascotPose.wave,
             targetKey: _tabBarKey,
           ),
           const CoachStep(
-            id: 'o-que-tem',
+            id: 'resultado',
             text:
-                'Panorama traz a visão geral; Esquemas, os instrumentos; Histórico, as aplicações concluídas.',
+                'Os esquemas ativados aparecem primeiro. Toque em "Ver resultado completo" para ver todos, por domínio ou por questionário.',
             pose: MascotPose.point,
           ),
           const CoachStep(
-            id: 'liberar-dashboard',
+            id: 'enviar',
             text:
-                'Na aba Esquemas você libera um instrumento para o paciente e toca nele para ver o dashboard individual. Bom trabalho!',
+                'Em cada questionário, envie para a paciente responder ou responda junto com ela agora. "O que a paciente vê" mostra o que está liberado.',
             pose: MascotPose.celebrate,
           ),
         ],
@@ -182,162 +179,28 @@ class _QuestionnairesPageState extends ConsumerState<QuestionnairesPage> {
     );
   }
 
-  // ── Visão do psicólogo: abas Panorama · Esquemas · Histórico ──────────────
+  // ── Visão do psicólogo: entrada única de Esquemas (sem abas) ──────────────
   Widget _buildStaffTabs(String patientId) {
-    return DefaultTabController(
-      length: 3,
-      child: AppHeaderScroll(
-        header: PatientContextHeader(
-          patientId: patientId,
-          pageTitle: 'Esquemas',
-          role: widget.role,
-          actions: [
-            PatientHeaderActionBtn(
-              icon: Icons.help_outline_rounded,
-              label: 'Tour',
-              onTap: () => _startTour(force: true),
-            ),
-          ],
-        ),
-        body: Column(
-          children: [
-            Material(
-              key: _tabBarKey,
-              color: Theme.of(context).colorScheme.surface,
-              child: const TabBar(
-                tabs: [
-                  Tab(text: 'Panorama'),
-                  Tab(text: 'Esquemas'),
-                  Tab(text: 'Histórico'),
-                ],
-              ),
-            ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  _buildPanorama(patientId),
-                  _buildInstrumentsList(patientId, includeHeader: false),
-                  _buildHistorico(patientId),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Panorama = a antiga dashboard clínica consolidada + liberação de resultados.
-  Widget _buildPanorama(String patientId) {
-    final ctx =
-        StaffClinicalDashboardContext(role: widget.role, patientId: patientId);
-    final async = ref.watch(staffClinicalDashboardProvider(ctx));
-    return async.when(
-      loading: () => const BrandLoader(),
-      error: (e, _) =>
-          _dashError(() => ref.invalidate(staffClinicalDashboardProvider(ctx))),
-      data: (data) {
-        final sections = <Widget>[
-          PendingResultsReleaseBanner(
-            patientId: patientId,
-            structuredResultCount: data.caseSummary.structuredResultCount,
-          ),
-          ClinicalExecutiveHeader(summary: data.caseSummary),
-          ClinicalDashboardCalloutsSection(callouts: data.callouts),
-          ClinicalPriorityGrid(summary: data.caseSummary),
-          ClinicalRecentSignalsCard(summary: data.caseSummary),
-          if (data.hasConsolidatedSchemas)
-            ConsolidatedSchemaProfileCard(
-              data: data,
-              isStaff: true,
-              onActivationChanged: () =>
-                  ref.invalidate(staffClinicalDashboardProvider(ctx)),
-            ),
-          ResultsReleaseCard(patientId: patientId),
-        ];
-        return RefreshIndicator(
-          onRefresh: () async =>
-              ref.invalidate(staffClinicalDashboardProvider(ctx)),
-          child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.xxxl),
-            itemCount: sections.length,
-            itemBuilder: (context, i) => MotionReveal(
-              delay: staggerDelay(i),
-              child: sections[i],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  // Histórico = as últimas aplicações estruturadas concluídas.
-  Widget _buildHistorico(String patientId) {
-    final ctx =
-        StaffClinicalDashboardContext(role: widget.role, patientId: patientId);
-    final async = ref.watch(staffClinicalDashboardProvider(ctx));
-    final loc = MaterialLocalizations.of(context);
-    return async.when(
-      loading: () => const BrandLoader(),
-      error: (e, _) =>
-          _dashError(() => ref.invalidate(staffClinicalDashboardProvider(ctx))),
-      data: (data) => ListView(
-        padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.xxxl),
-        children: [
-          ClinicalDashboardHistoryCard(
-            historyTiles: data.history.map((entry) {
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  entry.hasResults
-                      ? Icons.check_circle_outline
-                      : Icons.hourglass_empty,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                title: Text(entry.questionnaireName),
-                subtitle: Text([
-                  entry.questionnaireCode,
-                  if (entry.completedAt != null)
-                    loc.formatFullDate(entry.completedAt!.toLocal()),
-                  entry.hasResults ? 'Com resultados' : 'Sem resultados',
-                ].join(' · ')),
-                trailing: IconButton(
-                  icon: const Icon(Icons.chevron_right),
-                  tooltip: 'Ver resposta',
-                  onPressed: () => context.push(
-                    ResultRoutes.detail(
-                      role: widget.role,
-                      patientId: patientId,
-                      responseId: entry.responseId,
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
+    return AppHeaderScroll(
+      header: PatientContextHeader(
+        patientId: patientId,
+        pageTitle: 'Esquemas',
+        role: widget.role,
+        actions: [
+          PatientHeaderActionBtn(
+            icon: Icons.help_outline_rounded,
+            label: 'Tour',
+            onTap: () => _startTour(force: true),
           ),
         ],
       ),
+      body: KeyedSubtree(
+        key: _tabBarKey,
+        child: SchemasEntryView(role: widget.role, patientId: patientId),
+      ),
     );
   }
 
-  Widget _dashError(VoidCallback onRetry) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Não foi possível carregar o painel.'),
-              const SizedBox(height: AppSpacing.md),
-              OutlinedButton(
-                  onPressed: onRetry, child: const Text('Tentar de novo')),
-            ],
-          ),
-        ),
-      );
-
-  // ── Lista de instrumentos (esquemas) — paciente ou aba "Esquemas" ─────────
   Widget _buildInstrumentsList(String patientId,
       {required bool includeHeader}) {
     final listAsync = ref.watch(questionnairesListProvider(_listContext));

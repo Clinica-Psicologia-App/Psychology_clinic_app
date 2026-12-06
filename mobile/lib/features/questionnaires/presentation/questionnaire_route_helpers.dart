@@ -10,6 +10,8 @@ import 'questionnaire_answer_page.dart';
 import 'questionnaire_intro_page.dart';
 import 'questionnaire_success_page.dart';
 import 'questionnaires_page.dart';
+import 'schemas_release_page.dart';
+import 'schemas_result_page.dart';
 import '../../../shared/widgets/app_header/app_form_bar.dart';
 
 List<RouteBase> questionnaireRoutesFor({
@@ -63,6 +65,50 @@ List<RouteBase> questionnaireRoutesFor({
               patientId: pid,
               questionnaire: extra,
             );
+          },
+        ),
+        GoRoute(
+          path: 'result',
+          builder: (context, state) {
+            final pid = nestedPatient
+                ? state.pathParameters[patientIdPathParam]
+                : null;
+            if (pid == null) {
+              return const _InvalidSessionPage(
+                  message: 'Resultado indisponível.');
+            }
+            return SchemasResultPage(
+              role: role,
+              patientId: pid,
+              initialQuestionnaireCode:
+                  state.extra is String ? state.extra as String : null,
+            );
+          },
+        ),
+        GoRoute(
+          path: 'release',
+          builder: (context, state) {
+            final pid = nestedPatient
+                ? state.pathParameters[patientIdPathParam]
+                : null;
+            if (pid == null) {
+              return const _InvalidSessionPage(
+                  message: 'Liberação indisponível.');
+            }
+            return SchemasReleasePage(role: role, patientId: pid);
+          },
+        ),
+        GoRoute(
+          path: 'history',
+          builder: (context, state) {
+            final pid = nestedPatient
+                ? state.pathParameters[patientIdPathParam]
+                : null;
+            if (pid == null) {
+              return const _InvalidSessionPage(
+                  message: 'Histórico indisponível.');
+            }
+            return SchemasHistoryPage(role: role, patientId: pid);
           },
         ),
         GoRoute(

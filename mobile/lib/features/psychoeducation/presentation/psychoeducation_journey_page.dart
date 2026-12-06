@@ -44,7 +44,7 @@ class PsychoeducationJourneyPage extends ConsumerWidget {
     );
 
     return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
+      backgroundColor: theme.scaffoldBackgroundColor,
       // Telas largas: o cabeçalho fica fixo no topo e só a lista rola. No
       // celular ele encolhe com a rolagem.
       body: AppBreakpoints.isWide(context)
@@ -60,23 +60,26 @@ class PsychoeducationJourneyPage extends ConsumerWidget {
         level: AppHeaderLevel.section,
         role: staffView ? ProfileRole.psychologist : ProfileRole.patient,
         title: 'Biblioteca',
-        content: AppHeaderSummary(
-          long: true,
-          highlight: staffView
-              ? 'Biblioteca de Psicoeducação'
-              : 'Sua Jornada de Autoconhecimento',
-          text: staffView
-              ? '\nMódulos publicados para os pacientes'
-              : '\n19 módulos organizados para guiar sua transformação',
-          chips: const [
-            AppHeaderChip('19 módulos'),
-            AppHeaderChip('4 etapas'),
-          ],
-        ),
+        subtitle: 'Psicoeducação',
       );
 }
 
 // ── Jornada ──────────────────────────────────────────────────────────────────
+
+/// Cores e ícones das etapas (identidade de cada uma na jornada).
+const _stageIcons = {
+  'Conhecer': Icons.search_outlined,
+  'Compreender': Icons.psychology_outlined,
+  'Transformar': Icons.auto_fix_high,
+  'Praticar': Icons.emoji_events_outlined,
+};
+
+const _stageColors = {
+  'Conhecer': Color(0xFF14B8A6),
+  'Compreender': Color(0xFF6366F1),
+  'Transformar': Color(0xFF059669),
+  'Praticar': Color(0xFFD97706),
+};
 
 class _Journey extends StatelessWidget {
   const _Journey({
@@ -90,22 +93,139 @@ class _Journey extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Contagens calculadas dos módulos reais (nada fixo no código).
+    final sections = <Widget>[
+      for (final stage in PsychoeducationStage.values)
+        _StageSection(
+          stage: stage,
+          showPracticeLinks:
+              !staffView && stage == PsychoeducationStage.praticar,
+          moduleRouteBuilder: moduleRouteBuilder,
+          modules: modules.where((m) => m.stage == stage.label).toList()
+            ..sort((a, b) => a.number.compareTo(b.number)),
+        ),
+    ].where((w) => (w as _StageSection).visible).toList();
+    final stages = modules.map((m) => m.stage).toSet().length;
+    final summary = modules.isEmpty
+        ? const SizedBox.shrink()
+        : _Summary(
+            staffView: staffView,
+            modules: modules.length,
+            stages: stages,
+          );
+
+    if (AppBreakpoints.isWide(context)) {
+      // Web: as etapas lado a lado e o resumo numa coluna à direita.
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                children: [
+                  for (var i = 0; i < sections.length; i += 2)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: sections[i]),
+                        const SizedBox(width: AppSpacing.lg),
+                        Expanded(
+                          child: i + 1 < sections.length
+                              ? sections[i + 1]
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.lg),
+            SizedBox(width: 300, child: summary),
+          ],
+        ),
+      );
+    }
     return ResponsiveContent(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.xxl),
-        children: [
-          for (final stage in PsychoeducationStage.values)
-            _StageSection(
-              stage: stage,
-              showPracticeLinks:
-                  !staffView && stage == PsychoeducationStage.praticar,
-              moduleRouteBuilder: moduleRouteBuilder,
-              modules: modules.where((m) => m.stage == stage.label).toList()
-                ..sort((a, b) => a.number.compareTo(b.number)),
-            ),
+        children: [summary, const SizedBox(height: AppSpacing.lg), ...sections],
+      ),
+    );
+  }
+}
+
+class _Summary extends StatelessWidget {
+  const _Summary({
+    required this.staffView,
+    required this.modules,
+    required this.stages,
+  });
+  final bool staffView;
+  final int modules;
+  final int stages;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: theme.shadowColor.withValues(alpha: 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
+          ),
         ],
       ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            staffView
+                ? 'Biblioteca de Psicoeducação'
+                : 'Sua Jornada de Autoconhecimento',
+            style: theme.textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            staffView
+                ? 'Módulos publicados para os pacientes'
+                : '$modules ${modules == 1 ? 'módulo organizado' : 'módulos organizados'} para guiar sua transformação',
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _Chip('$modules ${modules == 1 ? 'módulo' : 'módulos'}'),
+            _Chip('$stages ${stages == 1 ? 'etapa' : 'etapas'}'),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip(this.label);
+  final String label;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Text(label,
+          style: theme.textTheme.labelMedium
+              ?.copyWith(fontWeight: FontWeight.w700)),
     );
   }
 }
@@ -122,112 +242,77 @@ class _StageSection extends StatelessWidget {
   final List<PsychoeducationModule> modules;
   final String Function(String moduleId) moduleRouteBuilder;
 
-  static const _stageIcons = {
-    'Conhecer': Icons.search_outlined,
-    'Compreender': Icons.psychology_outlined,
-    'Transformar': Icons.auto_fix_high,
-    'Praticar': Icons.emoji_events_outlined,
-  };
-
-  static const _stageColors = {
-    'Conhecer': Color(0xFF14B8A6),
-    'Compreender': Color(0xFF6366F1),
-    'Transformar': Color(0xFF059669),
-    'Praticar': Color(0xFFD97706),
-  };
+  bool get visible => modules.isNotEmpty || showPracticeLinks;
 
   @override
   Widget build(BuildContext context) {
-    if (modules.isEmpty && !showPracticeLinks) return const SizedBox.shrink();
+    if (!visible) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final color = _stageColors[stage.label] ?? AppColors.purple;
     final icon = _stageIcons[stage.label] ?? Icons.book_outlined;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Cabeçalho da seção — estilo prateleira de biblioteca
-        Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, size: 20, color: color),
               ),
-              child: Icon(icon, size: 16, color: color),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    stage.label,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: color,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      stage.label,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: color,
+                      ),
                     ),
-                  ),
-                  Text(
-                    stage.subtitle,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                    Text(
+                      stage.subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            Text(
-              '${modules.length}',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        // Linha decorativa de prateleira
-        Container(
-          height: 2,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [color.withValues(alpha: 0.5), color.withValues(alpha: 0.0)],
-            ),
-            borderRadius: BorderRadius.circular(1),
+              if (modules.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                _Chip(
+                    '${modules.length} ${modules.length == 1 ? 'módulo' : 'módulos'}'),
+              ],
+            ],
           ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        if (showPracticeLinks) ...[
-          const PracticeLibraryLinks(),
           const SizedBox(height: AppSpacing.md),
+          if (showPracticeLinks) ...[
+            const PracticeLibraryLinks(),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          for (final m in modules)
+            _ModuleRow(module: m, moduleRouteBuilder: moduleRouteBuilder),
         ],
-        // Grade de livros
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: AppSpacing.sm,
-          mainAxisSpacing: AppSpacing.sm,
-          childAspectRatio: 0.70,
-          children: modules
-              .map((m) => _BookCard(
-                    module: m,
-                    moduleRouteBuilder: moduleRouteBuilder,
-                  ))
-              .toList(),
-        ),
-        const SizedBox(height: AppSpacing.xl),
-      ],
+      ),
     );
   }
 }
 
-// ── Card no formato capa de livro ─────────────────────────────────────────────
+// ── Linha compacta de módulo ──────────────────────────────────────────────────
 
-class _BookCard extends StatelessWidget {
-  const _BookCard({required this.module, required this.moduleRouteBuilder});
+class _ModuleRow extends StatelessWidget {
+  const _ModuleRow({required this.module, required this.moduleRouteBuilder});
   final PsychoeducationModule module;
   final String Function(String moduleId) moduleRouteBuilder;
 
@@ -235,129 +320,88 @@ class _BookCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = module.color;
-    final light = color.withValues(alpha: 0.75);
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => context.push(moduleRouteBuilder(module.id)),
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: theme.shadowColor.withValues(alpha: 0.08),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Capa colorida (parte superior) ──────────────────────────
-              Expanded(
-                flex: 5,
-                child: Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [color, light],
-                    ),
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(16),
-                      topRight: Radius.circular(16),
-                    ),
-                  ),
-                  child: Stack(
-                    children: [
-                      // Padrão decorativo (linhas de livro)
-                      Positioned(
-                        right: -10,
-                        top: -10,
-                        child: Container(
-                          width: 70,
-                          height: 70,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white.withValues(alpha: 0.08),
-                          ),
+    final cards = module.cards.length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: theme.shadowColor.withValues(alpha: 0.06),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(18),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => context.push(moduleRouteBuilder(module.id)),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 64),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [color, color.withValues(alpha: 0.75)],
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        '${module.number}',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                      Positioned(
-                        right: 8,
-                        top: 8,
-                        child: Container(
-                          width: 26,
-                          height: 26,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.22),
-                            borderRadius: BorderRadius.circular(8),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            module.title,
+                            style: theme.textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
-                          child: Text(
-                            '${module.number}',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w900,
+                          if (cards > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Row(children: [
+                                Icon(Icons.layers_outlined,
+                                    size: 14,
+                                    color: theme.colorScheme.onSurfaceVariant),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '$cards ${cards == 1 ? 'card' : 'cards'}',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ]),
                             ),
-                          ),
-                        ),
+                        ],
                       ),
-                      // Ícone central
-                      Center(
-                        child: Icon(
-                          Icons.menu_book_outlined,
-                          size: 36,
-                          color: Colors.white.withValues(alpha: 0.55),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                    Icon(Icons.chevron_right_rounded,
+                        color: theme.colorScheme.onSurfaceVariant),
+                  ],
                 ),
               ),
-              // ── Informações (parte inferior) ─────────────────────────────
-              Expanded(
-                flex: 3,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        module.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          height: 1.3,
-                        ),
-                      ),
-                      const Spacer(),
-                      if (module.cards.isNotEmpty)
-                        Row(
-                          children: [
-                            Icon(Icons.layers_outlined,
-                                size: 10, color: color),
-                            const SizedBox(width: 3),
-                            Text(
-                              '${module.cards.length} cards',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: color,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -459,7 +459,7 @@ void main() {
           );
           final start = tester.getRect(_header);
           expect(start.top, 0);
-          final list = find.byType(ListView).first;
+          final list = find.byType(SingleChildScrollView).first;
           final first = tester.getTopLeft(find.text('Conhecer')).dy;
           // Roda do mouse sobre o cabeçalho e sobre a lista, e arrasto.
           for (final at in [start.center, tester.getCenter(list)]) {
@@ -593,7 +593,8 @@ void main() {
             staffView: staff,
           ),
           overrides: [
-            psychoeducationJourneyProvider.overrideWith((ref) async => []),
+            psychoeducationJourneyProvider
+                .overrideWith((ref) async => _modules),
           ],
         );
         expect(tester.takeException(), isNull);
@@ -602,9 +603,9 @@ void main() {
           tester,
           staff
               ? 'Módulos publicados para os pacientes'
-              : '19 módulos organizados para guiar sua transformação',
+              : '16 módulos organizados para guiar sua transformação',
         );
-        for (final text in ['19 módulos', '4 etapas']) {
+        for (final text in ['16 módulos', '4 etapas']) {
           expect(find.textContaining(text, findRichText: true), findsWidgets);
         }
         await _back(tester);

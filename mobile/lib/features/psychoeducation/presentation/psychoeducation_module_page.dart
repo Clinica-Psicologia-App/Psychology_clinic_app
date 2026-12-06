@@ -1,9 +1,12 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../core/theme/app_animations.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../domain/exercise_definitions_data.dart';
@@ -11,6 +14,7 @@ import '../domain/psychoeducation_module.dart';
 import '../providers/psychoeducation_providers.dart';
 import '../../../shared/widgets/brand_loading.dart';
 import 'psychoeducation_exercise_page.dart';
+import 'psychoeducation_routes.dart';
 import '../../../shared/widgets/app_header/app_form_bar.dart';
 
 // Duração padrão das transições de página.
@@ -74,6 +78,14 @@ class _PsychoeducationModulePageState
     });
   }
 
+  /// Próximo módulo na ordem da jornada (nulo no último).
+  PsychoeducationModule? _nextModule(
+      List<PsychoeducationModule> all, PsychoeducationModule current) {
+    final later = all.where((m) => m.number > current.number).toList()
+      ..sort((a, b) => a.number.compareTo(b.number));
+    return later.isEmpty ? null : later.first;
+  }
+
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(psychoeducationJourneyProvider);
@@ -107,16 +119,24 @@ class _PsychoeducationModulePageState
           color: color,
         ),
       if (module.closing != null)
-        _ClosingPage(text: module.closing!, color: color),
+        _ClosingPage(
+          text: module.closing!,
+          color: color,
+          next: _nextModule(async.valueOrNull!, module),
+          staffView: widget.staffView,
+        ),
     ];
     final total = pages.length;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppFormBar(title: module.title),
+      appBar: AppFormBar(
+        title: module.title,
+        subtitle: '${module.stage} · Módulo ${module.number}',
+      ),
       body: Column(
         children: [
-          _ProgressBar(value: (_page + 1) / total, color: color),
+          _SegmentBar(page: _page, total: total, color: color),
           Expanded(
             child: PageView.builder(
               controller: _controller,
@@ -174,18 +194,65 @@ class _PsychoeducationModulePageState
   }
 }
 
-class _ProgressBar extends StatelessWidget {
-  const _ProgressBar({required this.value, required this.color});
-  final double value;
+/// Progresso do leitor em segmentos (um por página), só enquanto lê.
+class _SegmentBar extends StatelessWidget {
+  const _SegmentBar(
+      {required this.page, required this.total, required this.color});
+  final int page;
+  final int total;
   final Color color;
+
   @override
-  Widget build(BuildContext context) => LinearProgressIndicator(
-        value: value.clamp(0.0, 1.0),
-        minHeight: 4,
-        backgroundColor: color.withValues(alpha: 0.12),
-        valueColor: AlwaysStoppedAnimation(color),
-      );
+  Widget build(BuildContext context) {
+    final off = color.withValues(alpha: 0.16);
+    return Semantics(
+      label: 'Página ${page + 1} de $total',
+      child: _narrow(Padding(
+        padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xs),
+        child: ExcludeSemantics(
+          child: Row(
+            children: [
+              for (var i = 0; i < total; i++) ...[
+                if (i > 0) const SizedBox(width: 4),
+                Expanded(
+                  child: AnimatedContainer(
+                    duration: AppAnimations.resolve(
+                        context, AppAnimations.standard),
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: i <= page ? color : off,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      )),
+    );
+  }
 }
+
+/// Largura máxima do conteúdo de leitura (web): centralizado.
+const _kReadWidth = 720.0;
+
+Widget _narrow(Widget child) => Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _kReadWidth),
+        child: child,
+      ),
+    );
+
+/// Texto de leitura: letra 17 e entrelinha folgada.
+TextStyle? _readStyle(ThemeData theme, {Color? color}) =>
+    theme.textTheme.bodyLarge?.copyWith(
+      fontSize: 17,
+      height: 1.55,
+      color: color ?? theme.colorScheme.onSurface,
+    );
 
 class _IntroPage extends StatelessWidget {
   const _IntroPage({required this.module});
@@ -204,7 +271,7 @@ class _IntroPage extends StatelessWidget {
     }
     final theme = Theme.of(context);
     final color = module.color;
-    return SingleChildScrollView(
+    return _narrow(SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -236,13 +303,11 @@ class _IntroPage extends StatelessWidget {
                   fontWeight: FontWeight.w800, color: theme.colorScheme.onSurface)),
           if (module.presentation != null) ...[
             const SizedBox(height: AppSpacing.md),
-            Text(module.presentation!,
-                style: theme.textTheme.bodyLarge
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.5)),
+            Text(module.presentation!, style: _readStyle(theme)),
           ],
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -269,28 +334,47 @@ class _CardPage extends StatelessWidget {
       );
     }
     final theme = Theme.of(context);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpacing.xl),
+    return _narrow(SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: AppSpacing.md),
-          Text('Card ${index + 1} de $total',
-              style: theme.textTheme.labelSmall?.copyWith(
-                  color: color, fontWeight: FontWeight.w800, letterSpacing: 1)),
-          const SizedBox(height: 6),
-          Text(card.title,
-              style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800, color: theme.colorScheme.onSurface)),
-          if (card.patientText != null) ...[
-            const SizedBox(height: AppSpacing.md),
-            Text(card.patientText!,
-                style: theme.textTheme.bodyLarge
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.5)),
-          ],
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              borderRadius: BorderRadius.circular(26),
+              boxShadow: [
+                BoxShadow(
+                  color: theme.shadowColor.withValues(alpha: 0.06),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('CARD ${index + 1} DE $total',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                        color: color,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1)),
+                const SizedBox(height: 6),
+                Text(card.title,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: theme.colorScheme.onSurface)),
+                if (card.patientText != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Text(card.patientText!, style: _readStyle(theme)),
+                ],
+              ],
+            ),
+          ),
           if (card.reflection != null)
             _Box(
-              icon: Icons.self_improvement,
+              icon: Icons.lightbulb_outline_rounded,
               label: 'Reflexão',
               text: card.reflection!,
               color: color,
@@ -304,7 +388,7 @@ class _CardPage extends StatelessWidget {
             ),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -486,95 +570,223 @@ class _Box extends StatelessWidget {
                     ?.copyWith(color: color, fontWeight: FontWeight.w800)),
           ]),
           const SizedBox(height: 6),
-          Text(text,
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.45)),
+          Text(text, style: _readStyle(theme)),
         ],
       ),
     );
   }
 }
 
+/// Fechamento do módulo: celebração única (anel e marca que se desenham, sem
+/// movimento quando o aparelho pede para reduzir) e, se houver, o módulo a
+/// seguir. Não guarda nem mostra progresso: o app não registra módulos lidos.
 class _ClosingPage extends StatelessWidget {
-  const _ClosingPage({required this.text, required this.color});
+  const _ClosingPage({
+    required this.text,
+    required this.color,
+    required this.staffView,
+    this.next,
+  });
   final String text;
   final Color color;
+  final bool staffView;
+  final PsychoeducationModule? next;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xxl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.favorite, color: color, size: 40),
-            const SizedBox(height: AppSpacing.lg),
-            Text(text,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium?.copyWith(
-                    color: theme.colorScheme.onSurface,
-                    fontWeight: FontWeight.w700,
-                    height: 1.5)),
+    final n = next;
+    return _narrow(SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: AppSpacing.xl),
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              borderRadius: BorderRadius.circular(26),
+              boxShadow: [
+                BoxShadow(
+                  color: theme.shadowColor.withValues(alpha: 0.06),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                _Celebration(color: color),
+                const SizedBox(height: AppSpacing.sm),
+                Text('Módulo concluído',
+                    style: theme.textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w800)),
+                const SizedBox(height: AppSpacing.sm),
+                Text(text,
+                    textAlign: TextAlign.center, style: _readStyle(theme)),
+              ],
+            ),
+          ),
+          if (n != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            Material(
+              color: theme.colorScheme.surface,
+              borderRadius: BorderRadius.circular(18),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => context.pushReplacement(staffView
+                    ? PsychoeducationRoutes.psychologistModule(n.id)
+                    : PsychoeducationRoutes.patientModule(n.id)),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 64),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: n.color,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text('${n.number}',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800)),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('A seguir',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                      color:
+                                          theme.colorScheme.onSurfaceVariant)),
+                              Text(n.title,
+                                  style: theme.textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w700)),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.chevron_right_rounded,
+                            color: theme.colorScheme.onSurfaceVariant),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ],
-        ),
+        ],
       ),
-    );
+    ));
   }
 }
 
-// Indicador de progresso adaptativo:
-// • até 10 páginas → bolinhas clássicas
-// • mais de 10     → "3 / 13" em texto compacto
-class _PageIndicator extends StatelessWidget {
-  const _PageIndicator({
-    required this.page,
-    required this.total,
-    required this.color,
-  });
-  final int page;
-  final int total;
+/// Anel e marca de "concluído" que se desenham uma vez, com pontos ao redor.
+class _Celebration extends StatefulWidget {
+  const _Celebration({required this.color});
   final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    if (total <= 10) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < total; i++)
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOut,
-              width: i == page ? 16 : 6,
-              height: 6,
-              margin: const EdgeInsets.symmetric(horizontal: 2),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(3),
-                color: i == page ? color : color.withValues(alpha: 0.25),
-              ),
-            ),
-        ],
+  State<_Celebration> createState() => _CelebrationState();
+}
+
+class _CelebrationState extends State<_Celebration>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: AppAnimations.celebration);
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (AppAnimations.shouldAnimate(context)) {
+      _c.forward();
+    } else {
+      _c.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: SizedBox(
+          width: 112,
+          height: 112,
+          child: AnimatedBuilder(
+            animation: _c,
+            builder: (_, __) =>
+                CustomPaint(painter: _CelebrationPainter(widget.color, _c.value)),
+          ),
+        ),
+      );
+}
+
+class _CelebrationPainter extends CustomPainter {
+  _CelebrationPainter(this.color, this.t);
+  final Color color;
+  final double t;
+
+  static const _dots = [
+    Color(0xFF00B2A9),
+    Color(0xFF7B5CF6),
+    Color(0xFFF59E0B),
+    Color(0xFF3B82F6),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final ring = Curves.easeOutCubic.transform((t / 0.6).clamp(0.0, 1.0));
+    final tick = Curves.easeOutCubic.transform(((t - 0.4) / 0.4).clamp(0.0, 1.0));
+    final dots = Curves.easeOut.transform(((t - 0.5) / 0.5).clamp(0.0, 1.0));
+    const teal = Color(0xFF00B2A9);
+
+    final ringPaint = Paint()
+      ..color = teal
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(Rect.fromCircle(center: c, radius: 34), -1.5708,
+        6.28319 * ring, false, ringPaint);
+
+    final path = Path()
+      ..moveTo(c.dx - 14, c.dy + 1)
+      ..lineTo(c.dx - 4, c.dy + 11)
+      ..lineTo(c.dx + 16, c.dy - 10);
+    for (final m in path.computeMetrics()) {
+      canvas.drawPath(m.extractPath(0, m.length * tick), ringPaint);
+    }
+
+    for (var i = 0; i < 10; i++) {
+      final a = i * 36 * 3.14159265 / 180;
+      final r = 46 + (1 - dots) * -10;
+      final pos = Offset(c.dx + _cos(a) * r, c.dy + _sin(a) * r);
+      canvas.drawCircle(
+        pos,
+        (i.isOdd ? 3.0 : 4.5) * dots,
+        Paint()..color = _dots[i % 4].withValues(alpha: dots),
       );
     }
-    // Fallback texto para módulos longos
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        '${page + 1} / $total',
-        style: theme.textTheme.labelMedium?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
   }
+
+  static double _cos(double a) => math.cos(a);
+  static double _sin(double a) => math.sin(a);
+
+  @override
+  bool shouldRepaint(_CelebrationPainter old) => old.t != t || old.color != color;
 }
 
 class _BottomBar extends StatelessWidget {
@@ -600,11 +812,16 @@ class _BottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final showExerciseButton = isLast && hasExercise;
+    const minSize = Size(0, 52);
     return SafeArea(
       top: false,
-      child: Padding(
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _kReadWidth),
+          child: Padding(
         padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xl, AppSpacing.sm, AppSpacing.xl, AppSpacing.md),
+            AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -615,34 +832,42 @@ class _BottomBar extends StatelessWidget {
                   onPressed: onExercise,
                   icon: const Icon(Icons.edit_note),
                   label: const Text('Fazer exercício'),
-                  style: FilledButton.styleFrom(backgroundColor: color),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: color, minimumSize: minSize),
                 ),
               ),
               const SizedBox(height: AppSpacing.xs),
             ],
             Row(
               children: [
-                TextButton(
-                  onPressed: onBack,
-                  child: const Text('Voltar'),
-                ),
-                const Spacer(),
-                _PageIndicator(page: page, total: total, color: color),
-                const Spacer(),
-                if (!showExerciseButton)
-                  FilledButton(
-                    onPressed: onNext,
-                    style: FilledButton.styleFrom(backgroundColor: color),
-                    child: Text(isLast ? 'Concluir' : 'Avançar'),
-                  )
-                else
-                  TextButton(
-                    onPressed: onNext,
-                    child: const Text('Concluir'),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: onBack,
+                    style: OutlinedButton.styleFrom(minimumSize: minSize),
+                    child: const Text('Voltar'),
                   ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  flex: 2,
+                  child: showExerciseButton
+                      ? TextButton(
+                          onPressed: onNext,
+                          style: TextButton.styleFrom(minimumSize: minSize),
+                          child: const Text('Concluir'),
+                        )
+                      : FilledButton(
+                          onPressed: onNext,
+                          style: FilledButton.styleFrom(
+                              backgroundColor: color, minimumSize: minSize),
+                          child: Text(isLast ? 'Concluir' : 'Avançar'),
+                        ),
+                ),
               ],
             ),
           ],
+        ),
+      ),
         ),
       ),
     );

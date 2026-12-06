@@ -530,6 +530,8 @@ void main() {
           uid: _patientProfileId, role: ProfileRole.patient);
       expect(switchText, findsNothing);
       expect(find.text('Observações'), findsOneWidget);
+      // Visibilidade clara: a paciente não ganha o selo "Só você vê".
+      expect(find.text('Só você vê'), findsNothing);
       await drain(tester);
     });
 
@@ -539,6 +541,8 @@ void main() {
       await tester.scrollUntilVisible(switchText, 300,
           scrollable: find.byType(Scrollable).first);
       expect(switchText, findsOneWidget);
+      // Visibilidade clara: as observações da equipe levam o selo.
+      expect(find.text('Só você vê'), findsOneWidget);
       await drain(tester);
     });
 

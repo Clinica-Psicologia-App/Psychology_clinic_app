@@ -8,6 +8,8 @@ import '../../../profile/presentation/widgets/user_avatar.dart';
 import '../../domain/patient.dart';
 import '../../domain/patient_attention.dart';
 import '../../domain/patient_data_completion.dart';
+import '../../../../shared/widgets/visibility_badge.dart';
+import '../../domain/patient_situation.dart';
 
 /// Linha de paciente na lista.
 /// Card branco uniforme com calendário de dots e anel de preenchimento.
@@ -23,6 +25,7 @@ class PatientListTile extends StatelessWidget {
     this.showEmail = false,
     this.onQuickAction,
     this.menuItems,
+    this.pendingInviteEmails = const {},
   });
 
   final Patient patient;
@@ -49,6 +52,9 @@ class PatientListTile extends StatelessWidget {
   /// Ações extras no menu ⋮ (opções que hoje ficam escondidas).
   /// Exibido quando [onQuickAction] é nulo e a lista é não-vazia.
   final List<({String label, IconData icon, VoidCallback onTap})>? menuItems;
+
+  /// E-mails com convite pendente (liga o "Convite pendente" pelo e-mail).
+  final Set<String> pendingInviteEmails;
 
   @override
   Widget build(BuildContext context) {
@@ -149,6 +155,13 @@ class PatientListTile extends StatelessWidget {
                           fontSize: 11,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
+                      ),
+                      const SizedBox(height: 6),
+                      // ── Situação (App ativo / Convite pendente / ...) ────
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: PatientStatusChip(patientSituation(patient,
+                            pendingInviteEmails: pendingInviteEmails)),
                       ),
                       const SizedBox(height: 8),
                       // ── Calendário de dots + anel ────────────────────────

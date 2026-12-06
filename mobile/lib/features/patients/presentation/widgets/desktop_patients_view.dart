@@ -13,6 +13,7 @@ import '../../domain/patient.dart';
 import '../../domain/patient_attention.dart';
 import '../../domain/patient_data_completion.dart';
 import 'patient_list_tile.dart';
+import 'patient_situation_chip.dart';
 
 /// Uma linha da tabela de pacientes (mesmos dados do cartão do celular).
 class DesktopPatientRow {
@@ -441,6 +442,8 @@ class _RowState extends State<_Row> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: daText(context, t, size: 12, color: t.tx3)),
+              const SizedBox(height: 4),
+              PatientSituationChip(p, dense: true),
             ],
           ),
         ),

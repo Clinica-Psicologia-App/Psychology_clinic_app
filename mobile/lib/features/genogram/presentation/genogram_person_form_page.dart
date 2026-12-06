@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/widgets/visibility_badge.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -440,6 +441,11 @@ class _GenogramPersonFormPageState
                   ),
                   maxLines: 4,
                 ),
+                if (widget.role != ProfileRole.patient)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6, left: 4),
+                    child: VisibilityBadge(Visibilidade.soEquipe, compact: true),
+                  ),
                 const SizedBox(height: AppSpacing.xs),
               ],
               // Só a equipe marca conteúdo sensível (a paciente nem vê a opção).

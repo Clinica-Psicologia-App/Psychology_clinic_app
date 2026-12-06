@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../shared/widgets/visibility_badge.dart';
+import '../../domain/patient_situation.dart';
+import '../../providers/patient_situation_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_breakpoints.dart';
@@ -79,12 +82,15 @@ class PatientContextHeader extends ConsumerWidget implements AppHeaderSource {
       ],
       content: patient == null
           ? const AppHeaderPersonPlaceholder()
-          : _person(patient, completion),
+          : _person(patient, completion,
+              ref.watch(pendingInviteEmailsProvider)),
     );
   }
 
-  AppHeaderPerson _person(Patient patient, PatientDataCompletion? completion) {
-    final access = patient.accessStatus?.label.trim() ?? '';
+  AppHeaderPerson _person(Patient patient, PatientDataCompletion? completion,
+      Set<String> pendingInviteEmails) {
+    final situation = patientSituation(patient,
+        pendingInviteEmails: pendingInviteEmails);
     final psychologist = patient.responsiblePsychologistName?.trim() ?? '';
     const size = AppHeaderPerson.avatarSize;
     return AppHeaderPerson(
@@ -105,10 +111,11 @@ class PatientContextHeader extends ConsumerWidget implements AppHeaderSource {
           completion == null ? null : completionPercentLabel(completion),
       chips: [
         if (!patient.isActive) const AppHeaderChip('Paciente inativo'),
-        if (access.isNotEmpty)
+        // Inativa já aparece acima; os outros três vêm da situação.
+        if (situation != SituacaoPaciente.inativa)
           AppHeaderChip(
-            access,
-            positive: patient.accessStatus == PatientAccessStatus.active,
+            situation.label,
+            positive: situation == SituacaoPaciente.appAtivo,
           ),
         if (psychologist.isNotEmpty) AppHeaderChip(psychologist),
       ],

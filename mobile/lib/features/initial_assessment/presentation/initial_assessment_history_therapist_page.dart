@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/widgets/visibility_badge.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/widgets/app_header/app_header_scroll.dart';
@@ -400,6 +401,10 @@ class _EventDetailSheetState extends State<_EventDetailSheet> {
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: 6, left: 4),
+              child: VisibilityBadge(Visibilidade.soEquipe, compact: true),
             ),
             const SizedBox(height: 14),
 

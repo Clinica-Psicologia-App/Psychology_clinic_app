@@ -795,7 +795,7 @@ void main() {
                 details.exceptionAsString() ==
                     'A RenderFlex overflowed by 89 pixels on the right.' &&
                 // O `Row` do `_SkeletonRow`, e nenhum outro.
-                text.contains('desktop_patients_view.dart:748:20');
+                text.contains('desktop_patients_view.dart:751:20');
             expected ? skeleton++ : report(details);
           };
           try {

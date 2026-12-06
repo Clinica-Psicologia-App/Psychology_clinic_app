@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/widgets/visibility_badge.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -660,6 +661,13 @@ class _EditState extends ConsumerState<_EditForm> {
             cacheExtent: widget.focus == null ? null : 100000,
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 96),
             children: [
+              const Padding(
+                padding: EdgeInsets.only(bottom: 10, left: 2),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: VisibilityBadge(Visibilidade.soEquipe),
+                ),
+              ),
               _card(
                 icon: Icons.article_outlined,
                 title: 'Cabeçalho do formulário',

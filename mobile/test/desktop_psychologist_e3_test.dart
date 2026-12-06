@@ -235,7 +235,6 @@ void main() {
     for (final text in [
       'Pacientes',
       'Marina Exemplo',
-      'PACIENTE ATIVO',
       'App ativo',
       'Dra. Helena Exemplo',
       'Tour',
@@ -245,9 +244,10 @@ void main() {
       expect(_text(text), findsOneWidget, reason: text);
     }
     expect(_text('Ativo'), findsNothing);
-    // A etiqueta do acesso fica logo depois da situação.
+    // Um rótulo só: a situação substitui "PACIENTE ATIVO", ao lado do nome.
+    expect(_text('PACIENTE ATIVO'), findsNothing);
     expect(tester.getTopLeft(_text('App ativo')).dx,
-        greaterThan(tester.getTopRight(_text('PACIENTE ATIVO')).dx));
+        greaterThan(tester.getTopRight(_text('Marina Exemplo')).dx));
     // Tudo na barra, em uma linha.
     final y = tester.getCenter(_text('Dados cadastrais')).dy;
     for (final text in [
@@ -262,7 +262,7 @@ void main() {
     for (final size in [desk, wide]) {
       for (final (access, label) in const [
         (PatientAccessStatus.active, 'App ativo'),
-        (PatientAccessStatus.noAppAccess, 'Sem acesso ao app'),
+        (PatientAccessStatus.noAppAccess, 'Sem acesso'),
       ]) {
         await _pump(tester, size,
             patient: () => psiMarina(access: access));
@@ -454,8 +454,7 @@ void main() {
               relationship: 'married',
               access: PatientAccessStatus.noAppAccess));
       for (final text in [
-        'PACIENTE ATIVO',
-        'Sem acesso ao app',
+        'Sem acesso',
         'Dra. Helena Exemplo',
         'Estado civil',
         'Metas ativas',
@@ -565,7 +564,8 @@ void main() {
     await _pump(tester, desk,
         patient: () => psiMarina(
             active: false, access: PatientAccessStatus.noAppAccess));
-    expect(_text('PACIENTE INATIVO'), findsOneWidget);
+    expect(_text('Inativa'), findsOneWidget);
+    expect(_text('PACIENTE INATIVO'), findsNothing);
     expect(_text('PACIENTE ATIVO'), findsNothing);
     expect(_text('Convidar paciente'), findsNothing);
   });
@@ -580,12 +580,12 @@ void main() {
     await _pump(tester, desk,
         patient: () => psiMarina(
             active: false, access: PatientAccessStatus.inactive));
-    expect(_text('Inativo'), findsOneWidget);
+    expect(_text('Inativa'), findsOneWidget);
     expect(_text('App ativo'), findsNothing);
     // Sem informação de acesso: nenhuma etiqueta.
     await _pump(tester, desk, patient: () => psiMarina(access: null));
     expect(_text('App ativo'), findsNothing);
-    expect(_text('Sem acesso ao app'), findsNothing);
+    expect(_text('Sem acesso'), findsNothing);
   });
 
   testWidgets('carregando, erro e não encontrado dentro da moldura',
@@ -728,9 +728,9 @@ void main() {
     expect(_view, findsNothing);
     expect(find.byType(AppHeader), findsOneWidget);
     expect(find.byType(ModuleGridCard), findsNWidgets(19));
-    // No celular a etiqueta continua como era.
-    expect(find.text('Ativo'), findsOneWidget);
-    expect(find.text('App ativo'), findsNothing);
+    // Visibilidade clara: celular e desktop dizem a mesma coisa.
+    expect(find.text('App ativo'), findsOneWidget);
+    expect(find.text('Ativo'), findsNothing);
     tester.view.physicalSize = desk;
     await _settle(tester);
     expect(_view, findsOneWidget);

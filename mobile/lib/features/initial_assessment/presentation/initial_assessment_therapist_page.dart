@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/widgets/visibility_badge.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -163,7 +164,6 @@ class _InitialAssessmentTherapistPageState
                           _observations,
                           'Observações iniciais',
                           hint: 'Visível apenas para você',
-                          privateNote: true,
                         ),
                       ],
                     ),
@@ -433,9 +433,8 @@ class _InitialAssessmentTherapistPageState
     TextEditingController controller,
     String label, {
     String? hint,
-    bool privateNote = false,
+    bool privateNote = true,
   }) {
-    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -449,20 +448,9 @@ class _InitialAssessmentTherapistPageState
             decoration: _fieldDecoration(context, label, hint: hint),
           ),
           if (privateNote)
-            Padding(
-              padding: const EdgeInsets.only(top: 4, left: 4),
-              child: Row(
-                children: [
-                  Icon(Icons.lock_outline,
-                      size: 12, color: theme.colorScheme.onSurfaceVariant),
-                  const SizedBox(width: 4),
-                  Text('Só você vê este campo',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      )),
-                ],
-              ),
+            const Padding(
+              padding: EdgeInsets.only(top: 6, left: 4),
+              child: VisibilityBadge(Visibilidade.soEquipe, compact: true),
             ),
         ],
       ),

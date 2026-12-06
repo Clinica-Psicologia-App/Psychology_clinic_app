@@ -50,6 +50,11 @@ void main() {
     }
   });
 
+  testWidgets('mostra o selo "Só você vê" no topo', (tester) async {
+    await pump(tester);
+    expect(find.text('Só você vê'), findsOneWidget);
+  });
+
   testWidgets('7.2 repete a legenda da escala abaixo de cada necessidade',
       (tester) async {
     await pump(tester);

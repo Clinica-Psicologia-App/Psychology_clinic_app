@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'patient_situation_chip.dart';
 
 import '../../../../core/theme/app_animations.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -90,16 +91,14 @@ class DesktopPatientFile extends StatelessWidget {
     // O que não cabe na barra vai para a faixa de resumo.
     final roomy = width >= 1360;
     final iconActions = width < 1200;
+    // Um rótulo só: a situação (App ativo / Convite pendente / Sem acesso /
+    // Inativa). Sem informação de acesso, fica o rótulo antigo.
     final status = patient.isActive ? 'PACIENTE ATIVO' : 'PACIENTE INATIVO';
-    final statusTag =
-        patient.isActive ? DaTag.ok(context, status) : DaTag(status);
-    final accessStatus = patient.accessStatus;
-    final access = desktopAccessLabel(accessStatus);
+    final Widget statusTag =
+        (patient.accessStatus != null || !patient.isActive)
+            ? PatientSituationChip(patient, dense: true)
+            : (patient.isActive ? DaTag.ok(context, status) : DaTag(status));
     final psychologist = patient.responsiblePsychologistName?.trim() ?? '';
-    // "Sem acesso ao app" só cabe ao lado da psicóloga em telas largas.
-    final accessInBar = roomy &&
-        access != null &&
-        (width >= 1440 || accessStatus == PatientAccessStatus.active);
 
     final showPsychologist = roomy && psychologist.isNotEmpty;
     final name = Text(patient.fullName,
@@ -131,10 +130,6 @@ class DesktopPatientFile extends StatelessWidget {
         else
           Flexible(child: name),
         if (!m.tablet) ...[const SizedBox(width: 8), statusTag],
-        if (accessInBar) ...[
-          const SizedBox(width: 6),
-          DaTag(access),
-        ],
         if (showPsychologist)
           Flexible(
             child: Container(
@@ -189,15 +184,7 @@ class DesktopPatientFile extends StatelessWidget {
             vitals: vitals,
             vitalsKey: vitalsKey,
             extra: [
-              if (m.tablet || (!accessInBar && access != null))
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (m.tablet) statusTag,
-                    if (m.tablet && access != null) const SizedBox(width: 8),
-                    if (!accessInBar && access != null) DaTag(access),
-                  ],
-                ),
+              if (m.tablet) statusTag,
               if (!roomy && psychologist.isNotEmpty)
                 _Fact(
                   icon: Icons.psychology_outlined,

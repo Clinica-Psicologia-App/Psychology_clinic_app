@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/widgets/visibility_badge.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/widgets/app_header/app_header_scroll.dart';
@@ -329,6 +330,10 @@ class _InitialAssessmentContextPageState
           minLines: 1,
           maxLines: 3,
           decoration: _fieldDecoration(context, 'Comentário clínico'),
+        ),
+        const Padding(
+          padding: EdgeInsets.only(top: 6, left: 4),
+          child: VisibilityBadge(Visibilidade.soEquipe, compact: true),
         ),
       ],
     );

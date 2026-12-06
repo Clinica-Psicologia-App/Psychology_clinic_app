@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../shared/widgets/visibility_badge.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -480,11 +481,23 @@ class _ShareToggleState extends ConsumerState<_ShareToggle> {
         activeThumbColor: AppColors.purple,
         secondary: const Icon(Icons.visibility_outlined, color: AppColors.purple),
         title: const Text('Compartilhar perfil com o paciente'),
-        subtitle: Text(
+        isThreeLine: false,
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            VisibilityBadge(
+              Visibilidade.compartilhado(widget.shared),
+              key: const Key('personality_visibility_badge'),
+              compact: true,
+            ),
+            const SizedBox(height: 2),
+            Text(
           widget.shared
               ? 'Visível ao paciente (só as faixas, sem números nem sua síntese).'
               : 'Não visível ao paciente. Ative para liberar o perfil.',
           style: theme.textTheme.labelSmall?.copyWith(color: AppColors.textMuted),
+        ),
+          ],
         ),
       ),
     );

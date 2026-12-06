@@ -24,6 +24,7 @@ import '../domain/patient_data_completion.dart';
 import '../domain/patient_attention.dart';
 import '../providers/patients_providers.dart';
 import 'patient_highlights.dart';
+import '../providers/patient_situation_providers.dart';
 import 'patient_routes.dart';
 import 'widgets/desktop_patients_view.dart';
 import 'widgets/patient_list_tile.dart';
@@ -445,6 +446,7 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
               checkedInRecently: recentCheckins.contains(patient.id),
               dataCompletion: dataCompletionMap?[patient.id],
               showEmail: showEmail,
+              pendingInviteEmails: ref.watch(pendingInviteEmailsProvider),
               onQuickAction: _quickActionFor(context, patient, attention),
               menuItems: _menuActionsFor(context, patient, attention),
               onTap: () => _openPatient(context, patient),

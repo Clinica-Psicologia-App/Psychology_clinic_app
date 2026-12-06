@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,7 +29,7 @@ import 'package:terapia_esquema/features/initial_assessment/providers/initial_as
 import 'package:terapia_esquema/features/life_story/data/life_story_repository.dart';
 import 'package:terapia_esquema/features/profile/domain/profile_role.dart';
 import 'package:terapia_esquema/features/profile/domain/user_profile.dart';
-import 'package:terapia_esquema/shared/widgets/relationship_role_picker.dart';
+import 'package:terapia_esquema/features/genogram/presentation/widgets/relation_tree_picker.dart';
 
 import 'psychologist_desktop_fixtures.dart';
 
@@ -190,6 +191,15 @@ class _Api {
 }
 
 void main() {
+  // Fonte real do app: a árvore de vínculos tem rótulos de 12 px e a fonte de
+  // teste (largura fixa) os alarga.
+  setUpAll(() async {
+    for (final f in ['Poppins-Regular.ttf', 'Poppins-Bold.ttf']) {
+      await ui.loadFontFromList(File('assets/fonts/$f').readAsBytesSync(),
+          fontFamily: 'Poppins');
+    }
+  });
+
   late _Api api;
   late _FakeRepo repo;
 
@@ -725,7 +735,7 @@ void main() {
         p: person(_staffId, rel: 'Paciente', locked: true),
       );
       expect(find.byKey(const Key('genogram_self_relationship_notice')), findsOneWidget);
-      expect(find.byType(RelationshipRolePicker), findsNothing);
+      expect(find.byType(RelationTreePicker), findsNothing);
       await tapSave(tester);
       expect(repo.personUpdates.single.relationshipToPatient, 'Paciente');
       await drain(tester);
@@ -739,7 +749,7 @@ void main() {
         role: ProfileRole.patient,
         p: person(_patientProfileId),
       );
-      expect(find.byType(RelationshipRolePicker), findsOneWidget);
+      expect(find.byType(RelationTreePicker), findsOneWidget);
       await drain(tester);
     });
 

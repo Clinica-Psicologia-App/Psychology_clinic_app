@@ -10,7 +10,6 @@ import '../../../core/errors/error_mapper.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
-import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/status_chip.dart';
 import '../../patients/presentation/widgets/patient_context_header.dart';
@@ -21,7 +20,10 @@ import '../domain/genogram_person.dart';
 import '../domain/genogram_person_input.dart';
 import '../providers/genogram_providers.dart';
 import '../../../shared/widgets/brand_loading.dart';
-import '../../../shared/widgets/relationship_role_picker.dart';
+import 'widgets/relation_tree_picker.dart';
+import '../../../core/theme/app_animations.dart';
+import '../../patients/providers/patients_providers.dart';
+import '../../../shared/widgets/clay_card.dart';
 import '../../life_story/domain/life_story_enums.dart';
 
 class GenogramPersonFormPage extends ConsumerStatefulWidget {
@@ -226,232 +228,263 @@ class _GenogramPersonFormPageState
   }
 
   Widget _buildForm() {
-    final pageTitle =
-        widget.isEdit ? 'Editar pessoa' : 'Nova pessoa';
+    final pageTitle = widget.isEdit ? 'Editar pessoa' : 'Nova pessoa';
 
-    final formBody = MotionReveal(
-      child: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.xxl,
-          ),
+    final isStaff = widget.role != ProfileRole.patient;
+    final patientName = widget.patientId == null
+        ? null
+        : ref
+            .watch(patientDetailProvider(widget.patientId!))
+            .valueOrNull
+            ?.fullName;
+
+    // ── Topo: o que é a tela e quem vê esta pessoa ─────────────────────────
+    final top = <Widget>[
+      Text(
+        'Registre membros e figuras significativas para compor o mapa familiar.',
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              height: 1.45,
+            ),
+      ),
+      const SizedBox(height: 10),
+      if (isStaff)
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 6,
           children: [
-              AppPageHeader(
-                icon: Icons.person_outline,
-                titleInHeader: true,
-                title: widget.isEdit ? 'Editar pessoa' : 'Nova pessoa',
-                subtitle:
-                    'Registre membros e figuras significativas para compor o mapa familiar.',
-                metadata: [
-                  StatusChip(
-                    label: _isSensitive ? 'Sensível' : 'Visível',
-                    tone: _isSensitive
-                        ? AppStatusTone.warning
-                        : AppStatusTone.info,
-                    icon: _isSensitive
-                        ? Icons.lock_outline
-                        : Icons.visibility_outlined,
+            AnimatedSwitcher(
+              duration: AppAnimations.resolve(context, AppAnimations.standard),
+              child: VisibilityBadge(
+                _isSensitive ? Visibilidade.soEquipe : Visibilidade.pacienteVe,
+                key: ValueKey(_isSensitive),
+              ),
+            ),
+            Text(
+              _isSensitive
+                  ? 'Só você vê esta pessoa.'
+                  : 'A paciente vê esta pessoa no genograma dela.',
+              key: const Key('genogram_visibility_text'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
-                  if (_isDeceased)
-                    const StatusChip(
-                      label: 'Falecido',
-                      tone: AppStatusTone.neutral,
-                      icon: Icons.history_outlined,
-                    ),
-                ],
+            ),
+            if (_isDeceased)
+              const StatusChip(
+                label: 'Falecido',
+                tone: AppStatusTone.neutral,
+                icon: Icons.history_outlined,
               ),
-              if (_lockedByTeam) ...[
-                const SizedBox(height: AppSpacing.md),
-                const _TeamRowNotice(
-                  text:
-                      'Esta pessoa foi cadastrada pela equipe. Você pode ver, mas só a equipe pode alterar.',
+          ],
+        )
+      else
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            StatusChip(
+              label: _isSensitive ? 'Sensível' : 'Visível',
+              tone: _isSensitive ? AppStatusTone.warning : AppStatusTone.info,
+              icon:
+                  _isSensitive ? Icons.lock_outline : Icons.visibility_outlined,
+            ),
+            if (_isDeceased)
+              const StatusChip(
+                label: 'Falecido',
+                tone: AppStatusTone.neutral,
+                icon: Icons.history_outlined,
+              ),
+          ],
+        ),
+      if (_lockedByTeam) ...[
+        const SizedBox(height: AppSpacing.md),
+        const _TeamRowNotice(
+          text:
+              'Esta pessoa foi cadastrada pela equipe. Você pode ver, mas só a equipe pode alterar.',
+        ),
+      ],
+    ];
+
+    final quem = _FormSection(
+      icon: Icons.person_outline_rounded,
+      title: 'Quem é',
+      children: [
+        TextFormField(
+          controller: _fullNameController,
+          decoration: const InputDecoration(labelText: 'Nome completo *'),
+          textCapitalization: TextCapitalization.words,
+          validator: (v) =>
+              v == null || v.trim().isEmpty ? 'Informe o nome.' : null,
+        ),
+        DropdownButtonFormField<GenogramGender?>(
+          isExpanded: true,
+          initialValue: _gender,
+          decoration: const InputDecoration(labelText: 'Gênero'),
+          items: [
+            const DropdownMenuItem<GenogramGender?>(
+              value: null,
+              child: Text('Não informado'),
+            ),
+            ...GenogramGender.values.map(
+              (g) => DropdownMenuItem(value: g, child: Text(g.label)),
+            ),
+          ],
+          onChanged: (v) => setState(() => _gender = v),
+        ),
+      ],
+    );
+
+    final relacao = _FormSection(
+      icon: Icons.account_tree_outlined,
+      title: 'Relação com o paciente',
+      children: [
+        if (_selfRelationship != null)
+          Text(
+            'Esta pessoa é você; o parentesco não muda.',
+            key: const Key('genogram_self_relationship_notice'),
+            style: Theme.of(context).textTheme.bodySmall,
+          )
+        else
+          RelationTreePicker(
+            selected: _relationshipRole,
+            patientName: patientName,
+            onChanged: (r) => setState(() => _relationshipRole = r),
+          ),
+      ],
+    );
+
+    final saude = _FormSection(
+      icon: Icons.favorite_border_rounded,
+      title: 'Saúde',
+      children: [
+        DropdownButtonFormField<String?>(
+          isExpanded: true,
+          initialValue: _pregnancyLossType,
+          decoration: const InputDecoration(
+            labelText: 'Perda gestacional',
+            helperMaxLines: 2,
+            helperText:
+                'Substitui o símbolo padrão por um triângulo no genograma.',
+          ),
+          items: const [
+            DropdownMenuItem<String?>(value: null, child: Text('Nenhuma')),
+            DropdownMenuItem(
+                value: 'miscarriage', child: Text('Aborto espontâneo')),
+            DropdownMenuItem(value: 'stillbirth', child: Text('Natimorto')),
+            DropdownMenuItem(
+                value: 'abortion', child: Text('Interrupção voluntária')),
+          ],
+          onChanged: (v) => setState(() => _pregnancyLossType = v),
+        ),
+        DropdownButtonFormField<String?>(
+          isExpanded: true,
+          initialValue: _illnessType,
+          decoration: const InputDecoration(
+            labelText: 'Adoecimento / condição de saúde',
+            helperMaxLines: 2,
+            helperText:
+                'Preenche a metade inferior do símbolo com uma cor de destaque.',
+          ),
+          items: const [
+            DropdownMenuItem<String?>(
+                value: null, child: Text('Sem condição registrada')),
+            DropdownMenuItem(value: 'physical', child: Text('Doença física')),
+            DropdownMenuItem(value: 'mental', child: Text('Transtorno mental')),
+            DropdownMenuItem(value: 'both', child: Text('Física e mental')),
+          ],
+          onChanged: (v) => setState(() => _illnessType = v),
+        ),
+      ],
+    );
+
+    final ciclo = _FormSection(
+      icon: Icons.schedule_rounded,
+      title: 'Ciclo de vida',
+      subtitle:
+          'Anos aproximados já ajudam a organizar gerações e eventos familiares.',
+      children: [
+        TextFormField(
+          controller: _birthYearController,
+          decoration: const InputDecoration(labelText: 'Ano de nascimento'),
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          maxLength: 4,
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Falecido'),
+          value: _isDeceased,
+          onChanged: (v) => setState(() => _isDeceased = v),
+        ),
+        if (_isDeceased)
+          TextFormField(
+            controller: _deathYearController,
+            decoration: const InputDecoration(labelText: 'Ano de falecimento'),
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            maxLength: 4,
+          ),
+      ],
+    );
+
+    // Pessoa da equipe: a paciente nem vê o campo (e ele nunca é enviado).
+    final obs = _lockedByTeam
+        ? null
+        : _FormSection(
+            icon: Icons.notes_rounded,
+            title: 'Observações clínicas',
+            subtitle:
+                'Use notas e marcação sensível quando houver informação que exige cuidado na visualização.',
+            children: [
+              if (isStaff)
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: VisibilityBadge(Visibilidade.soEquipe),
                 ),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              const AppSectionHeader(
-                title: 'Identificação',
-                subtitle:
-                    'Informe nome, vínculo com o paciente e dados básicos da pessoa.',
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextFormField(
-                controller: _fullNameController,
-                decoration: const InputDecoration(
-                  labelText: 'Nome completo *',
-                ),
-                textCapitalization: TextCapitalization.words,
-                validator: (v) =>
-                    v == null || v.trim().isEmpty ? 'Informe o nome.' : null,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                'Relação com o paciente',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-              ),
-              const SizedBox(height: 8),
-              if (_selfRelationship != null)
+              if (_notesNotice != null)
                 Text(
-                  'Esta pessoa é você; o parentesco não muda.',
-                  key: const Key('genogram_self_relationship_notice'),
+                  _notesNotice!,
+                  key: const Key('genogram_notes_notice'),
                   style: Theme.of(context).textTheme.bodySmall,
-                )
-              else
-                RelationshipRolePicker(
-                  selected: _relationshipRole,
-                  onChanged: (r) => setState(() => _relationshipRole = r),
                 ),
-              const SizedBox(height: AppSpacing.md),
-              DropdownButtonFormField<GenogramGender?>(
-                initialValue: _gender,
-                decoration: const InputDecoration(labelText: 'Gênero'),
-                items: [
-                  const DropdownMenuItem<GenogramGender?>(
-                    value: null,
-                    child: Text('Não informado'),
-                  ),
-                  ...GenogramGender.values.map(
-                    (g) => DropdownMenuItem(
-                      value: g,
-                      child: Text(g.label),
-                    ),
-                  ),
-                ],
-                onChanged: (v) => setState(() => _gender = v),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              DropdownButtonFormField<String?>(
-                initialValue: _pregnancyLossType,
-                decoration: const InputDecoration(
-                  labelText: 'Perda gestacional',
-                  helperText:
-                      'Substitui o símbolo padrão por um triângulo no genograma.',
-                ),
-                items: const [
-                  DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text('Nenhuma'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'miscarriage',
-                    child: Text('Aborto espontâneo'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'stillbirth',
-                    child: Text('Natimorto'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'abortion',
-                    child: Text('Interrupção voluntária'),
-                  ),
-                ],
-                onChanged: (v) => setState(() => _pregnancyLossType = v),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              DropdownButtonFormField<String?>(
-                initialValue: _illnessType,
-                decoration: const InputDecoration(
-                  labelText: 'Adoecimento / condição de saúde',
-                  helperText:
-                      'Preenche a metade inferior do símbolo com uma cor de destaque.',
-                ),
-                items: const [
-                  DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text('Sem condição registrada'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'physical',
-                    child: Text('Doença física'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'mental',
-                    child: Text('Transtorno mental'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'both',
-                    child: Text('Física e mental'),
-                  ),
-                ],
-                onChanged: (v) => setState(() => _illnessType = v),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              const AppSectionHeader(
-                title: 'Ciclo de vida',
-                subtitle:
-                    'Anos aproximados já ajudam a organizar gerações e eventos familiares.',
-              ),
-              const SizedBox(height: AppSpacing.sm),
               TextFormField(
-                controller: _birthYearController,
+                controller: _notesController,
+                enabled: _notesEditable,
                 decoration: const InputDecoration(
-                  labelText: 'Ano de nascimento',
+                  labelText: 'Observações',
+                  alignLabelWithHint: true,
                 ),
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                maxLength: 4,
+                maxLines: 4,
               ),
-              const SizedBox(height: AppSpacing.xs),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Falecido'),
-                value: _isDeceased,
-                onChanged: (v) => setState(() => _isDeceased = v),
-              ),
-              if (_isDeceased) ...[
-                TextFormField(
-                  controller: _deathYearController,
-                  decoration: const InputDecoration(
-                    labelText: 'Ano de falecimento',
-                  ),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  maxLength: 4,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              // Pessoa da equipe: a paciente nem vê o campo (e ele nunca é enviado).
-              if (!_lockedByTeam) ...[
-                const AppSectionHeader(
-                  title: 'Observações clínicas',
-                  subtitle:
-                      'Use notas e marcação sensível quando houver informação que exige cuidado na visualização.',
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                if (_notesNotice != null) ...[
-                  Text(
-                    _notesNotice!,
-                    key: const Key('genogram_notes_notice'),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                ],
-                TextFormField(
-                  controller: _notesController,
-                  enabled: _notesEditable,
-                  decoration: const InputDecoration(
-                    labelText: 'Observações',
-                    alignLabelWithHint: true,
-                  ),
-                  maxLines: 4,
-                ),
-                if (widget.role != ProfileRole.patient)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 6, left: 4),
-                    child: VisibilityBadge(Visibilidade.soEquipe, compact: true),
-                  ),
-                const SizedBox(height: AppSpacing.xs),
-              ],
-              // Só a equipe marca conteúdo sensível (a paciente nem vê a opção).
-              if (widget.role != ProfileRole.patient)
-                SwitchListTile(
+            ],
+          );
+
+    // Só a equipe marca conteúdo sensível (a paciente nem vê a opção).
+    final sensivel = !isStaff
+        ? null
+        : Builder(builder: (context) {
+            final theme = Theme.of(context);
+            final color = Visibilidade.soEquipe.color(theme.brightness);
+            return ClayCard(
+              color: _isSensitive
+                  ? Color.alphaBlend(
+                      color.withValues(alpha: 0.10), theme.colorScheme.surface)
+                  : null,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                child: SwitchListTile(
                   contentPadding: EdgeInsets.zero,
+                  secondary: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(Icons.shield_outlined, size: 18, color: color),
+                  ),
                   title: const Text('Conteúdo sensível'),
                   subtitle: const Text(
                     'Oculta detalhes na visualização principal e exibe aviso antes do acesso.',
@@ -459,22 +492,116 @@ class _GenogramPersonFormPageState
                   value: _isSensitive,
                   onChanged: (v) => setState(() => _isSensitive = v),
                 ),
-              const SizedBox(height: AppSpacing.xl),
-              FilledButton(
-                onPressed: _saving || _lockedByTeam ? null : _save,
-                child: _saving
-                    ? const SizedBox(
-                        height: 22,
-                        width: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(widget.isEdit
-                        ? 'Salvar alterações'
-                        : 'Adicionar pessoa'),
               ),
-            ],
-          ),
+            );
+          });
+
+    final saveButton = FilledButton(
+      onPressed: _saving || _lockedByTeam ? null : _save,
+      child: _saving
+          ? const SizedBox(
+              height: 22,
+              width: 22,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Text(widget.isEdit ? 'Salvar alterações' : 'Adicionar pessoa'),
+    );
+
+    final formBody = MotionReveal(
+      child: Form(
+        key: _formKey,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final wide = box.maxWidth >= 900;
+            const pad = EdgeInsets.fromLTRB(
+                AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.lg);
+            const gap = SizedBox(height: 12);
+            final Widget content;
+            if (wide) {
+              content = Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1200),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 560,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ...top,
+                            const SizedBox(height: 12),
+                            relacao
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 20),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            quem,
+                            gap,
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: saude),
+                                const SizedBox(width: 12),
+                                Expanded(child: ciclo),
+                              ],
+                            ),
+                            if (obs != null) ...[gap, obs],
+                            if (sensivel != null) ...[gap, sensivel],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            } else {
+              content = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ...top,
+                  gap,
+                  quem,
+                  gap,
+                  relacao,
+                  gap,
+                  saude,
+                  gap,
+                  ciclo,
+                  if (obs != null) ...[gap, obs],
+                  if (sensivel != null) ...[gap, sensivel],
+                ],
+              );
+            }
+            return Column(
+              children: [
+                Expanded(
+                  child: ListView(padding: pad, children: [content]),
+                ),
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md, 8, AppSpacing.md, 12),
+                    child: Align(
+                      alignment:
+                          wide ? Alignment.centerRight : Alignment.center,
+                      child: SizedBox(
+                        width: wide ? 260 : double.infinity,
+                        child: saveButton,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
+      ),
     );
 
     if (widget.patientId != null) {
@@ -525,6 +652,75 @@ class _TeamRowNotice extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Seção do formulário: cartão com ícone e título. Uma frase curta diz o que
+/// fazer em cada uma.
+class _FormSection extends StatelessWidget {
+  const _FormSection({
+    required this.icon,
+    required this.title,
+    required this.children,
+    this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.primary;
+    return ClayCard(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(icon, size: 18, color: color),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(title,
+                            style: theme.textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w800)),
+                      ),
+                      if (subtitle != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(subtitle!,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  height: 1.4)),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            for (final c in children) ...[const SizedBox(height: 12), c],
+          ],
+        ),
       ),
     );
   }

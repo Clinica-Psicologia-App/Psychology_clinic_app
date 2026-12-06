@@ -14,10 +14,15 @@ import '../../daily_monitors/providers/daily_monitors_providers.dart';
 import '../../patients/presentation/widgets/patient_context_header.dart';
 import '../../profile/domain/profile_role.dart';
 import '../domain/check_in_diary_stats.dart';
+import '../domain/check_in_evolution.dart';
 import '../domain/patient_check_in.dart';
 import '../providers/patient_check_ins_providers.dart';
 import 'patient_check_in_routes.dart';
+import '../../../core/theme/app_breakpoints.dart';
+import 'widgets/check_in_day_content.dart';
 import 'widgets/check_in_diary_widgets.dart';
+import 'widgets/check_in_evolution_widgets.dart';
+import 'widgets/check_in_week_widgets.dart';
 
 class PatientCheckInsPage extends ConsumerWidget {
   const PatientCheckInsPage({super.key});
@@ -25,7 +30,6 @@ class PatientCheckInsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final listAsync = ref.watch(myPatientCheckInsProvider);
-    final todayAsync = ref.watch(todayCheckInProvider);
     final patientIdAsync = ref.watch(myPatientIdProvider);
 
     final body = AsyncStateBody<List<PatientCheckIn>>(
@@ -42,10 +46,11 @@ class PatientCheckInsPage extends ConsumerWidget {
           await ref.read(myPatientCheckInsProvider.notifier).refresh();
           ref.invalidate(todayCheckInProvider);
         },
-        child: _CheckInsList(
+        child: _PatientDiary(
           items: items,
           onWriteToday: () => _openCreate(context, ref),
-          onTap: (c) async {
+          onEditToday: (c) => _edit(context, ref, c),
+          onOpen: (c) async {
             await context.push(PatientCheckInRoutes.patientDetail(c.id));
             ref.read(myPatientCheckInsProvider.notifier).refresh();
             ref.invalidate(todayCheckInProvider);
@@ -70,23 +75,6 @@ class PatientCheckInsPage extends ConsumerWidget {
         body: Center(child: Text('Erro ao identificar paciente.')),
       ),
       data: (patientId) => AppCanopyScaffold(
-        // Sem check-in hoje, quem convida é a "página em branco" no topo do
-        // caderno — um FAB ao lado dela seria o mesmo pedido duas vezes.
-        floatingActionButton: todayAsync.valueOrNull == null
-            ? null
-            : FloatingActionButton.extended(
-                onPressed: () async {
-                  await context.push(
-                    PatientCheckInRoutes.patientEdit(
-                      todayAsync.requireValue!.id,
-                    ),
-                  );
-                  ref.read(myPatientCheckInsProvider.notifier).refresh();
-                  ref.invalidate(todayCheckInProvider);
-                },
-                icon: const Icon(Icons.edit),
-                label: const Text('Editar a página de hoje'),
-              ),
         body: AppHeaderScroll(
           header: PatientContextHeader(
             patientId: patientId,
@@ -99,6 +87,13 @@ class PatientCheckInsPage extends ConsumerWidget {
     );
   }
 
+  Future<void> _edit(
+      BuildContext context, WidgetRef ref, PatientCheckIn c) async {
+    await context.push(PatientCheckInRoutes.patientEdit(c.id));
+    ref.read(myPatientCheckInsProvider.notifier).refresh();
+    ref.invalidate(todayCheckInProvider);
+  }
+
   Future<void> _openCreate(BuildContext context, WidgetRef ref) async {
     final created =
         await context.push<bool>(PatientCheckInRoutes.patientCreate);
@@ -109,7 +104,176 @@ class PatientCheckInsPage extends ConsumerWidget {
   }
 }
 
-class StaffPatientCheckInsPage extends ConsumerWidget {
+/// Meu diário (paciente): capa com o humor de 14 dias, a semana em 7 cartões,
+/// a página do dia escolhido e as páginas anteriores.
+class _PatientDiary extends StatefulWidget {
+  const _PatientDiary({
+    required this.items,
+    required this.onWriteToday,
+    required this.onEditToday,
+    required this.onOpen,
+  });
+
+  final List<PatientCheckIn> items;
+  final VoidCallback onWriteToday;
+  final void Function(PatientCheckIn) onEditToday;
+  final void Function(PatientCheckIn) onOpen;
+
+  @override
+  State<_PatientDiary> createState() => _PatientDiaryState();
+}
+
+class _PatientDiaryState extends State<_PatientDiary> {
+  int _offset = 0;
+  DateTime? _selected;
+
+  DateTime get _today => dayOf(DateTime.now());
+
+  DateTime get _weekStart {
+    final base = weekStartOf(_today);
+    return DateTime(base.year, base.month, base.day + 7 * _offset);
+  }
+
+  PatientCheckIn? _checkInOn(DateTime day) {
+    PatientCheckIn? found;
+    for (final c in widget.items) {
+      if (dayOf(c.checkedInAt) == day &&
+          (found == null || c.checkedInAt.isAfter(found.checkedInAt))) {
+        found = c;
+      }
+    }
+    return found;
+  }
+
+  void _go(int delta) => setState(() {
+        _offset = (_offset + delta).clamp(-520, 0);
+        _selected = null; // volta ao dia padrão da semana
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final start = _weekStart;
+    final days = [
+      for (var i = 0; i < 7; i++) DateTime(start.year, start.month, start.day + i),
+    ];
+    final byDay = [for (final d in days) _checkInOn(d)];
+    // Dia aberto: o escolhido; senão hoje (semana atual) ou o último com
+    // página na semana.
+    var selected = _selected;
+    if (selected == null || !days.contains(selected)) {
+      selected = _offset == 0
+          ? _today
+          : days.lastWhere((d) => _checkInOn(d) != null, orElse: () => days.last);
+    }
+
+    final since = _today.subtract(const Duration(days: 13));
+    final stats = buildDiaryStats(widget.items);
+    final cover = CheckInDiaryCover(
+      stats: stats,
+      days: [
+        for (var i = 0; i < 14; i++)
+          DateTime(since.year, since.month, since.day + i),
+      ],
+      points: dailyPoints(widget.items, CheckInScale.mood, since, _today),
+    );
+
+    final week = <Widget>[
+      CheckInWeekHeader(
+        offset: _offset,
+        start: start,
+        onPrevious: () => _go(-1),
+        onNext: _offset == 0 ? null : () => _go(1),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      CheckInWeekStrip(
+        start: start,
+        byDay: byDay,
+        today: _today,
+        selected: selected,
+        onSelect: (d) => setState(() => _selected = d),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      CheckInDayPage(
+        day: selected,
+        checkIn: _checkInOn(selected),
+        isToday: selected == _today,
+        onOpen: () {
+          final c = _checkInOn(selected!);
+          if (c != null) widget.onOpen(c);
+        },
+        onEditToday: () {
+          final c = _checkInOn(_today);
+          if (c != null) widget.onEditToday(c);
+        },
+        onWriteToday: widget.onWriteToday,
+      ),
+    ];
+
+    // Páginas anteriores à semana mostrada, por mês.
+    final loc = MaterialLocalizations.of(context);
+    final older =
+        widget.items.where((c) => dayOf(c.checkedInAt).isBefore(start)).toList();
+    final previous = <Widget>[];
+    if (older.isNotEmpty) {
+      previous
+        ..add(const SizedBox(height: AppSpacing.lg))
+        ..add(Text('Páginas anteriores',
+            style: Theme.of(context)
+                .textTheme
+                .titleLarge
+                ?.copyWith(fontWeight: FontWeight.w800)))
+        ..add(const SizedBox(height: AppSpacing.sm));
+      String? month;
+      for (var i = 0; i < older.length; i++) {
+        final c = older[i];
+        final at = c.checkedInAt.toLocal();
+        final m = loc.formatMonthYear(at);
+        if (m != month) {
+          month = m;
+          previous.add(CheckInMonthDivider(label: m));
+        }
+        final lastOfMonth = i == older.length - 1 ||
+            loc.formatMonthYear(older[i + 1].checkedInAt.toLocal()) != m;
+        previous.add(CheckInDiaryEntry(
+          checkIn: c,
+          isToday: false,
+          isLast: lastOfMonth,
+          onTap: () => widget.onOpen(c),
+        ));
+      }
+    }
+
+    if (AppBreakpoints.isWide(context)) {
+      return Padding(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 420, child: SingleChildScrollView(child: cover)),
+            const SizedBox(width: AppSpacing.xl),
+            Expanded(
+              child: ListView(children: [...week, ...previous]),
+            ),
+          ],
+        ),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md, AppSpacing.md, AppSpacing.md, 88),
+      children: [
+        MotionStaggered(children: [
+          cover,
+          const SizedBox(height: AppSpacing.md),
+          ...week,
+          ...previous,
+        ]),
+      ],
+    );
+  }
+}
+
+class StaffPatientCheckInsPage extends ConsumerStatefulWidget {
   const StaffPatientCheckInsPage({
     super.key,
     required this.role,
@@ -120,98 +284,271 @@ class StaffPatientCheckInsPage extends ConsumerWidget {
   final String patientId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final ctx = StaffCheckInsContext(role: role, patientId: patientId);
-    final listAsync = ref.watch(staffPatientCheckInsProvider(ctx));
+  ConsumerState<StaffPatientCheckInsPage> createState() =>
+      _StaffPatientCheckInsPageState();
+}
+
+class _StaffPatientCheckInsPageState
+    extends ConsumerState<StaffPatientCheckInsPage> {
+  /// 0 = Evolução, 1 = Check-ins.
+  int _tab = 0;
+  EvolutionRange _range = EvolutionRange.month;
+
+  /// Dia marcado nos cinco gráficos.
+  DateTime? _day;
+
+  StaffCheckInsContext get _ctx => StaffCheckInsContext(
+      role: widget.role, patientId: widget.patientId);
+
+  void _openDay(PatientCheckIn c) => context.push(
+        PatientCheckInRoutes.staffDetail(
+          role: widget.role,
+          patientId: widget.patientId,
+          checkInId: c.id,
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final listAsync = ref.watch(staffPatientCheckInsProvider(_ctx));
 
     return AppCanopyScaffold(
       body: AppHeaderScroll(
         header: PatientContextHeader(
-          patientId: patientId,
+          patientId: widget.patientId,
           pageTitle: 'Check-ins',
-          role: role,
+          role: widget.role,
         ),
         body: AsyncStateBody<List<PatientCheckIn>>(
           asyncValue: listAsync,
-          onRetry: () => ref.invalidate(staffPatientCheckInsProvider(ctx)),
+          onRetry: () => ref.invalidate(staffPatientCheckInsProvider(_ctx)),
           emptyMessage: 'Nenhum check-in registrado pelo paciente.',
           emptyIcon: Icons.menu_book_outlined,
           dataBuilder: (items) => RefreshIndicator(
             onRefresh: () async {
-              ref.invalidate(staffPatientCheckInsProvider(ctx));
-              await ref.read(staffPatientCheckInsProvider(ctx).future);
+              ref.invalidate(staffPatientCheckInsProvider(_ctx));
+              await ref.read(staffPatientCheckInsProvider(_ctx).future);
             },
-            child: _CheckInsList(
-              items: items,
-              readOnly: true,
-              onTap: (c) => context.push(
-                PatientCheckInRoutes.staffDetail(
-                  role: role,
-                  patientId: patientId,
-                  checkInId: c.id,
-                ),
-              ),
-            ),
+            child: _body(context, items),
           ),
         ),
       ),
     );
   }
+
+  Widget _tabs() => CheckInSegmented<int>(
+        filled: true,
+        selected: _tab,
+        options: const [(0, 'Evolução'), (1, 'Check-ins')],
+        onChanged: (v) => setState(() => _tab = v),
+      );
+
+  Widget _ranges() => CheckInSegmented<EvolutionRange>(
+        selected: _range,
+        options: [for (final r in EvolutionRange.values) (r, r.label)],
+        onChanged: (v) => setState(() => _range = v),
+      );
+
+  Widget _body(BuildContext context, List<PatientCheckIn> items) {
+    if (_tab == 1) {
+      final list = _CheckInsList(
+        items: items,
+        header: _tabs(),
+        onTap: _openDay,
+      );
+      return AppBreakpoints.isWide(context)
+          ? Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 880),
+                child: list,
+              ),
+            )
+          : list;
+    }
+    final evolution = buildEvolution(items, _range);
+    int? selected;
+    if (_day != null) {
+      final i = evolution.days.indexWhere((d) => d == _day);
+      if (i >= 0 && evolution.byDay[i] != null) selected = i;
+    }
+    final wide = AppBreakpoints.isWide(context);
+    final charts = <Widget>[
+      for (final s in CheckInScale.values)
+        EvolutionChartCard(
+          evolution: evolution,
+          scale: s,
+          selected: selected,
+          onSelect: (i) => setState(() => _day = evolution.days[i]),
+        ),
+    ];
+    final freq = [
+      if (evolution.emotions.isNotEmpty || evolution.modes.isNotEmpty)
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FrequencyCard(
+                compact: true,
+                title: 'Emoções mais frequentes',
+                items: evolution.emotions,
+                color: const Color(0xFF00B2A9),
+              ),
+              FrequencyCard(
+                compact: true,
+                title: 'Modos mais frequentes',
+                items: evolution.modes,
+                color: const Color(0xFF7C5CF6),
+              ),
+            ],
+          ),
+        ),
+    ];
+
+    if (wide) {
+      final panelCheckIn = selected != null
+          ? evolution.byDay[selected]
+          : evolution.byDay.whereType<PatientCheckIn>().lastOrNull;
+      return Padding(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: ListView(
+                children: [
+                  Wrap(
+                    spacing: AppSpacing.md,
+                    runSpacing: AppSpacing.sm,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(width: 280, child: _tabs()),
+                      SizedBox(width: 300, child: _ranges()),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  EvolutionSummary(evolution: evolution),
+                  const SizedBox(height: AppSpacing.md),
+                  LayoutBuilder(builder: (context, c) {
+                    final cols = c.maxWidth >= 900 ? 3 : 2;
+                    final w = (c.maxWidth - (cols - 1) * 12) / cols;
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        for (final card in [...charts, ...freq])
+                          SizedBox(width: w, child: card),
+                      ],
+                    );
+                  }),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xl),
+            SizedBox(
+              width: 380,
+              child: panelCheckIn == null
+                  ? const SizedBox.shrink()
+                  : SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          CheckInDayContent(checkIn: panelCheckIn, all: items),
+                          const SizedBox(height: AppSpacing.md),
+                          OutlinedButton(
+                            onPressed: () => _openDay(panelCheckIn),
+                            style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(48)),
+                            child: const Text('Abrir o dia'),
+                          ),
+                        ],
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final selectedCheckIn = selected == null ? null : evolution.byDay[selected];
+    return Stack(
+      children: [
+        ListView(
+          padding: EdgeInsets.fromLTRB(
+              AppSpacing.md, AppSpacing.md, AppSpacing.md,
+              selectedCheckIn == null ? AppSpacing.xxl : 150),
+          children: [
+            _tabs(),
+            const SizedBox(height: AppSpacing.md),
+            _ranges(),
+            const SizedBox(height: AppSpacing.md),
+            EvolutionSummary(evolution: evolution),
+            const SizedBox(height: AppSpacing.md),
+            for (final c in [...charts, ...freq]) ...[
+              c,
+              const SizedBox(height: AppSpacing.md),
+            ],
+          ],
+        ),
+        if (selectedCheckIn != null)
+          Positioned(
+            left: AppSpacing.md,
+            right: AppSpacing.md,
+            bottom: AppSpacing.md,
+            child: SelectedDayCard(
+              checkIn: selectedCheckIn,
+              onOpen: () => _openDay(selectedCheckIn),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
-/// O caderno: capa (só do paciente), página de hoje e as páginas anteriores
-/// agrupadas por mês, costuradas por um fio vertical.
+/// O caderno da psicóloga: o "Diário do paciente" e as páginas por mês,
+/// costuradas por um fio vertical, com os dias sem check-in entre elas.
 class _CheckInsList extends StatelessWidget {
   const _CheckInsList({
     required this.items,
     required this.onTap,
-    this.readOnly = false,
-    this.onWriteToday,
+    this.header,
   });
 
   final List<PatientCheckIn> items;
   final void Function(PatientCheckIn checkIn) onTap;
 
-  /// Visão do psicólogo: sem capa motivacional, sem convite de hoje.
-  final bool readOnly;
-
-  final VoidCallback? onWriteToday;
+  /// Acima do caderno (abas da visão da psicóloga).
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
     final loc = MaterialLocalizations.of(context);
     final hasToday = items.any((c) => c.isToday);
-    final onWrite = onWriteToday;
 
-    final blocks = <Widget>[];
-
-    if (!readOnly) {
-      blocks.add(CheckInDiaryCover(stats: buildDiaryStats(items)));
-      blocks.add(const SizedBox(height: AppSpacing.md));
-      if (!hasToday && onWrite != null) {
-        blocks.add(CheckInBlankPage(onWrite: onWrite));
-        blocks.add(const SizedBox(height: AppSpacing.md));
-      }
-    } else {
-      blocks.add(
-        AppPageHeader(
-          title: 'Diário do paciente',
-          subtitle: 'Registros compartilhados pelo paciente ao longo do '
-              'processo terapêutico, organizados do mais recente para o mais '
-              'antigo.',
-          icon: Icons.menu_book_outlined,
-          metadata: [
-            if (hasToday) const Chip(label: Text('Escreveu hoje')),
-            Chip(
-              label: Text(
-                items.length == 1 ? '1 registro' : '${items.length} registros',
-              ),
+    final blocks = <Widget>[
+      if (header != null) ...[header!, const SizedBox(height: AppSpacing.md)],
+      AppPageHeader(
+        title: 'Diário do paciente',
+        subtitle: 'Registros compartilhados pelo paciente ao longo do '
+            'processo terapêutico, organizados do mais recente para o mais '
+            'antigo.',
+        icon: Icons.menu_book_outlined,
+        metadata: [
+          if (hasToday) const Chip(label: Text('Escreveu hoje')),
+          Chip(
+            label: Text(
+              items.length == 1 ? '1 registro' : '${items.length} registros',
             ),
-          ],
-        ),
-      );
-      blocks.add(const SizedBox(height: AppSpacing.lg));
-    }
+          ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.lg),
+    ];
 
     // Capítulos por mês. `items` já vem do mais recente para o mais antigo.
     String? currentMonth;
@@ -231,10 +568,15 @@ class _CheckInsList extends StatelessWidget {
           isToday: c.isToday,
           // O fio para no fim de cada capítulo, senão atravessa o divisor.
           isLast: nextIsNewMonth,
-          showScores: !readOnly,
+          showScores: true,
           onTap: () => onTap(c),
         ),
       );
+      if (i < items.length - 1) {
+        final gap =
+            daysWithoutBetween(c.checkedInAt, items[i + 1].checkedInAt);
+        if (gap > 0) blocks.add(CheckInGapNote(days: gap));
+      }
     }
 
     return ListView(

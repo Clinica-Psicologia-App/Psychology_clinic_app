@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/check_in_diary_stats.dart';
+import '../../domain/check_in_evolution.dart';
 import '../../domain/patient_check_in.dart';
+import 'check_in_evolution_widgets.dart' show scaleColor;
 import 'mood_face.dart';
 
 const _weekdayAbbr = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
@@ -14,9 +16,20 @@ const _weekdayAbbr = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
 // ─────────────────────────────────────────────────────────────────────────────
 
 class CheckInDiaryCover extends StatelessWidget {
-  const CheckInDiaryCover({super.key, required this.stats});
+  const CheckInDiaryCover({
+    super.key,
+    required this.stats,
+    this.days,
+    this.points,
+  });
 
   final CheckInDiaryStats stats;
+
+  /// Os últimos 14 dias e o humor de cada um (média do dia; nulo = sem
+  /// check-in). Quando vêm, o fio vira o gráfico de 14 dias com os dias em
+  /// branco marcados.
+  final List<DateTime>? days;
+  final List<double?>? points;
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +92,10 @@ class CheckInDiaryCover extends StatelessWidget {
               color: Colors.white.withValues(alpha: 0.75),
             ),
           ),
-          if (stats.hasSeries) ...[
+          if (points != null && days != null && points!.any((p) => p != null)) ...[
+            const SizedBox(height: 16),
+            _MoodChart14(days: days!, points: points!),
+          ] else if (points == null && stats.hasSeries) ...[
             const SizedBox(height: 16),
             _MoodThread(stats: stats),
           ],
@@ -185,6 +201,182 @@ class _MoodThread extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Seu humor — últimos 14 dias": um ponto por dia, faixas nos dias sem
+/// check-in e o último dia com o valor em destaque.
+class _MoodChart14 extends StatelessWidget {
+  const _MoodChart14({required this.days, required this.points});
+
+  final List<DateTime> days;
+  final List<double?> points;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = DefaultTextStyle.of(context).style;
+    final last = points.lastIndexWhere((p) => p != null);
+    final lastValue = last < 0 ? null : points[last]!;
+    return Semantics(
+      label: 'Seu humor nos últimos 14 dias'
+          '${lastValue == null ? '' : ', último registro ${oneDecimal(lastValue)}'}',
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  'SEU HUMOR',
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1,
+                    color: Colors.white.withValues(alpha: 0.6),
+                  ),
+                ),
+                const Spacer(),
+                const Text(
+                  'últimos 14 dias',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF7FFFD4),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 92,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: _Mood14Painter(
+                  days: days,
+                  points: points,
+                  labelStyle: base.copyWith(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white.withValues(alpha: 0.7),
+                  ),
+                  badgeStyle: base.copyWith(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: const Color(0xFF0E5C63),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Mood14Painter extends CustomPainter {
+  _Mood14Painter({
+    required this.days,
+    required this.points,
+    required this.labelStyle,
+    required this.badgeStyle,
+  });
+
+  final List<DateTime> days;
+  final List<double?> points;
+  final TextStyle labelStyle;
+  final TextStyle badgeStyle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final n = points.length;
+    if (n == 0) return;
+    const top = 20.0;
+    const bottom = 18.0;
+    final h = size.height - top - bottom;
+    final step = size.width / n;
+    double x(int i) => (i + 0.5) * step;
+    double y(double v) => top + (1 - v / 10) * h;
+
+    // Dias sem check-in.
+    final band = Paint()..color = Colors.white.withValues(alpha: 0.10);
+    for (var i = 0; i < n; i++) {
+      if (points[i] == null) {
+        canvas.drawRect(
+          Rect.fromLTWH(i * step + 1, 2, step - 2, size.height - bottom - 2),
+          band,
+        );
+      }
+    }
+    final grid = Paint()
+      ..color = Colors.white.withValues(alpha: 0.14)
+      ..strokeWidth = 1;
+    for (final v in const [0.0, 5.0, 10.0]) {
+      canvas.drawLine(Offset(0, y(v)), Offset(size.width, y(v)), grid);
+    }
+
+    final line = Paint()
+      ..color = const Color(0xFF7FFFD4)
+      ..strokeWidth = 2.2
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < n - 1; i++) {
+      final a = points[i];
+      final b = points[i + 1];
+      if (a != null && b != null) {
+        canvas.drawLine(Offset(x(i), y(a)), Offset(x(i + 1), y(b)), line);
+      }
+    }
+    final dot = Paint()..color = const Color(0xFF7FFFD4);
+    final last = points.lastIndexWhere((p) => p != null);
+    for (var i = 0; i < n; i++) {
+      final v = points[i];
+      if (v != null && i != last) canvas.drawCircle(Offset(x(i), y(v)), 3.4, dot);
+    }
+    if (last >= 0) {
+      final v = points[last]!;
+      canvas.drawCircle(Offset(x(last), y(v)), 8, Paint()..color = const Color(0xFF7FFFD4));
+      canvas.drawCircle(
+        Offset(x(last), y(v)),
+        8,
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.9)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+      final text = v == v.roundToDouble() ? '${v.round()}' : oneDecimal(v);
+      final tp = TextPainter(
+        text: TextSpan(text: text, style: badgeStyle),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final bw = tp.width + 12;
+      final bx = (x(last) - bw / 2).clamp(0.0, size.width - bw);
+      final by = (y(v) - 12 - 20).clamp(0.0, size.height);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(bx, by, bw, 20), const Radius.circular(7)),
+        Paint()..color = Colors.white,
+      );
+      tp.paint(canvas, Offset(bx + 6, by + (20 - tp.height) / 2));
+    }
+
+    // Número do dia, de dois em dois.
+    for (var i = 0; i < n; i += 2) {
+      final tp = TextPainter(
+        text: TextSpan(text: '${days[i].day}', style: labelStyle),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(x(i) - tp.width / 2, size.height - tp.height - 1));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Mood14Painter old) =>
+      old.points != points || old.days != days || old.labelStyle != labelStyle;
 }
 
 class _MoodThreadPainter extends CustomPainter {
@@ -435,7 +627,7 @@ class CheckInDiaryEntry extends StatelessWidget {
     final at = checkIn.checkedInAt.toLocal();
     final mood = checkIn.moodScore;
     final tone =
-        mood == null ? theme.colorScheme.outline : MoodFace.toneFor(mood);
+        mood == null ? theme.colorScheme.outline : scaleColor(CheckInScale.mood);
     final notes = checkIn.notes?.trim() ?? '';
 
     return IntrinsicHeight(
@@ -523,33 +715,24 @@ class CheckInDiaryEntry extends StatelessWidget {
                               const SizedBox(width: 6),
                               const _TodayTag(),
                             ],
-                            const Spacer(),
-                            if (showScores) ...[
-                              _MiniScore(
-                                label: 'Hum',
-                                value: checkIn.moodScore,
-                              ),
-                              _MiniScore(
-                                label: 'Ans',
-                                value: checkIn.anxietyScore,
-                                inverse: true,
-                              ),
-                              _MiniScore(
-                                label: 'Ene',
-                                value: checkIn.energyScore,
-                              ),
-                              _MiniScore(
-                                label: 'Son',
-                                value: checkIn.sleepScore,
-                              ),
-                              _MiniScore(
-                                label: 'Est',
-                                value: checkIn.stressScore,
-                                inverse: true,
-                              ),
-                            ],
                           ],
                         ),
+                        if (showScores) ...[
+                          const SizedBox(height: 8),
+                          // As cinco notas numa linha própria; quebram se a
+                          // tela for estreita ou a letra grande.
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            runSpacing: 4,
+                            children: [
+                              CheckInMiniScore(scale: CheckInScale.mood, value: checkIn.moodScore),
+                              CheckInMiniScore(scale: CheckInScale.anxiety, value: checkIn.anxietyScore),
+                              CheckInMiniScore(scale: CheckInScale.energy, value: checkIn.energyScore),
+                              CheckInMiniScore(scale: CheckInScale.sleep, value: checkIn.sleepScore),
+                              CheckInMiniScore(scale: CheckInScale.stress, value: checkIn.stressScore),
+                            ],
+                          ),
+                        ],
                         if (notes.isNotEmpty) ...[
                           const SizedBox(height: 10),
                           // Filete de citação: como é borda, acompanha sozinho
@@ -617,31 +800,19 @@ class _TodayTag extends StatelessWidget {
 }
 
 /// Nota de margem: o número pequeno, colorido pela valência da dimensão.
-class _MiniScore extends StatelessWidget {
-  const _MiniScore({
-    required this.label,
-    required this.value,
-    this.inverse = false,
-  });
+class CheckInMiniScore extends StatelessWidget {
+  const CheckInMiniScore({super.key, required this.scale, required this.value});
 
-  final String label;
+  final CheckInScale scale;
   final int? value;
-
-  /// Dimensões em que nota alta é ruim (ansiedade, problemas).
-  final bool inverse;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final v = value;
     if (v == null) return const SizedBox.shrink();
-
-    final goodness = inverse ? 1 - v / 10 : v / 10;
-    final tone = goodness >= 0.66
-        ? AppColors.success
-        : goodness >= 0.33
-            ? AppColors.warning
-            : AppColors.error;
+    // A cor é da escala (a mesma dos gráficos), não do valor.
+    final color = scaleColor(scale);
 
     return Padding(
       padding: const EdgeInsets.only(left: 5),
@@ -653,7 +824,7 @@ class _MiniScore extends StatelessWidget {
             height: 22,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: tone.withValues(alpha: 0.13),
+              color: color.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(7),
             ),
             child: Text(
@@ -661,13 +832,26 @@ class _MiniScore extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w800,
-                color: tone,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          SizedBox(
+            width: 26,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: LinearProgressIndicator(
+                value: (v / 10).clamp(0.0, 1.0),
+                minHeight: 3,
+                backgroundColor: color.withValues(alpha: 0.18),
+                color: color,
               ),
             ),
           ),
           const SizedBox(height: 2),
           Text(
-            label,
+            scale.short,
             style: theme.textTheme.labelSmall?.copyWith(
               fontSize: 8,
               fontWeight: FontWeight.w600,

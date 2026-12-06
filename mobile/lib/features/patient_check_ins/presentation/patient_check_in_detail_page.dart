@@ -13,6 +13,10 @@ import '../../patients/presentation/widgets/patient_context_header.dart';
 import '../../profile/domain/profile_role.dart';
 import '../providers/patient_check_ins_providers.dart';
 import 'patient_check_in_routes.dart';
+import '../domain/check_in_evolution.dart';
+import '../domain/patient_check_in.dart';
+import 'widgets/check_in_day_content.dart';
+import 'widgets/check_in_evolution_widgets.dart';
 import 'widgets/patient_check_in_widgets.dart';
 import '../../../shared/widgets/brand_loading.dart';
 
@@ -33,6 +37,10 @@ class PatientCheckInDetailPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!_isPatient && patientId != null) {
+      return _StaffDetail(
+          role: role, patientId: patientId!, checkInId: checkInId);
+    }
     final checkInAsync = ref.watch(patientCheckInDetailProvider(checkInId));
     final patientIdAsync = ref.watch(myPatientIdProvider);
 
@@ -176,6 +184,103 @@ class PatientCheckInDetailPage extends ConsumerWidget {
       title: 'Check-in',
       accent: AppColors.turquoise,
       body: body,
+    );
+  }
+}
+
+/// Página do dia na visão da psicóloga: cabeçalho com o nome do paciente,
+/// anterior/seguinte e o dia com as médias do período.
+class _StaffDetail extends ConsumerWidget {
+  const _StaffDetail({
+    required this.role,
+    required this.patientId,
+    required this.checkInId,
+  });
+
+  final ProfileRole role;
+  final String patientId;
+  final String checkInId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final checkInAsync = ref.watch(patientCheckInDetailProvider(checkInId));
+    final ctx = StaffCheckInsContext(role: role, patientId: patientId);
+    final all = ref.watch(staffPatientCheckInsProvider(ctx)).valueOrNull ??
+        const [];
+    final checkIn = checkInAsync.valueOrNull;
+    final title = checkIn == null
+        ? 'Check-in'
+        : 'Check-in · ${shortDayLabel(checkIn.checkedInAt)}';
+
+    final body = checkInAsync.when(
+      loading: () => const BrandLoader(),
+      error: (_, __) => Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Erro ao carregar check-in.'),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () =>
+                  ref.invalidate(patientCheckInDetailProvider(checkInId)),
+              child: const Text('Tentar novamente'),
+            ),
+          ],
+        ),
+      ),
+      data: (c) {
+        if (c == null) {
+          return const Center(child: Text('Check-in não encontrado.'));
+        }
+        final n = neighborsOf(all, c.id);
+        void go(PatientCheckIn? target) {
+          if (target == null) return;
+          context.pushReplacement(PatientCheckInRoutes.staffDetail(
+              role: role, patientId: patientId, checkInId: target.id));
+        }
+
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: MotionReveal(
+              child: ListView(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                children: [
+                  Row(
+                    children: [
+                      CheckInNeighborButton(
+                        checkIn: n.previous,
+                        next: false,
+                        onTap: () => go(n.previous),
+                      ),
+                      const Spacer(),
+                      CheckInNeighborButton(
+                        checkIn: n.next,
+                        next: true,
+                        onTap: () => go(n.next),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  CheckInDayContent(checkIn: c, all: all, footnote: true),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    return AppCanopyScaffold(
+      body: AppHeaderScroll(
+        header: PatientContextHeader(
+          patientId: patientId,
+          pageTitle: title,
+          role: role,
+        ),
+        body: body,
+      ),
     );
   }
 }

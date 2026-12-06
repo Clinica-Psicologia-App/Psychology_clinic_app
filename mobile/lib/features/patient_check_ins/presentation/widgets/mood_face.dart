@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_colors.dart';
+import '../../domain/check_in_evolution.dart';
+import 'check_in_evolution_widgets.dart' show scaleColor;
 
 /// Rosto do humor com a boca calculada a partir da nota: em vez de cinco
 /// desenhos fixos, a curva varia de 0 a 10, então um 6 e um 7 se distinguem.
@@ -18,14 +19,9 @@ class MoodFace extends StatelessWidget {
   final int score;
   final double size;
 
-  /// Quando nulo, usa a cor da valência (vermelho / âmbar / verde).
+  /// Quando nulo, usa a cor da escala de humor (a mesma dos gráficos): a
+  /// expressão da carinha varia com a nota, a cor não.
   final Color? color;
-
-  static Color toneFor(int score) => score >= 7
-      ? AppColors.success
-      : score >= 4
-          ? AppColors.warning
-          : AppColors.error;
 
   /// Palavra que acompanha a nota, para leitor de tela e legendas.
   static String labelFor(int score) => switch (score.clamp(0, 10)) {
@@ -43,7 +39,7 @@ class MoodFace extends StatelessWidget {
       label: 'Humor ${labelFor(v)}, $v de 10',
       child: CustomPaint(
         size: Size.square(size),
-        painter: _MoodFacePainter(score: v, color: color ?? toneFor(v)),
+        painter: _MoodFacePainter(score: v, color: color ?? scaleColor(CheckInScale.mood)),
       ),
     );
   }

@@ -2,8 +2,10 @@
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../domain/check_in_evolution.dart';
 import '../../domain/check_in_mode.dart';
 import '../../domain/patient_check_in.dart';
+import 'check_in_evolution_widgets.dart' show scaleColor;
 
 class ScoreSliderField extends StatelessWidget {
   const ScoreSliderField({
@@ -74,9 +76,19 @@ class ScoreSliderField extends StatelessWidget {
 }
 
 class CheckInScoresSummary extends StatelessWidget {
-  const CheckInScoresSummary({super.key, required this.checkIn});
+  const CheckInScoresSummary({
+    super.key,
+    required this.checkIn,
+    this.averages,
+    this.averageLabel = 'média do período',
+  });
 
   final PatientCheckIn checkIn;
+
+  /// Média do período por escala (lado da psicóloga): aparece sob o rótulo,
+  /// com a diferença do dia, e como marca na barra.
+  final Map<CheckInScale, double?>? averages;
+  final String averageLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -84,6 +96,9 @@ class CheckInScoresSummary extends StatelessWidget {
       children: [
         if (checkIn.moodScore != null)
           _ScoreRow(
+            scale: CheckInScale.mood,
+            average: averages?[CheckInScale.mood],
+            averageLabel: averageLabel,
             label: 'Humor',
             value: checkIn.moodScore!,
             positiveHigh: true,
@@ -92,6 +107,9 @@ class CheckInScoresSummary extends StatelessWidget {
           ),
         if (checkIn.anxietyScore != null)
           _ScoreRow(
+            scale: CheckInScale.anxiety,
+            average: averages?[CheckInScale.anxiety],
+            averageLabel: averageLabel,
             label: 'Ansiedade',
             value: checkIn.anxietyScore!,
             positiveHigh: false,
@@ -100,6 +118,9 @@ class CheckInScoresSummary extends StatelessWidget {
           ),
         if (checkIn.energyScore != null)
           _ScoreRow(
+            scale: CheckInScale.energy,
+            average: averages?[CheckInScale.energy],
+            averageLabel: averageLabel,
             label: 'Energia',
             value: checkIn.energyScore!,
             positiveHigh: true,
@@ -108,6 +129,9 @@ class CheckInScoresSummary extends StatelessWidget {
           ),
         if (checkIn.sleepScore != null)
           _ScoreRow(
+            scale: CheckInScale.sleep,
+            average: averages?[CheckInScale.sleep],
+            averageLabel: averageLabel,
             label: 'Sono',
             value: checkIn.sleepScore!,
             positiveHigh: true,
@@ -116,6 +140,9 @@ class CheckInScoresSummary extends StatelessWidget {
           ),
         if (checkIn.stressScore != null)
           _ScoreRow(
+            scale: CheckInScale.stress,
+            average: averages?[CheckInScale.stress],
+            averageLabel: averageLabel,
             label: 'Estresse',
             value: checkIn.stressScore!,
             positiveHigh: false,
@@ -281,6 +308,9 @@ class CheckInModesCard extends StatelessWidget {
 /// palavra + mini-barra e o valor. A cor segue a valência da dimensão.
 class _ScoreRow extends StatelessWidget {
   const _ScoreRow({
+    required this.scale,
+    this.average,
+    this.averageLabel = 'média do período',
     required this.label,
     required this.value,
     required this.positiveHigh,
@@ -288,6 +318,9 @@ class _ScoreRow extends StatelessWidget {
     required this.labels,
   });
 
+  final CheckInScale scale;
+  final double? average;
+  final String averageLabel;
   final String label;
   final int value;
   final bool positiveHigh;
@@ -297,12 +330,8 @@ class _ScoreRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final goodness = positiveHigh ? value / 10 : 1 - value / 10;
-    final tone = goodness >= 0.66
-        ? AppColors.success
-        : goodness >= 0.33
-            ? AppColors.warning
-            : AppColors.error;
+    // Cor da escala (a mesma dos gráficos); o rótulo por faixa fica neutro.
+    final tone = scaleColor(scale);
     final idx =
         ((value / 10) * (faces.length - 1)).round().clamp(0, faces.length - 1);
     final word = labels[value] ?? '$value';
@@ -342,19 +371,62 @@ class _ScoreRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
-                    color: tone,
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
+                if (average != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text.rich(
+                      TextSpan(
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        children: [
+                          TextSpan(text: '$averageLabel: '),
+                          TextSpan(
+                            text: oneDecimal(average!),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                          TextSpan(text: ' (${_signed(value - average!)})'),
+                        ],
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 5),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: LinearProgressIndicator(
-                    value: (value / 10).clamp(0.0, 1.0),
-                    minHeight: 5,
-                    backgroundColor: tone.withValues(alpha: 0.15),
-                    color: tone,
-                  ),
-                ),
+                LayoutBuilder(builder: (context, c) {
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: (value / 10).clamp(0.0, 1.0),
+                          minHeight: 5,
+                          backgroundColor: tone.withValues(alpha: 0.15),
+                          color: tone,
+                        ),
+                      ),
+                      if (average != null)
+                        Positioned(
+                          left: (average! / 10).clamp(0.0, 1.0) * c.maxWidth - 1,
+                          top: -4,
+                          child: Container(
+                            width: 3,
+                            height: 13,
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.onSurface,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                }),
               ],
             ),
           ),
@@ -370,4 +442,10 @@ class _ScoreRow extends StatelessWidget {
       ),
     );
   }
+}
+
+String _signed(double v) {
+  final r = double.parse(v.toStringAsFixed(1));
+  if (r == 0) return '0,0';
+  return '${r > 0 ? '+' : '−'}${oneDecimal(r.abs())}';
 }

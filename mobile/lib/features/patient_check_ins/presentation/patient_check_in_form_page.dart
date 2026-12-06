@@ -7,10 +7,13 @@ import '../../../core/errors/error_mapper.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
+import '../../../core/theme/app_animations.dart';
+import '../domain/check_in_evolution.dart';
 import '../domain/check_in_mode.dart';
 import '../domain/patient_check_in.dart';
 import '../domain/patient_check_in_input.dart';
 import '../providers/patient_check_ins_providers.dart';
+import 'widgets/check_in_evolution_widgets.dart' show scaleColor;
 import '../../../shared/widgets/brand_loading.dart';
 
 class PatientCheckInFormPage extends ConsumerStatefulWidget {
@@ -41,9 +44,14 @@ class _PatientCheckInFormPageState
   bool _saving = false;
   bool _loaded = false;
 
-  /// Passos: 0=humor, 1=ansiedade, 2=energia, 3=sono, 4=estresse, 5=modos, 6=notas
+  /// Passos: 0=humor, 1=ansiedade, 2=energia, 3=sono, 4=estresse, 5=modos,
+  /// 6=notas, 7=revisão ("Confira antes de registrar").
   int _step = 0;
-  static const int _kTotalSteps = 7;
+  static const int _kTotalSteps = 8;
+  static const int _kReviewStep = 7;
+
+  /// Veio de um lápis da revisão: ao concluir o ajuste, volta para ela.
+  bool _fromReview = false;
 
   @override
   void dispose() {
@@ -274,7 +282,7 @@ class _PatientCheckInFormPageState
             Padding(
               padding: const EdgeInsets.fromLTRB(
                   AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
-              child: _ProgressDots(count: _kTotalSteps, index: _step),
+              child: _ProgressSegments(count: _kTotalSteps, index: _step),
             ),
             Expanded(
               child: AnimatedSwitcher(
@@ -348,8 +356,10 @@ class _PatientCheckInFormPageState
         );
       case 5:
         return _modesStep();
-      default:
+      case 6:
         return _notesStep();
+      default:
+        return _reviewStep();
     }
   }
 
@@ -417,37 +427,48 @@ class _PatientCheckInFormPageState
         const SizedBox(height: 24),
 
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
           decoration: BoxDecoration(
             color: theme.colorScheme.surfaceContainerHighest
                 .withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(18),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: List.generate(11, (i) {
-              final selected = _mood == i;
-              return GestureDetector(
-                onTap: () => _onMoodChanged(i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? AppColors.turquoise
-                        : Colors.transparent,
-                    shape: BoxShape.circle,
+          // As 11 carinhas dividem a largura: em tela estreita encolhem em vez
+          // de estourar a linha.
+          child: LayoutBuilder(builder: (context, c) {
+            final cell = c.maxWidth / 11;
+            final size = (cell - 2).clamp(22.0, 32.0);
+            return Row(
+              children: List.generate(11, (i) {
+                final selected = _mood == i;
+                return Expanded(
+                  child: Center(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _onMoodChanged(i),
+                      child: AnimatedContainer(
+                        duration: AppAnimations.resolve(
+                            context, const Duration(milliseconds: 160)),
+                        width: size,
+                        height: size,
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? AppColors.turquoise
+                              : Colors.transparent,
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          kMoodEmojis[i],
+                          style: TextStyle(fontSize: size * 0.62),
+                        ),
+                      ),
+                    ),
                   ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    kMoodEmojis[i],
-                    style: const TextStyle(fontSize: 19),
-                  ),
-                ),
-              );
-            }),
-          ),
+                );
+              }),
+            );
+          }),
         ),
         const SizedBox(height: 6),
         Padding(
@@ -877,7 +898,116 @@ class _PatientCheckInFormPageState
     );
   }
 
+  // ── Passo 7: revisão ──────────────────────────────────────────────────────
+
+  void _editStep(int step) => setState(() {
+        _step = step;
+        _fromReview = true;
+      });
+
+  Widget _reviewStep() {
+    final theme = Theme.of(context);
+    final input = _buildInput();
+    final rows = <Widget>[
+      _ReviewScore(
+        scale: CheckInScale.mood,
+        value: _mood,
+        detail: _moodEmotions.isEmpty ? null : _moodEmotions.join(' · '),
+        onEdit: () => _editStep(0),
+      ),
+      _ReviewScore(
+          scale: CheckInScale.anxiety,
+          value: _anxiety,
+          onEdit: () => _editStep(1)),
+      _ReviewScore(
+          scale: CheckInScale.energy,
+          value: _energy,
+          onEdit: () => _editStep(2)),
+      _ReviewScore(
+          scale: CheckInScale.sleep,
+          value: _sleep,
+          onEdit: () => _editStep(3)),
+      _ReviewScore(
+          scale: CheckInScale.stress,
+          value: _stress,
+          onEdit: () => _editStep(4)),
+      _ReviewText(
+        title: 'Modo',
+        lines: [
+          for (final m in input.selectedModes)
+            m.nickname == null
+                ? m.patientLabel
+                : '${m.patientLabel}  "${m.nickname}"',
+        ],
+        onEdit: () => _editStep(5),
+      ),
+      _ReviewText(
+        title: 'Observações',
+        lines: [
+          if (_notesController.text.trim().isNotEmpty)
+            _notesController.text.trim(),
+        ],
+        onEdit: () => _editStep(6),
+        last: true,
+      ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Confira antes de registrar',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: AppColors.navy,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Toque em um item para ajustar.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 18),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: theme.shadowColor.withValues(alpha: 0.06),
+                blurRadius: 14,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(children: rows),
+        ),
+      ],
+    );
+  }
+
   // ── Barra de navegação ────────────────────────────────────────────────────
+
+  void _goBack() => setState(() {
+        if (_fromReview) {
+          _fromReview = false;
+          _step = _kReviewStep;
+        } else {
+          _step -= 1;
+        }
+      });
+
+  void _goNext() => setState(() {
+        if (_fromReview) {
+          _fromReview = false;
+          _step = _kReviewStep;
+        } else {
+          _step += 1;
+        }
+      });
 
   Widget _navBar({required bool isLast}) {
     return SafeArea(
@@ -889,9 +1019,7 @@ class _PatientCheckInFormPageState
           children: [
             if (_step > 0)
               TextButton.icon(
-                onPressed: _saving
-                    ? null
-                    : () => setState(() => _step -= 1),
+                onPressed: _saving ? null : _goBack,
                 icon: const Icon(Icons.arrow_back_rounded, size: 18),
                 label: const Text('Voltar'),
               )
@@ -906,10 +1034,10 @@ class _PatientCheckInFormPageState
                   ? null
                   : isLast
                       ? _save
-                      : () => setState(() => _step += 1),
+                      : _goNext,
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.turquoise,
-                minimumSize: const Size(150, 48),
+                minimumSize: const Size(150, 52),
               ),
               child: _saving
                   ? const SizedBox(
@@ -920,7 +1048,9 @@ class _PatientCheckInFormPageState
                     )
                   : Text(isLast
                       ? (widget.isEdit ? 'Salvar' : 'Registrar check-in')
-                      : 'Continuar'),
+                      : _fromReview
+                          ? 'Voltar à revisão'
+                          : 'Continuar'),
             ),
           ],
         ),
@@ -929,31 +1059,190 @@ class _PatientCheckInFormPageState
   }
 }
 
-/// Pontinhos de progresso do fluxo em passos.
-class _ProgressDots extends StatelessWidget {
-  const _ProgressDots({required this.count, required this.index});
+/// Progresso do fluxo: um segmento por tela, o da tela atual e os anteriores
+/// cheios.
+class _ProgressSegments extends StatelessWidget {
+  const _ProgressSegments({required this.count, required this.index});
   final int count;
   final int index;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (var i = 0; i < count; i++) ...[
-          if (i > 0) const SizedBox(width: 5),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            height: 5,
-            width: i == index ? 24 : 12,
-            decoration: BoxDecoration(
-              color: i <= index
-                  ? AppColors.turquoise
-                  : AppColors.turquoise.withValues(alpha: 0.22),
-              borderRadius: BorderRadius.circular(3),
+    return Semantics(
+      label: 'Passo ${index + 1} de $count',
+      child: ExcludeSemantics(
+        child: Row(
+          children: [
+            for (var i = 0; i < count; i++) ...[
+              if (i > 0) const SizedBox(width: 5),
+              Expanded(
+                child: AnimatedContainer(
+                  duration: AppAnimations.resolve(context, AppAnimations.standard),
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: i <= index
+                        ? AppColors.turquoise
+                        : AppColors.turquoise.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Linha de escala na revisão: nome, nota, barra na cor da escala e o lápis.
+class _ReviewScore extends StatelessWidget {
+  const _ReviewScore({
+    required this.scale,
+    required this.value,
+    required this.onEdit,
+    this.detail,
+  });
+
+  final CheckInScale scale;
+  final int value;
+  final String? detail;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = scaleColor(scale);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(0, 10, 0, 10),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(scale.label,
+                          style: theme.textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w700)),
+                    ),
+                    Text('$value',
+                        style: theme.textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w800)),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: (value / 10).clamp(0.0, 1.0),
+                    minHeight: 8,
+                    backgroundColor: color.withValues(alpha: 0.18),
+                    color: color,
+                  ),
+                ),
+                if (detail != null) ...[
+                  const SizedBox(height: 6),
+                  Text(detail!,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant)),
+                ],
+              ],
             ),
           ),
+          _PencilButton(label: 'Ajustar ${scale.label.toLowerCase()}', onTap: onEdit),
         ],
-      ],
+      ),
+    );
+  }
+}
+
+/// Linha de texto na revisão (modo, observações).
+class _ReviewText extends StatelessWidget {
+  const _ReviewText({
+    required this.title,
+    required this.lines,
+    required this.onEdit,
+    this.last = false,
+  });
+
+  final String title;
+  final List<String> lines;
+  final VoidCallback onEdit;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(0, 10, 0, 10),
+      decoration: BoxDecoration(
+        border: last
+            ? null
+            : Border(
+                bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: theme.textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                if (lines.isEmpty)
+                  Text('—',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant))
+                else
+                  for (final l in lines)
+                    Text(l,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant)),
+              ],
+            ),
+          ),
+          _PencilButton(label: 'Ajustar ${title.toLowerCase()}', onTap: onEdit),
+        ],
+      ),
+    );
+  }
+}
+
+class _PencilButton extends StatelessWidget {
+  const _PencilButton({required this.label, required this.onTap});
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      label: label,
+      child: ExcludeSemantics(
+        child: IconButton(
+          onPressed: onTap,
+          tooltip: label,
+          icon: const Icon(Icons.edit_outlined, size: 20),
+          style: IconButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            backgroundColor: theme.colorScheme.surfaceContainerHighest,
+          ),
+        ),
+      ),
     );
   }
 }

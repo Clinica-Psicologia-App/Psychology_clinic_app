@@ -5,14 +5,10 @@ import 'package:terapia_esquema/features/patient_library/domain/library_work_ful
 import 'package:terapia_esquema/features/patient_library/presentation/staff_library_catalog_page.dart';
 import 'package:terapia_esquema/features/patient_library/providers/staff_library_providers.dart';
 import 'package:terapia_esquema/features/profile/domain/profile_role.dart';
-import 'package:terapia_esquema/shared/widgets/clay_card.dart';
 
-/// Antes, indicar uma obra exigia entrar na ficha de detalhe. Depois, o
-/// botão ficou ao lado do chip de esquema (Wrap) e sua posição mudava
-/// conforme o tamanho do texto do esquema — pulava de linha em obras com
-/// nome de esquema longo. Agora é um rodapé de largura cheia, desacoplado
-/// do chip: estes testes garantem que funciona sem navegação e que a
-/// posição é sempre a mesma, curto ou longo o esquema.
+/// Indicar uma obra não exige entrar na ficha: marca-se a caixa da obra e a
+/// barra "Indicar ao paciente" (P3) indica. A caixa fica sempre no mesmo
+/// lugar da linha, curto ou longo o esquema.
 void main() {
   const work = LibraryWorkFull(
     id: 'work-1',
@@ -39,6 +35,8 @@ void main() {
           // deste teste).
           libraryCatalogProvider.overrideWith((ref, filter) => [work]),
           librarySchemasProvider.overrideWith((ref) => const []),
+          patientIndicatedWorkIdsProvider
+              .overrideWith((ref, id) => <String>{}),
           indicateWorkProvider.overrideWith(() => notifier),
         ],
         child: const MaterialApp(
@@ -53,29 +51,36 @@ void main() {
   }
 
   testWidgets(
-      'card mostra a capa e o rodapé "Indicar ao paciente", sem precisar abrir a ficha',
+      'card mostra a obra e a caixa de seleção; a barra só aparece com seleção',
       (tester) async {
     final notifier = _RecordingIndicateNotifier();
     await pumpCatalog(tester, notifier: notifier);
 
     expect(find.text('A viagem de Chihiro'), findsOneWidget);
+    expect(find.byKey(const ValueKey('select-work-1')), findsOneWidget);
+    expect(find.text('Indicar ao paciente'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('select-work-1')));
+    await tester.pumpAndSettle();
     expect(find.text('Indicar ao paciente'), findsOneWidget);
     expect(find.byIcon(Icons.send_rounded), findsOneWidget);
 
-    // Nenhuma navegação disparada ainda.
+    // Nenhuma indicação disparada ainda.
     expect(notifier.calls, isEmpty);
   });
 
-  testWidgets('tocar no rodapé abre o sheet e confirma sem sair do catálogo',
+  testWidgets('a barra abre o sheet e confirma sem sair do catálogo',
       (tester) async {
     final notifier = _RecordingIndicateNotifier();
     await pumpCatalog(tester, notifier: notifier);
     final catalogState = tester.state(find.byType(StaffLibraryCatalogPage));
 
+    await tester.tap(find.byKey(const ValueKey('select-work-1')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Indicar ao paciente'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Indicar “A viagem de Chihiro”'), findsOneWidget);
+    expect(find.text('Indicar 1 obra'), findsOneWidget);
 
     await tester.tap(find.text('Confirmar indicação'));
     await tester.pumpAndSettle();
@@ -85,7 +90,7 @@ void main() {
     expect(notifier.calls.single.workId, 'work-1');
 
     // O sheet fechou e o mesmo catálogo continua aberto no cabeçalho atual.
-    expect(find.text('Indicar “A viagem de Chihiro”'), findsNothing);
+    expect(find.text('Indicar 1 obra'), findsNothing);
     expect(tester.state(find.byType(StaffLibraryCatalogPage)), same(catalogState));
     expect(find.text('Biblioteca clínica'), findsOneWidget);
     expect(find.text('A viagem de Chihiro'), findsOneWidget);
@@ -93,8 +98,8 @@ void main() {
   });
 
   testWidgets(
-      'rodapé fica no mesmo offset com esquema curto ou longo — o bug era '
-      'exatamente essa posição variar com o tamanho do texto do chip',
+      'a caixa de seleção fica no mesmo offset da linha com esquema curto ou '
+      'longo',
       (tester) async {
     const esquemaCurto = LibraryWorkFull(
       id: 'work-2',
@@ -120,6 +125,8 @@ void main() {
           libraryCatalogProvider
               .overrideWith((ref, filter) => [esquemaCurto, esquemaLongo]),
           librarySchemasProvider.overrideWith((ref) => const []),
+          patientIndicatedWorkIdsProvider
+              .overrideWith((ref, id) => <String>{}),
           indicateWorkProvider.overrideWith(() => notifier),
         ],
         child: const MaterialApp(
@@ -132,17 +139,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final cardCurtoTop =
-        tester.getTopLeft(find.widgetWithText(ClayCard, 'Esquema curto')).dy;
-    final cardLongoTop =
-        tester.getTopLeft(find.widgetWithText(ClayCard, 'Esquema longo')).dy;
-    final footerButtons = find.text('Indicar ao paciente');
-    expect(footerButtons, findsNWidgets(2));
+    double offsetOf(String title, String id) {
+      final row = find.ancestor(
+          of: find.text(title), matching: find.byType(Material)).first;
+      return tester.getTopLeft(find.byKey(ValueKey('select-$id'))).dy -
+          tester.getTopLeft(row).dy;
+    }
 
-    final offsetCurto =
-        tester.getTopLeft(footerButtons.at(0)).dy - cardCurtoTop;
-    final offsetLongo =
-        tester.getTopLeft(footerButtons.at(1)).dy - cardLongoTop;
+    final offsetCurto = offsetOf('Esquema curto', 'work-2');
+    final offsetLongo = offsetOf('Esquema longo', 'work-3');
     expect(offsetCurto, closeTo(offsetLongo, 1.0));
   });
 }

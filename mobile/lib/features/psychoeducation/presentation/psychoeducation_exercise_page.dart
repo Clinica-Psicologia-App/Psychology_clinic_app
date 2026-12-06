@@ -91,7 +91,7 @@ class _PsychoeducationExercisePageState
     final isSaving = ref.watch(exerciseSaveProvider(widget.module.id)).isLoading;
 
     return Scaffold(
-      appBar: const AppFormBar(title: 'Exercício'),
+      appBar: AppFormBar(title: 'Exercício', subtitle: widget.module.title),
       body: _submitted
           ? _SuccessView(accentColor: _accentColor, onBack: () => Navigator.of(context).pop())
           : _FormView(
@@ -112,10 +112,13 @@ class _PsychoeducationExercisePageState
 }
 
 // ---------------------------------------------------------------------------
-// Form view
+// Form view — uma etapa por página
 // ---------------------------------------------------------------------------
 
-class _FormView extends StatelessWidget {
+/// Largura máxima do conteúdo no web.
+const _kExerciseWidth = 720.0;
+
+class _FormView extends StatefulWidget {
   const _FormView({
     required this.def,
     required this.responses,
@@ -143,89 +146,232 @@ class _FormView extends StatelessWidget {
   final VoidCallback onSave;
 
   @override
+  State<_FormView> createState() => _FormViewState();
+}
+
+class _FormViewState extends State<_FormView> {
+  /// 0..steps-1 = etapas do exercício; steps = fechamento (escala e conversa).
+  int _page = 0;
+
+  int get _steps => widget.def.steps.length;
+  int get _total => _steps + 1;
+  bool get _isClosing => _page == _steps;
+
+  void _go(int delta) => setState(() => _page = (_page + delta).clamp(0, _total - 1));
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-          AppSpacing.xl, AppSpacing.md, AppSpacing.xl, AppSpacing.xxl),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final accent = widget.accentColor;
+    final def = widget.def;
+
+    final Widget content;
+    if (_isClosing) {
+      content = _ClosingSection(
+        difficultyScale: widget.difficultyScale,
+        wantsToTalk: widget.wantsToTalk,
+        accentColor: accent,
+        onDifficultyChanged: widget.onDifficultyChanged,
+        onWantsToTalkChanged: widget.onWantsToTalkChanged,
+      );
+    } else {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            decoration: BoxDecoration(
-              color: accentColor.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: accentColor.withValues(alpha: 0.20)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  Icon(Icons.self_improvement, color: accentColor, size: 20),
-                  const SizedBox(width: 8),
-                  Text('Praticar',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                          color: accentColor, fontWeight: FontWeight.w800)),
-                ]),
-                const SizedBox(height: 6),
-                Text(def.title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: theme.colorScheme.onSurface)),
-                if (def.intro != null) ...[
-                  const SizedBox(height: 8),
-                  Text(def.intro!,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant, height: 1.5)),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xl),
-
-          // Steps
-          for (final step in def.steps) ...[
-            _StepSection(
-              step: step,
-              responses: responses,
-              accentColor: accentColor,
-              onSetResponse: onSetResponse,
-              onToggleCheck: onToggleCheck,
-            ),
-            const SizedBox(height: AppSpacing.xl),
+          if (_page == 0) ...[
+            _IntroCard(def: def, accentColor: accent),
+            const SizedBox(height: AppSpacing.lg),
           ],
-
-          // Closing scale
-          _ClosingSection(
-            difficultyScale: difficultyScale,
-            wantsToTalk: wantsToTalk,
-            accentColor: accentColor,
-            onDifficultyChanged: onDifficultyChanged,
-            onWantsToTalkChanged: onWantsToTalkChanged,
+          _StepSection(
+            step: def.steps[_page],
+            responses: widget.responses,
+            accentColor: accent,
+            onSetResponse: widget.onSetResponse,
+            onToggleCheck: widget.onToggleCheck,
           ),
-          const SizedBox(height: AppSpacing.xl),
+        ],
+      );
+    }
 
-          // Save button
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: isSaving ? null : onSave,
-              icon: isSaving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.save_outlined),
-              label: Text(isSaving ? 'Salvando...' : 'Salvar exercício'),
-              style: FilledButton.styleFrom(
-                backgroundColor: accentColor,
-                padding: const EdgeInsets.symmetric(vertical: 14),
+    return Column(
+      children: [
+        _ExerciseSegments(page: _page, total: _total, color: accent),
+        Expanded(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _kExerciseWidth),
+              child: SingleChildScrollView(
+                key: ValueKey('exercise-page-$_page'),
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.xl),
+                child: content,
               ),
             ),
           ),
+        ),
+        SafeArea(
+          top: false,
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _kExerciseWidth),
+              // Largura cheia da coluna central: a barra acompanha os cards.
+              child: SizedBox(
+                width: double.infinity,
+                child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
+                child: Row(
+                  children: [
+                    if (_page > 0) ...[
+                      OutlinedButton(
+                        onPressed: () => _go(-1),
+                        style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 52)),
+                        child: const Text('Voltar'),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                    ],
+                    // Sem flex: o botão (Expanded) fica com TODO o resto da
+                    // coluna e a borda direita acompanha os cards.
+                    ConstrainedBox(
+                      constraints:
+                          BoxConstraints(maxWidth: _page > 0 ? 92 : 140),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          _isClosing
+                              ? 'Fechamento'
+                              : 'Etapa ${_page + 1} de $_steps',
+                          style: theme.textTheme.labelLarge
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: _isClosing
+                          ? FilledButton.icon(
+                              onPressed: widget.isSaving ? null : widget.onSave,
+                              icon: widget.isSaving
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2, color: Colors.white))
+                                  : const Icon(Icons.save_outlined),
+                              label: Text(widget.isSaving
+                                  ? 'Salvando...'
+                                  : 'Salvar exercício'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: accent,
+                                minimumSize: const Size(0, 52),
+                              ),
+                            )
+                          : FilledButton(
+                              onPressed: () => _go(1),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: accent,
+                                minimumSize: const Size(0, 52),
+                              ),
+                              child: const Text('Avançar'),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+                ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ExerciseSegments extends StatelessWidget {
+  const _ExerciseSegments(
+      {required this.page, required this.total, required this.color});
+  final int page;
+  final int total;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final off = color.withValues(alpha: 0.16);
+    return Semantics(
+      label: 'Página ${page + 1} de $total',
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _kExerciseWidth),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xs),
+            child: ExcludeSemantics(
+              child: Row(
+                children: [
+                  for (var i = 0; i < total; i++) ...[
+                    if (i > 0) const SizedBox(width: 4),
+                    Expanded(
+                      child: Container(
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: i <= page ? color : off,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _IntroCard extends StatelessWidget {
+  const _IntroCard({required this.def, required this.accentColor});
+  final ExerciseDefinition def;
+  final Color accentColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: accentColor.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accentColor.withValues(alpha: 0.20)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(Icons.self_improvement, color: accentColor, size: 20),
+            const SizedBox(width: 8),
+            Text('Praticar',
+                style: theme.textTheme.labelMedium?.copyWith(
+                    color: accentColor, fontWeight: FontWeight.w800)),
+          ]),
+          const SizedBox(height: 6),
+          Text(def.title,
+              style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: theme.colorScheme.onSurface)),
+          if (def.intro != null) ...[
+            const SizedBox(height: 8),
+            Text(def.intro!,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant, height: 1.5)),
+          ],
         ],
       ),
     );
@@ -255,7 +401,7 @@ class _StepSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(step.title,
             style: theme.textTheme.titleSmall?.copyWith(
@@ -271,6 +417,7 @@ class _StepSection extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         for (final field in step.fields)
           _FieldWidget(
+            key: ValueKey(field.key),
             field: field,
             value: responses[field.key],
             accentColor: accentColor,
@@ -291,6 +438,7 @@ class _StepSection extends StatelessWidget {
 
 class _FieldWidget extends StatefulWidget {
   const _FieldWidget({
+    super.key,
     required this.field,
     required this.value,
     required this.accentColor,
@@ -330,18 +478,64 @@ class _FieldWidgetState extends State<_FieldWidget> {
   }
 
   @override
+  void didUpdateWidget(covariant _FieldWidget old) {
+    super.didUpdateWidget(old);
+    // Resposta salva que chega depois da primeira montagem (preenchimento).
+    if (widget.field.type == ExerciseFieldType.text) {
+      final v = widget.value as String? ?? '';
+      if (v != _ctrl.text) _ctrl.text = v;
+    }
+    final o = widget.otherValue ?? '';
+    if (o != _otherCtrl.text) _otherCtrl.text = o;
+  }
+
+  @override
   void dispose() {
     _ctrl.dispose();
     _otherCtrl.dispose();
     super.dispose();
   }
 
+  InputDecoration _decoration(ThemeData theme, String? hint) => InputDecoration(
+        hintText: hint,
+        hintStyle: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6)),
+        filled: true,
+        fillColor: theme.colorScheme.surface,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide:
+              BorderSide(color: widget.accentColor.withValues(alpha: 0.7)),
+        ),
+        contentPadding: const EdgeInsets.all(12),
+      );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final field = widget.field;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: theme.shadowColor.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -350,7 +544,7 @@ class _FieldWidgetState extends State<_FieldWidget> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(field.prompt,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                       color: theme.colorScheme.onSurface)),
             ),
           if (field.type == ExerciseFieldType.text) ...[
@@ -369,73 +563,82 @@ class _FieldWidgetState extends State<_FieldWidget> {
               maxLines: null,
               minLines: 3,
               textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(
-                hintText: field.hint,
-                hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant
-                        .withValues(alpha: 0.6)),
-                filled: true,
-                fillColor: theme.colorScheme.surfaceContainerHighest
-                    .withValues(alpha: 0.5),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(
-                      color: widget.accentColor.withValues(alpha: 0.6)),
-                ),
-                contentPadding: const EdgeInsets.all(12),
-              ),
+              decoration: _decoration(theme, field.hint),
             ),
           ] else if (field.type == ExerciseFieldType.multicheck) ...[
-            for (final opt in field.options)
-              _CheckTile(
-                label: opt,
-                checked: (widget.value as List?)?.contains(opt) ?? false,
-                color: widget.accentColor,
-                onTap: () => widget.onToggleCheck(opt),
-              ),
+            _Options(
+              options: field.options,
+              isSelected: (o) =>
+                  (widget.value as List?)?.contains(o) ?? false,
+              onTap: widget.onToggleCheck,
+              color: widget.accentColor,
+              radio: false,
+            ),
             if (field.allowOther) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               TextField(
                 controller: _otherCtrl,
                 onChanged: widget.onSetOther,
-                decoration: InputDecoration(
-                  hintText: 'Outro: especifique',
-                  filled: true,
-                  fillColor: theme.colorScheme.surfaceContainerHighest
-                      .withValues(alpha: 0.5),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                        color: widget.accentColor.withValues(alpha: 0.6)),
-                  ),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                ),
+                decoration: _decoration(theme, 'Outro: especifique'),
               ),
             ],
           ] else if (field.type == ExerciseFieldType.singlecheck) ...[
-            for (final opt in field.options)
-              RadioListTile<String>(
-                value: opt,
-                groupValue: widget.value as String?,
-                onChanged: (v) => widget.onSetResponse(v),
-                title: Text(opt, style: theme.textTheme.bodyMedium),
-                activeColor: widget.accentColor,
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-              ),
+            _Options(
+              options: field.options,
+              isSelected: (o) => widget.value == o,
+              onTap: (o) => widget.onSetResponse(o),
+              color: widget.accentColor,
+              radio: true,
+            ),
           ],
         ],
       ),
     );
+  }
+}
+
+/// Opções em duas colunas (uma só quando a tela é estreita ou o texto cresce),
+/// cada uma com alvo de toque de 48 px.
+class _Options extends StatelessWidget {
+  const _Options({
+    required this.options,
+    required this.isSelected,
+    required this.onTap,
+    required this.color,
+    required this.radio,
+  });
+
+  final List<String> options;
+  final bool Function(String) isSelected;
+  final void Function(String) onTap;
+  final Color color;
+  final bool radio;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      const gap = 8.0;
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final twoCols = c.maxWidth >= 300 && scale <= 1.15;
+      final w = twoCols ? (c.maxWidth - gap) / 2 : c.maxWidth;
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        children: [
+          for (final o in options)
+            SizedBox(
+              width: w,
+              child: _CheckTile(
+                label: o,
+                checked: isSelected(o),
+                color: color,
+                radio: radio,
+                onTap: () => onTap(o),
+              ),
+            ),
+        ],
+      );
+    });
   }
 }
 
@@ -445,42 +648,58 @@ class _CheckTile extends StatelessWidget {
     required this.checked,
     required this.color,
     required this.onTap,
+    this.radio = false,
   });
   final String label;
   final bool checked;
   final Color color;
+  final bool radio;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: checked
-              ? color.withValues(alpha: 0.10)
-              : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-              color: checked
-                  ? color.withValues(alpha: 0.45)
-                  : Colors.transparent),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              checked ? Icons.check_box : Icons.check_box_outline_blank,
-              color: checked ? color : theme.colorScheme.onSurfaceVariant,
-              size: 20,
+    final icon = radio
+        ? (checked ? Icons.radio_button_checked : Icons.radio_button_off)
+        : (checked ? Icons.check_box : Icons.check_box_outline_blank);
+    return Semantics(
+      checked: checked,
+      inMutuallyExclusiveGroup: radio,
+      child: Material(
+        color: checked
+            ? color.withValues(alpha: 0.10)
+            : theme.colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                  color: checked
+                      ? color.withValues(alpha: 0.6)
+                      : theme.colorScheme.outlineVariant),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(label, style: theme.textTheme.bodyMedium),
+            child: Row(
+              children: [
+                Icon(
+                  icon,
+                  color: checked ? color : theme.colorScheme.onSurfaceVariant,
+                  size: 22,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(label,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight:
+                              checked ? FontWeight.w700 : FontWeight.w500)),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

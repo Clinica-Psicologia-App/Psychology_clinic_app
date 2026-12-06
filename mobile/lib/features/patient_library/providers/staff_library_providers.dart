@@ -41,6 +41,12 @@ final libraryWorkProvider =
   return ref.read(staffLibraryRepositoryProvider).getWork(id);
 });
 
+/// work_id das obras já indicadas ao paciente (marca no catálogo do staff).
+final patientIndicatedWorkIdsProvider =
+    FutureProvider.family<Set<String>, String>((ref, patientId) {
+  return ref.read(staffLibraryRepositoryProvider).listIndicatedWorkIds(patientId);
+});
+
 /// Ação de indicar uma obra ao paciente.
 final indicateWorkProvider =
     AsyncNotifierProvider<IndicateWorkNotifier, void>(IndicateWorkNotifier.new);
@@ -63,6 +69,7 @@ class IndicateWorkNotifier extends AsyncNotifier<void> {
             objective: objective,
             scope: scope,
           );
+      ref.invalidate(patientIndicatedWorkIdsProvider(patientId));
       state = const AsyncValue.data(null);
     } catch (e, st) {
       state = AsyncValue.error(e, st);

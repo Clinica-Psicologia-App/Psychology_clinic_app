@@ -79,6 +79,24 @@ associated_schemas, themes, intensity, cover_url
     }
   }
 
+  /// Obras já indicadas ao paciente (só leitura; a RLS library_indications_staff
+  /// limita ao staff com acesso ao paciente). A tabela não tem exclusão lógica
+  /// nem revogação: toda linha conta como indicada.
+  Future<Set<String>> listIndicatedWorkIds(String patientId) async {
+    try {
+      final rows = await _client
+          .from('library_indications')
+          .select('work_id')
+          .eq('patient_id', patientId);
+      return {
+        for (final r in rows as List)
+          if ((r as Map)['work_id'] is String) r['work_id'] as String,
+      };
+    } catch (e) {
+      throw mapToAppException(e);
+    }
+  }
+
   /// Indica a obra ao paciente (RPC staff-only).
   Future<void> indicateWork({
     required String patientId,

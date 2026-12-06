@@ -57,7 +57,6 @@ import '../../therapy_goals/domain/therapy_goal_status.dart';
 import '../../therapy_goals/presentation/therapy_goal_routes.dart';
 import '../../therapy_goals/providers/therapy_goals_providers.dart';
 import '../providers/auth_providers.dart';
-import 'widgets/home_library_section.dart';
 import 'widgets/home_notifications_card.dart';
 import '../../../shared/widgets/brand_loading.dart';
 
@@ -152,7 +151,6 @@ class _HomeBody extends ConsumerStatefulWidget {
 class _HomeBodyState extends ConsumerState<_HomeBody> {
   final _patientsCardKey = GlobalKey();
   final _alertsKey = GlobalKey();
-  final _assessmentSectionKey = GlobalKey();
   final _patientNextStepKey = GlobalKey();
   final _patientSpacesKey = GlobalKey();
   final _patientPlanKey = GlobalKey();
@@ -237,18 +235,11 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
           pose: MascotPose.point,
           targetKey: _patientsCardKey,
         ),
-        CoachStep(
-          id: 'avaliacao-recursos',
-          text:
-              'Na Biblioteca ficam os questionários, os recursos terapêuticos e os resultados dos questionários.',
-          pose: MascotPose.celebrate,
-          targetKey: _assessmentSectionKey,
-        ),
         if (!desktop)
           const CoachStep(
             id: 'barra',
             text:
-                'Na barra de baixo ficam o Início e os Convites. A Biblioteca, com os questionários e os recursos terapêuticos, está no fim do Início. Para cadastrar, toque em Novo paciente.',
+                'Na barra de baixo ficam o Início e os Convites. Para cadastrar, toque em Novo paciente.',
             pose: MascotPose.celebrate,
           ),
       ],
@@ -296,7 +287,6 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
       return _PsychologistDesktopHome(
         profile: widget.profile,
         patientsCardKey: _patientsCardKey,
-        assessmentSectionKey: _assessmentSectionKey,
         onHelpTap: _replayTour,
       );
     }
@@ -504,19 +494,6 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
             headerKey: _patientsCardKey,
             sidePadding: side,
           ),
-          // Biblioteca no fim do Início (questionários e recursos), como antes.
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(side, AppSpacing.lg, side, 0),
-            sliver: SliverToBoxAdapter(
-              child: KeyedSubtree(
-                key: _assessmentSectionKey,
-                child: const MotionReveal(
-                  delay: Duration(milliseconds: 280),
-                  child: HomeLibrarySection(),
-                ),
-              ),
-            ),
-          ),
           // Respiro para o botão do meio do menu não cobrir o último cartão.
           const SliverToBoxAdapter(
             child: SizedBox(height: AppBottomActionMenu.overhang),
@@ -576,13 +553,11 @@ class _PsychologistDesktopHome extends ConsumerWidget {
   const _PsychologistDesktopHome({
     required this.profile,
     required this.patientsCardKey,
-    required this.assessmentSectionKey,
     required this.onHelpTap,
   });
 
   final UserProfile profile;
   final Key patientsCardKey;
-  final Key assessmentSectionKey;
   final VoidCallback onHelpTap;
 
   @override
@@ -680,10 +655,6 @@ class _PsychologistDesktopHome extends ConsumerWidget {
           ],
         ),
       ],
-      librarySection: KeyedSubtree(
-        key: assessmentSectionKey,
-        child: const HomeLibrarySection(),
-      ),
     );
   }
 }

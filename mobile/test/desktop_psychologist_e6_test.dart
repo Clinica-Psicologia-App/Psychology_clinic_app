@@ -292,7 +292,7 @@ void main() {
         reduced: true);
   });
 
-  testWidgets('menu marca Questionários e a barra não é a do celular',
+  testWidgets('a tela abre pela rota; o menu não tem mais Questionários',
       (tester) async {
     await _pump(tester, desk);
     expect(find.byType(AppBar), findsNothing);
@@ -301,7 +301,8 @@ void main() {
             of: find.byType(DesktopTopBar),
             matching: find.text('Questionários')),
         findsOneWidget);
-    expect(find.text('Questionários'), findsNWidgets(2));
+    // Só o título da tela: o menu lateral não tem o item.
+    expect(find.text('Questionários'), findsOneWidget);
   });
 
   testWidgets('escuro, telas baixas e textos longos sem estouro',

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:terapia_esquema/features/auth/presentation/widgets/home_library_section.dart';
 import 'package:terapia_esquema/features/patients/domain/patient.dart';
 import 'package:terapia_esquema/features/patients/domain/psychologist_alert.dart';
 import 'package:terapia_esquema/features/patients/presentation/widgets/home_patient_card.dart';
@@ -16,7 +15,6 @@ late GoRouter _router;
 final _attention = find.byKey(const ValueKey('home-filter-attention'));
 final _all = find.byKey(const ValueKey('home-filter-all'));
 final _cards = find.byType(HomePatientCard);
-final _library = find.byType(HomeLibrarySection);
 
 const _noAttention = 'Nenhum paciente em atenção.';
 
@@ -112,32 +110,19 @@ void main() {
     });
   });
 
-  group('Biblioteca no celular', () {
-    testWidgets('fica no fim do Início, com os três atalhos de antes',
+  group('Início sem a Biblioteca solta (celular)', () {
+    testWidgets('o fim do Início não tem Biblioteca nem os três atalhos',
         (tester) async {
       await _pump(tester, patients: _two, alerts: const []);
-      await tester.ensureVisible(_library);
-      await _settle(tester, 3);
-      expect(_library, findsOneWidget);
-      expect(find.text('Biblioteca'), findsWidgets);
-      for (final t in const [
-        'Questionários',
-        'Recursos terapêuticos',
-        'Resultados dos questionários',
-      ]) {
-        expect(
-            find.descendant(of: _library, matching: find.text(t)), findsOneWidget);
-      }
+      await tester.dragUntilVisible(find.text('Ver todos'),
+          find.byType(CustomScrollView).first, const Offset(0, -300));
+      await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -2000));
+      await _settle(tester, 5);
+      expect(find.text('Biblioteca'), findsNothing);
+      expect(find.text('Recursos terapêuticos'), findsNothing);
+      expect(find.text('Resultados dos questionários'), findsNothing);
+      expect(find.text('Questionários'), findsNothing);
       expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('um atalho abre a tela da Biblioteca', (tester) async {
-      await _pump(tester, patients: _two, alerts: const []);
-      await _tap(tester,
-          find.descendant(of: _library, matching: find.text('Questionários')));
-      expect(
-          _router.routerDelegate.currentConfiguration.last.matchedLocation,
-          isNot('/psychologist'));
     });
 
     testWidgets('sem estouro em 360 × 1,3', (tester) async {
@@ -146,16 +131,15 @@ void main() {
           scale: 1.3,
           patients: _two,
           alerts: _oneAlert);
-      await tester.dragUntilVisible(
-          _library, find.byType(CustomScrollView).first, const Offset(0, -300));
-      await _settle(tester, 3);
-      expect(_library, findsOneWidget);
+      await tester.drag(find.byType(CustomScrollView).first, const Offset(0, -3000));
+      await _settle(tester, 5);
+      expect(find.text('Biblioteca'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });
 
   group('tour do Início', () {
-    testWidgets('celular: Notificações, Pacientes, Biblioteca e barra',
+    testWidgets('celular: Notificações, Pacientes e barra (sem Biblioteca)',
         (tester) async {
       await _pump(tester,
           tourSeen: false, patients: _two, alerts: _oneAlert);
@@ -165,18 +149,14 @@ void main() {
       expect(find.textContaining('Em Meus pacientes, toque em um'),
           findsOneWidget);
       await _tap(tester, find.text('Próximo'));
+      expect(find.textContaining('Na Biblioteca ficam'), findsNothing);
       expect(
           find.textContaining(
-              'Na Biblioteca ficam os questionários, os recursos terapêuticos '
-              'e os resultados dos questionários.'),
+              'Na barra de baixo ficam o Início e os Convites. Para '
+              'cadastrar, toque em Novo paciente.'),
           findsOneWidget);
-      await _tap(tester, find.text('Próximo'));
-      expect(
-          find.textContaining(
-              'Na barra de baixo ficam o Início e os Convites. A Biblioteca, '
-              'com os questionários e os recursos terapêuticos, está no fim '
-              'do Início. Para cadastrar, toque em Novo paciente.'),
-          findsOneWidget);
+      expect(find.textContaining('Biblioteca'), findsNothing);
+      expect(find.text('Próximo'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -191,7 +171,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('web 1280: Notificações, Pacientes e Biblioteca (3 paradas)',
+    testWidgets('web 1280: Notificações e Pacientes (2 paradas, sem Biblioteca)',
         (tester) async {
       await _pump(tester,
           size: const Size(1280, 800),
@@ -203,9 +183,8 @@ void main() {
       await _tap(tester, find.text('Próximo'));
       expect(find.textContaining('Em Meus pacientes ficam a lista'),
           findsOneWidget);
-      await _tap(tester, find.text('Próximo'));
-      expect(find.textContaining('Na Biblioteca ficam os questionários'),
-          findsOneWidget);
+      expect(find.text('Próximo'), findsNothing);
+      expect(find.textContaining('Na Biblioteca ficam'), findsNothing);
       expect(find.textContaining('Na barra de baixo'), findsNothing);
       expect(tester.takeException(), isNull);
     });

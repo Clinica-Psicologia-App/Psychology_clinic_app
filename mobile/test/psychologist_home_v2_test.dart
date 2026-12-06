@@ -52,8 +52,6 @@ Finder _inBar(String text) =>
     find.descendant(of: _bar, matching: find.text(text));
 Finder _inSection(String text) =>
     find.descendant(of: _section, matching: find.text(text));
-Finder _shortcut(String text) =>
-    find.descendant(of: _shortcuts, matching: find.text(text));
 final _badge = find.byKey(const ValueKey('app-bottom-menu-badge'));
 FontWeight? _weight(WidgetTester tester, String label) =>
     tester.widget<Text>(_inBar(label)).style?.fontWeight;
@@ -569,8 +567,8 @@ void main() {
         expect(_bar, findsNothing, reason: '$width');
         expect(_section, findsNothing, reason: '$width');
         expect(_fab, findsNothing, reason: '$width');
-        // O desktop segue com a Biblioteca.
-        expect(_shortcuts, findsOneWidget);
+        // Nem o desktop tem a Biblioteca solta.
+        expect(_shortcuts, findsNothing);
         expect(tester.takeException(), isNull);
       }
       // Cruzando os 768 px nos dois sentidos.
@@ -598,25 +596,30 @@ void main() {
     expect(tester.getRect(_fab).bottom, _phone.height - 24);
   });
 
-  group('Biblioteca no fim do Início do celular', () {
-    testWidgets('aparece no fim do Início do celular', (tester) async {
+  group('Biblioteca solta: fora do Início do celular', () {
+    testWidgets('o fim do Início do celular não tem a Biblioteca',
+        (tester) async {
       for (final size in const [Size(360, 800), Size(767, 900)]) {
         await _pump(tester, size: size);
         await tester.drag(
             find.byType(CustomScrollView).first, const Offset(0, -3000));
         await _settle(tester);
-        expect(_shortcuts, findsOneWidget, reason: '$size');
-        expect(find.text('Biblioteca'), findsOneWidget, reason: '$size');
+        expect(_shortcuts, findsNothing, reason: '$size');
+        expect(find.text('Biblioteca'), findsNothing, reason: '$size');
+        expect(find.text('Recursos terapêuticos'), findsNothing,
+            reason: '$size');
       }
     });
 
-    testWidgets('continua no desktop, com os mesmos destinos', (tester) async {
+    testWidgets('o Início do desktop também não tem a Biblioteca',
+        (tester) async {
       await _pump(tester, size: const Size(768, 900));
-      expect(_shortcuts, findsOneWidget);
-      expect(_shortcut('Biblioteca'), findsOneWidget);
-      await _tap(tester, _shortcut('Resultados dos questionários'));
-      expect(_location(), _patients);
-      expect(_extra(), PatientSelectionIntent.results);
+      expect(_shortcuts, findsNothing);
+      expect(find.text('Biblioteca'), findsNothing);
+      expect(find.text('Recursos terapêuticos'), findsNothing);
+      await _pump(tester, size: const Size(1366, 900));
+      expect(_shortcuts, findsNothing);
+      expect(find.text('Biblioteca'), findsNothing);
     });
   });
 
@@ -755,7 +758,7 @@ void main() {
         lessThanOrEqualTo(tester.getRect(_fab).top));
   });
 
-  testWidgets('tutorial do celular fala de notificações, pacientes, Biblioteca e barra',
+  testWidgets('tutorial do celular fala de notificações, pacientes e barra',
       (tester) async {
     await _pump(tester, tourSeen: false);
     expect(find.textContaining('Aqui no topo ficam as notificações'),
@@ -766,13 +769,12 @@ void main() {
     expect(find.textContaining('até três'), findsNothing);
     expect(find.textContaining('carteira'), findsNothing);
     await _tap(tester, find.text('Próximo'));
-    expect(find.textContaining('Na Biblioteca ficam os questionários'),
-        findsOneWidget);
-    await _tap(tester, find.text('Próximo'));
+    expect(find.textContaining('Na Biblioteca ficam'), findsNothing);
     expect(
         find.textContaining(
-            'Na barra de baixo ficam o Início e os Convites. A Biblioteca'),
+            'Na barra de baixo ficam o Início e os Convites. Para cadastrar'),
         findsOneWidget);
+    expect(find.textContaining('Biblioteca'), findsNothing);
     expect(find.textContaining('ficam Pacientes'), findsNothing);
     expect(find.textContaining('Avaliação e recursos'), findsNothing);
     expect(tester.takeException(), isNull);

@@ -147,7 +147,18 @@ class DesktopPsychologistHome extends StatelessWidget {
         children: [
           for (var i = 0; i < sections.length; i++) ...[
             if (i > 0) SizedBox(width: big ? 32 : 24),
-            Expanded(child: section(i)),
+            // Um bloco só: largura de leitura, sem esticar a lista na tela toda.
+            Expanded(
+              child: sections.length == 1 && librarySection == null
+                  ? Align(
+                      alignment: Alignment.topLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 560),
+                        child: section(i),
+                      ),
+                    )
+                  : section(i),
+            ),
           ],
           if (librarySection != null) ...[
             if (sections.isNotEmpty) SizedBox(width: big ? 32 : 24),

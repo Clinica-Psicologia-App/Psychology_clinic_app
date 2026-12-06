@@ -38,9 +38,9 @@ void main() {
     expect(find.text('Ver todos'), findsOneWidget);
     expect(find.text('Roberto Paciente'), findsOneWidget);
     expect(find.text('Maria Paciente'), findsOneWidget);
-    // O menu antigo saiu; a Biblioteca está no fim do Início do celular.
+    // O menu antigo saiu e a Biblioteca solta também: tudo pelo paciente.
     expect(find.text('Resultados'), findsNothing);
-    expect(find.text('Recursos terapêuticos'), findsOneWidget);
+    expect(find.text('Recursos terapêuticos'), findsNothing);
   });
 
   testWidgets('"Liberar para paciente" não está mais na tela inicial',

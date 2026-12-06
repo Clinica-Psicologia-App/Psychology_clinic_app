@@ -183,10 +183,10 @@ void main() {
         (tester) async {
       await _pump(tester, desk, route);
       await _type(tester, 'Texto Fictício');
-      await tester.tap(_menuItem('Questionários'));
+      await tester.tap(_menuItem('Pacientes'));
       await _settle(tester);
       expect(find.byType(AlertDialog), findsNothing);
-      expect(_location(), '/psychologist/questionnaires');
+      expect(_location(), '/psychologist/patients');
       expect(tester.takeException(), isNull);
     });
   }
@@ -317,7 +317,7 @@ void main() {
   testWidgets('questionário com resposta: cancelar fica; confirmar vai',
       (tester) async {
     for (final (label, destination) in const [
-      ('Questionários', '/psychologist/questionnaires'),
+      ('Pacientes', '/psychologist/patients'),
       ('Novo paciente', '/psychologist/patients/new'),
     ]) {
       await _pump(tester, desk, answer);

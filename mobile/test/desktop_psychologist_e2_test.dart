@@ -2,10 +2,13 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:terapia_esquema/features/patients/presentation/patient_routes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:terapia_esquema/features/patients/domain/patient.dart';
 import 'package:terapia_esquema/features/patients/domain/patient_data_completion.dart';
@@ -526,10 +529,12 @@ void main() {
     expect(selected, isTrue);
   });
 
-  testWidgets('escolha de paciente (atalho) segue como antes, com entrada',
+  testWidgets('escolha de paciente (aberta pela rota) segue como antes, com entrada',
       (tester) async {
     await _pump(tester, desk, location: '/psychologist');
-    await tester.tap(find.text('Resultados dos questionários'));
+    // O atalho da Biblioteca saiu do Início: a tela abre pela mesma rota.
+    unawaited(_router.push('/psychologist/patients',
+        extra: PatientSelectionIntent.results));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
     final picker = find.textContaining('Escolher paciente');

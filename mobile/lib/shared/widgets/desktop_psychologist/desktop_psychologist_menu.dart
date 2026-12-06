@@ -9,12 +9,11 @@ import '../../../features/patients/presentation/patient_routes.dart';
 import '../../../features/patients/providers/patients_providers.dart';
 import '../../../features/profile/domain/profile_role.dart';
 import '../../../features/profile/presentation/profile_routes.dart';
-import '../../../features/questionnaires/presentation/questionnaire_routes.dart';
 import '../desktop_admin/desktop_admin_kit.dart';
 import '../desktop_admin/desktop_side_menu.dart';
 
 /// Menu lateral da psicóloga a partir de 768 px: o mesmo [DesktopSideMenu] do
-/// administrador, com os grupos Atendimento (com contadores) e Recursos e a
+/// administrador, com os grupo Atendimento (com contadores) e a
 /// ação "Novo paciente".
 class DesktopPsychologistMenu extends ConsumerWidget {
   const DesktopPsychologistMenu({
@@ -79,14 +78,6 @@ class DesktopPsychologistMenu extends ConsumerWidget {
             DesktopAdminTokens.purple,
             PatientInvitationRoutes.list(ProfileRole.psychologist),
             invitations?.where((i) => i.isPending).length,
-          ),
-        ]),
-        DaMenuGroup('RECURSOS', [
-          entry(
-            Icons.assignment_outlined,
-            'Questionários',
-            const Color(0xFFF59E0B),
-            QuestionnaireRoutes.psychologistCatalog,
           ),
         ]),
       ],

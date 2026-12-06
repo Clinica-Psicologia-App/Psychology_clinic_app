@@ -26,6 +26,30 @@ class PatientInvitationsListNotifier
     state = await AsyncValue.guard(_load);
   }
 
+  bool _reloading = false;
+
+  /// Recarrega sem piscar: a lista atual continua na tela e nenhum loader
+  /// aparece. Se falhar, os dados anteriores ficam (o estado vira erro COM o
+  /// valor anterior). Sem dados ainda, cai no carregamento normal.
+  Future<void> reload() async {
+    final previous = state.valueOrNull;
+    if (previous == null) {
+      if (!state.isLoading) await refresh();
+      return;
+    }
+    if (_reloading) return;
+    _reloading = true;
+    try {
+      final fresh = await build();
+      state = AsyncValue.data(fresh);
+    } catch (e, st) {
+      state = AsyncValue<List<PatientInvitation>>.error(e, st)
+          .copyWithPrevious(AsyncValue.data(previous));
+    } finally {
+      _reloading = false;
+    }
+  }
+
   Future<List<PatientInvitation>> _load() {
     return ref.read(patientInvitationsRepositoryProvider).listInvitations();
   }

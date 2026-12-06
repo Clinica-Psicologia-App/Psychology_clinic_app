@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -32,9 +34,13 @@ class PatientInvitationsPage extends ConsumerStatefulWidget {
   const PatientInvitationsPage({
     super.key,
     required this.role,
+    this.refreshInterval = const Duration(seconds: 45),
   });
 
   final ProfileRole role;
+
+  /// Intervalo do recarregamento silencioso enquanto a tela está visível.
+  final Duration refreshInterval;
 
   @override
   ConsumerState<PatientInvitationsPage> createState() =>
@@ -42,7 +48,9 @@ class PatientInvitationsPage extends ConsumerStatefulWidget {
 }
 
 class _PatientInvitationsPageState
-    extends ConsumerState<PatientInvitationsPage> {
+    extends ConsumerState<PatientInvitationsPage> with WidgetsBindingObserver {
+  Timer? _timer;
+  bool _foreground = true;
   CreatedPatientInvitation? _recentInvitation;
 
   /// Convite com cancelamento ou reenvio em andamento.
@@ -52,7 +60,38 @@ class _PatientInvitationsPageState
   final _scroll = ScrollController();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _silentReload());
+    _timer = Timer.periodic(widget.refreshInterval, (_) {
+      if (_visible) _silentReload();
+    });
+  }
+
+  /// Tela à frente (não coberta por outra rota nem fora do ramo ativo) e app em
+  /// primeiro plano.
+  bool get _visible =>
+      mounted &&
+      _foreground &&
+      TickerMode.of(context) &&
+      (ModalRoute.of(context)?.isCurrent ?? true);
+
+  void _silentReload() {
+    if (!mounted) return;
+    ref.read(patientInvitationsListProvider.notifier).reload();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) _silentReload();
+  }
+
+  @override
   void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _scroll.dispose();
     super.dispose();
   }
@@ -61,6 +100,21 @@ class _PatientInvitationsPageState
   Widget build(BuildContext context) {
     final listAsync = ref.watch(patientInvitationsListProvider);
     final items = listAsync.valueOrNull;
+    // Falha ao recarregar com dados na tela: mantém a lista e avisa uma vez.
+    ref.listen(patientInvitationsListProvider, (previous, next) {
+      if (next.hasError &&
+          next.valueOrNull != null &&
+          !(previous?.hasError ?? false)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível atualizar agora. Mostrando os dados anteriores.',
+            ),
+          ),
+        );
+      }
+    });
+    final showError = listAsync.hasError && items == null;
 
     // Derive stats when data is available.
     final pendingCount =
@@ -94,7 +148,7 @@ class _PatientInvitationsPageState
       return DesktopInvitationsView(
         items: items,
         loading: listAsync.isLoading,
-        failed: !listAsync.isLoading && listAsync.hasError,
+        failed: !listAsync.isLoading && showError,
         situation: _situation,
         expiry: _formatShort,
         recent: recent,
@@ -138,12 +192,12 @@ class _PatientInvitationsPageState
             ),
 
             // ── Loading ───────────────────────────────────────────────────
-            if (listAsync.isLoading)
+            if (listAsync.isLoading && items == null)
               const SliverFillRemaining(
                 child: Center(child: BrandLoader()),
               )
             // ── Error ─────────────────────────────────────────────────────
-            else if (listAsync.hasError)
+            else if (showError)
               SliverFillRemaining(
                 child: ErrorStatePanel(
                   message: 'Não conseguimos carregar os convites. Tente novamente.',

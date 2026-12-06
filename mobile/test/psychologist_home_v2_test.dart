@@ -598,16 +598,15 @@ void main() {
     expect(tester.getRect(_fab).bottom, _phone.height - 24);
   });
 
-  group('Biblioteca fora do início do celular', () {
-    testWidgets('não aparece no celular', (tester) async {
+  group('Biblioteca no fim do Início do celular', () {
+    testWidgets('aparece no fim do Início do celular', (tester) async {
       for (final size in const [Size(360, 800), Size(767, 900)]) {
         await _pump(tester, size: size);
-        expect(_shortcuts, findsNothing, reason: '$size');
         await tester.drag(
             find.byType(CustomScrollView).first, const Offset(0, -3000));
         await _settle(tester);
-        expect(_shortcuts, findsNothing, reason: '$size');
-        expect(find.text('Biblioteca'), findsNothing, reason: '$size');
+        expect(_shortcuts, findsOneWidget, reason: '$size');
+        expect(find.text('Biblioteca'), findsOneWidget, reason: '$size');
       }
     });
 
@@ -756,7 +755,7 @@ void main() {
         lessThanOrEqualTo(tester.getRect(_fab).top));
   });
 
-  testWidgets('tutorial do celular fala dos pacientes e da barra',
+  testWidgets('tutorial do celular fala de notificações, pacientes, Biblioteca e barra',
       (tester) async {
     await _pump(tester, tourSeen: false);
     expect(find.textContaining('Aqui no topo ficam as notificações'),
@@ -767,11 +766,13 @@ void main() {
     expect(find.textContaining('até três'), findsNothing);
     expect(find.textContaining('carteira'), findsNothing);
     await _tap(tester, find.text('Próximo'));
+    expect(find.textContaining('Na Biblioteca ficam os questionários'),
+        findsOneWidget);
+    await _tap(tester, find.text('Próximo'));
     expect(
         find.textContaining(
-            'Na barra de baixo ficam o Início e os Convites. Para cadastrar'),
+            'Na barra de baixo ficam o Início e os Convites. A Biblioteca'),
         findsOneWidget);
-    expect(find.textContaining('Biblioteca'), findsNothing);
     expect(find.textContaining('ficam Pacientes'), findsNothing);
     expect(find.textContaining('Avaliação e recursos'), findsNothing);
     expect(tester.takeException(), isNull);

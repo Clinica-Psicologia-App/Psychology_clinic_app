@@ -139,6 +139,9 @@ class _HomePatientsSectionState extends ConsumerState<HomePatientsSection>
                 return const SliverToBoxAdapter(child: _Empty());
               }
               final shown = _onlyAttention ? attention : all;
+              if (shown.isEmpty) {
+                return const SliverToBoxAdapter(child: _EmptyAttention());
+              }
               return SliverFadeTransition(
                 opacity: _fade,
                 sliver: SliverList.builder(
@@ -362,6 +365,31 @@ class _Segmented extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Filtro "Atenção" sem ninguém: mesmo cartão do estado vazio, com o texto
+/// aprovado.
+class _EmptyAttention extends StatelessWidget {
+  const _EmptyAttention();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ClayCard(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Center(
+          child: Text(
+            'Nenhum paciente em atenção.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ),
       ),
     );

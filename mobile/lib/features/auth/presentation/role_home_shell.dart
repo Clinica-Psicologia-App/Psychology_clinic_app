@@ -151,6 +151,7 @@ class _HomeBody extends ConsumerStatefulWidget {
 
 class _HomeBodyState extends ConsumerState<_HomeBody> {
   final _patientsCardKey = GlobalKey();
+  final _alertsKey = GlobalKey();
   final _assessmentSectionKey = GlobalKey();
   final _patientNextStepKey = GlobalKey();
   final _patientSpacesKey = GlobalKey();
@@ -219,11 +220,14 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
     return CoachTour(
       id: 'tour_home_psicologo',
       steps: [
-        const CoachStep(
+        CoachStep(
           id: 'boas-vindas',
           text:
               'Aqui no topo ficam as notificações: o que mudou com seus pacientes. Toque em uma para ir direto ao assunto.',
           pose: MascotPose.wave,
+          // No celular o cartão só existe quando há notificações; sem ele a
+          // parada fala sem destacar nada.
+          targetKey: !desktop && _hasAlerts ? _alertsKey : null,
         ),
         CoachStep(
           id: 'pacientes',
@@ -233,24 +237,26 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
           pose: MascotPose.point,
           targetKey: _patientsCardKey,
         ),
-        if (desktop)
-          CoachStep(
-            id: 'avaliacao-recursos',
-            text:
-                'Na Biblioteca ficam os questionários, os recursos terapêuticos e os resultados dos questionários.',
-            pose: MascotPose.celebrate,
-            targetKey: _assessmentSectionKey,
-          )
-        else
+        CoachStep(
+          id: 'avaliacao-recursos',
+          text:
+              'Na Biblioteca ficam os questionários, os recursos terapêuticos e os resultados dos questionários.',
+          pose: MascotPose.celebrate,
+          targetKey: _assessmentSectionKey,
+        ),
+        if (!desktop)
           const CoachStep(
             id: 'barra',
             text:
-                'Na barra de baixo ficam o Início e os Convites. Para cadastrar, toque em Novo paciente.',
+                'Na barra de baixo ficam o Início e os Convites. A Biblioteca, com os questionários e os recursos terapêuticos, está no fim do Início. Para cadastrar, toque em Novo paciente.',
             pose: MascotPose.celebrate,
           ),
       ],
     );
   }
+
+  bool get _hasAlerts =>
+      ref.read(psychologistAlertsProvider).valueOrNull?.isNotEmpty ?? false;
 
   @override
   Widget build(BuildContext context) {
@@ -486,12 +492,30 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
           SliverAppHeader(header: header),
           SliverPadding(
             padding: EdgeInsets.fromLTRB(side, 10, side, 0),
-            sliver: const SliverToBoxAdapter(child: _PsychologistAlerts()),
+            sliver: SliverToBoxAdapter(
+              child: KeyedSubtree(
+                key: _alertsKey,
+                child: const _PsychologistAlerts(),
+              ),
+            ),
           ),
           HomePatientsSection(
             summary: _patientsMenuSubtitle(patients, invitations),
             headerKey: _patientsCardKey,
             sidePadding: side,
+          ),
+          // Biblioteca no fim do Início (questionários e recursos), como antes.
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(side, AppSpacing.lg, side, 0),
+            sliver: SliverToBoxAdapter(
+              child: KeyedSubtree(
+                key: _assessmentSectionKey,
+                child: const MotionReveal(
+                  delay: Duration(milliseconds: 280),
+                  child: HomeLibrarySection(),
+                ),
+              ),
+            ),
           ),
           // Respiro para o botão do meio do menu não cobrir o último cartão.
           const SliverToBoxAdapter(

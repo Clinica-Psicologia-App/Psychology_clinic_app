@@ -38,9 +38,9 @@ void main() {
     expect(find.text('Ver todos'), findsOneWidget);
     expect(find.text('Roberto Paciente'), findsOneWidget);
     expect(find.text('Maria Paciente'), findsOneWidget);
-    // O menu antigo saiu, e a Biblioteca não está no início do celular.
+    // O menu antigo saiu; a Biblioteca está no fim do Início do celular.
     expect(find.text('Resultados'), findsNothing);
-    expect(find.text('Recursos terapêuticos'), findsNothing);
+    expect(find.text('Recursos terapêuticos'), findsOneWidget);
   });
 
   testWidgets('"Liberar para paciente" não está mais na tela inicial',
@@ -55,8 +55,7 @@ void main() {
       (tester) async {
     await _pumpHome(tester);
 
-    // Rótulos do painel antigo e as iniciais dos dias da semana.
-    expect(find.text('Questionários'), findsNothing);
+    // As iniciais dos dias da semana do quadro antigo.
     expect(find.text('D'), findsNothing);
     expect(find.text('T'), findsNothing);
   });

@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/app_header/app_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
+import '../../profile/domain/profile_role.dart';
 import 'infographic_export.dart';
 
 /// Prévia do PDF do infográfico antes de enviar. Voltar não envia nada;
@@ -66,11 +68,20 @@ class _InfographicPdfPreviewPageState extends State<InfographicPdfPreviewPage> {
   @override
   Widget build(BuildContext context) {
     final viewer = widget.viewerBuilder;
-    return AppScaffold(
+    // A prévia só abre a partir da página da psicóloga; sem paciente no
+    // cabeçalho (título apenas).
+    const header = AppHeader(
+      level: AppHeaderLevel.patient,
+      role: ProfileRole.psychologist,
       title: 'Prévia do PDF',
-      accent: AppColors.purple,
+    );
+    return AppCanopyScaffold(
       body: Column(
         children: [
+          SizedBox(
+            height: header.collapsedExtent(context),
+            child: const AppHeaderCollapse(t: 1, child: header),
+          ),
           Expanded(
             child: viewer != null
                 ? viewer(context, widget.pdfBytes)

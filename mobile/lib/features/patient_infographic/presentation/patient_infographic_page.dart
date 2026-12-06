@@ -7,10 +7,12 @@ import 'package:printing/printing.dart';
 
 import '../../../core/theme/app_branding_assets.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/app_header/app_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
 import '../../../shared/widgets/error_banner.dart';
 import '../../../shared/widgets/homologation_ui.dart';
+import '../../patients/presentation/widgets/patient_context_header.dart';
 import '../../profile/domain/avatar_type.dart';
 import '../../profile/domain/profile_role.dart';
 import '../domain/patient_infographic_data.dart';
@@ -143,17 +145,29 @@ class _PatientInfographicPageState
   Widget build(BuildContext context) {
     final async = ref.watch(patientInfographicProvider(_ctx));
 
-    return AppScaffold(
-      title: 'Infográfico',
-      accent: AppColors.purple,
-      actions: [
-        IconButton(
-          tooltip: 'Atualizar',
-          onPressed: () => ref.invalidate(patientInfographicProvider(_ctx)),
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
-      body: AsyncStateBody<PatientInfographicData>(
+    return AppCanopyScaffold(
+      body: Column(
+        children: [
+          _InfographicHeader(
+            patientId: widget.patientId,
+            role: widget.role,
+            onRefresh: () => ref.invalidate(patientInfographicProvider(_ctx)),
+          ),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: _content(async),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _content(AsyncValue<PatientInfographicData> async) {
+    return Builder(builder: (context) {
+      return AsyncStateBody<PatientInfographicData>(
         asyncValue: async,
         onRetry: () => ref.invalidate(patientInfographicProvider(_ctx)),
         dataBuilder: (data) {
@@ -222,7 +236,40 @@ class _PatientInfographicPageState
             ],
           );
         },
-      ),
+      );
+    });
+  }
+}
+
+/// Cabeçalho padrão (compacto) do infográfico: voltar, título e paciente.
+class _InfographicHeader extends ConsumerWidget {
+  const _InfographicHeader({
+    required this.patientId,
+    required this.role,
+    required this.onRefresh,
+  });
+
+  final String patientId;
+  final ProfileRole role;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final header = PatientContextHeader(
+      patientId: patientId,
+      pageTitle: 'Infográfico',
+      role: role,
+      actions: [
+        PatientHeaderActionBtn(
+          label: 'Atualizar',
+          icon: Icons.refresh,
+          onTap: onRefresh,
+        ),
+      ],
+    ).resolve(context, ref);
+    return SizedBox(
+      height: header.collapsedExtent(context),
+      child: AppHeaderCollapse(t: 1, child: header),
     );
   }
 }

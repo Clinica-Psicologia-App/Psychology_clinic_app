@@ -17,18 +17,41 @@ LibraryContent? buildLibraryContent(List<LibraryIndication> indications) {
   // Destaque: a indicação nova mais recente; senão a primeira da lista.
   final featured = newOnes.isNotEmpty ? newOnes.first : indications.first;
 
+  // Filmes e Séries listam só obras já indicadas (todas as indicações, por
+  // tipo). Só 'Filme' vai para Filmes; Série, Minissérie e Episódio são
+  // formatos seriados. Tipo desconhecido não entra em nenhuma das duas (segue
+  // em "Indicados" e "Já assistidos").
+  bool isMovie(LibraryIndication i) => i.work.workType == 'Filme';
+  bool isSeries(LibraryIndication i) =>
+      const {'Série', 'Minissérie', 'Episódio'}.contains(i.work.workType);
+  final movies = indications.where(isMovie).toList();
+  final series = indications.where(isSeries).toList();
+  final toWatch = indications.where((i) => !i.isWatched).toList();
+
   final rows = <LibraryRow>[
+    // A prateleira paisagem é o "Continue assistindo": na web ela vai à
+    // direita do destaque (ver PatientLibraryView).
     if (inProgress.isNotEmpty)
       LibraryRow(
         title: 'Continue assistindo',
         layout: LibraryRowLayout.landscape,
         items: [for (final i in inProgress) _item(i, progress: 0.5)],
       ),
-    if (newOnes.isNotEmpty)
+    if (toWatch.isNotEmpty)
       LibraryRow(
         title: 'Indicados pelo seu psicólogo',
         subtitle: 'Selecionados a partir da sua conceitualização',
-        items: [for (final i in newOnes) _item(i, isNew: true)],
+        items: [for (final i in toWatch) _item(i, isNew: i.isNew)],
+      ),
+    if (movies.isNotEmpty)
+      LibraryRow(
+        title: 'Filmes',
+        items: [for (final i in movies) _item(i, isNew: i.isNew)],
+      ),
+    if (series.isNotEmpty)
+      LibraryRow(
+        title: 'Séries',
+        items: [for (final i in series) _item(i, isNew: i.isNew)],
       ),
     if (watched.isNotEmpty)
       LibraryRow(

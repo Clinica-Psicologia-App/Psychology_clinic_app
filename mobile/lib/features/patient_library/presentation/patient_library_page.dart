@@ -44,12 +44,7 @@ class PatientLibraryPage extends ConsumerWidget {
                 ),
               )
             // Com obras, a capa ocupa o topo: o voltar flutua sobre ela.
-            : Stack(
-                children: [
-                  _Content(content: content),
-                  const LibraryBackButton(),
-                ],
-              ),
+            : _Content(content: content),
       ),
     );
   }

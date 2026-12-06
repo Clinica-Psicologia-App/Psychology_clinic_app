@@ -243,7 +243,7 @@ MentalCaseMapNode _buildParentalNode(
 
   return MentalCaseMapNode(
     id: 'parental',
-    title: 'Parentais',
+    title: 'Estilos parentais',
     shortLabel: _buildFilledStatusLabel(items.isNotEmpty),
     items: items.take(_nodeItemLimit).toList(growable: false),
     emptyLabel: 'Pendente',

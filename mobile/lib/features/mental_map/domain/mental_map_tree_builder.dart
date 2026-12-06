@@ -242,7 +242,7 @@ MentalMapTreeNode _parental(MentalMapData data, bool full) {
       data,
       full,
       id: 'parental',
-      label: 'Parentais',
+      label: 'Estilos parentais',
       codes: const [_parentalCode],
     );
   }
@@ -250,7 +250,7 @@ MentalMapTreeNode _parental(MentalMapData data, bool full) {
   final actions = _resultActions(block!.responseId, full);
   return MentalMapTreeNode(
     id: 'parental',
-    label: 'Parentais',
+    label: 'Estilos parentais',
     updatedAt: block.completedAt,
     children: [
       for (final (i, f) in figures.indexed)

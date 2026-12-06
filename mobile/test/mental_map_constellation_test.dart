@@ -227,7 +227,7 @@ void main() {
         'Apego': 'Preenchido',
         'Personalidade': 'Pendente',
         'História / Vínculos': 'Preenchido',
-        'Parentais': 'Pendente',
+        'Estilos parentais': 'Pendente',
         'Objetivos': '2 ativos',
         'Demandas': '2 ativos',
       };
@@ -285,7 +285,7 @@ void main() {
         'Enfrentamento',
         'Apego',
         'Personalidade',
-        'Parentais',
+        'Estilos parentais',
         'Demandas',
         'Objetivos',
       ]) {
@@ -556,7 +556,7 @@ void main() {
           'attachment': 'Apego',
           'personality': 'Personalidade',
           'history': 'História / Vínculos',
-          'parental': 'Parentais',
+          'parental': 'Estilos parentais',
           'goals': 'Objetivos',
           'problems': 'Demandas',
         };

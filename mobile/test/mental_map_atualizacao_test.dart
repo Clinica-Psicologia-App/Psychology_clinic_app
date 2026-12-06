@@ -267,7 +267,7 @@ void main() {
         final bar = t
             .getRect(find.byKey(ConstellationNotice.messageKey))
             .expandToInclude(t.getRect(find.bySemanticsLabel(_again)));
-        for (final title in ['Esquemas', 'História / Vínculos', 'Parentais']) {
+        for (final title in ['Esquemas', 'História / Vínculos', 'Estilos parentais']) {
           expect(t.getRect(circle(title)).overlaps(bar), isFalse,
               reason: title);
         }
@@ -375,7 +375,7 @@ void main() {
         for (final other in [
           circle('Esquemas'),
           circle('História / Vínculos'),
-          circle('Parentais'),
+          circle('Estilos parentais'),
           find.bySemanticsLabel('Voltar'),
           find.bySemanticsLabel('Aproximar'),
           find.text('Formulação visual do caso'),

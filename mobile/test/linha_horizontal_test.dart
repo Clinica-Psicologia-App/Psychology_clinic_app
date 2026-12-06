@@ -507,10 +507,13 @@ void main() {
       for (final text in steps[i]) {
         expect(find.text(text), findsOneWidget, reason: 'passo ${i + 1}');
       }
-      expect(find.text('Salvar'), findsOneWidget);
-      if (i < steps.length - 1) await _tap(t, next);
+      if (i < steps.length - 1) {
+        expect(find.text('Salvar'), findsOneWidget, reason: 'passo ${i + 1}');
+        await _tap(t, next);
+      } else {
+        expect(find.text('Concluir'), findsOneWidget, reason: 'última etapa');
+      }
     }
-    expect(t.widget<FilledButton>(next).onPressed, isNull);
     await _tap(t, find.byTooltip('Voltar').last);
     expect(find.text('Me afastei / evitei sentir'), findsOneWidget);
   });

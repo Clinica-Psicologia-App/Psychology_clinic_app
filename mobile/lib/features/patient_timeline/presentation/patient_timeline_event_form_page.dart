@@ -395,34 +395,38 @@ class _PatientTimelineEventFormState
               ),
             ),
           ),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                key: const ValueKey('psy-flow-save'),
-                onPressed: _saving ? null : _save,
-                child: _saving
-                    ? const SizedBox(
-                        height: 22,
-                        width: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Salvar'),
+        if (_step == PatientTimelineEventForm.stepCount - 1)
+          FilledButton(
+            key: const ValueKey('psy-flow-finish'),
+            onPressed: _saving ? null : _save,
+            child: _saving
+                ? const SizedBox(
+                    height: 22,
+                    width: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Concluir'),
+          )
+        else
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  key: const ValueKey('psy-flow-save'),
+                  onPressed: _saving ? null : _save,
+                  child: const Text('Salvar'),
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton(
-                key: const ValueKey('psy-flow-next'),
-                onPressed:
-                    _saving || _step == PatientTimelineEventForm.stepCount - 1
-                        ? null
-                        : () => _goTo(_step + 1),
-                child: const Text('Avançar'),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  key: const ValueKey('psy-flow-next'),
+                  onPressed: _saving ? null : () => _goTo(_step + 1),
+                  child: const Text('Avançar'),
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
       ],
     );
     final Widget screen = widget.inSheet

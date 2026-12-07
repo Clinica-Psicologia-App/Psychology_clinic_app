@@ -103,9 +103,11 @@ class MentalMapConstellationStage extends StatefulWidget {
     this.themeAction,
     this.onBack,
     this.notice,
+    this.presentWidget,
   });
 
   final ConstellationNotice? notice;
+  final Widget? presentWidget;
 
   final ConstellationTopAction? topAction;
 
@@ -1122,6 +1124,7 @@ class _MentalMapConstellationStageState
                         onBack: open ? _up : widget.onBack,
                         topAction: widget.topAction,
                         themeAction: widget.themeAction,
+                        presentWidget: widget.presentWidget,
                         reduce: _reduce,
                         notice: switch (widget.notice) {
                           null => null,
@@ -1800,9 +1803,11 @@ class _Header extends StatelessWidget {
     required this.zoom,
     this.below,
     this.notice,
+    this.presentWidget,
   });
 
   final Widget? notice;
+  final Widget? presentWidget;
 
   /// Nível aberto: a trilha no lugar dos selos, do título e do zoom.
   final Widget? below;
@@ -1881,6 +1886,11 @@ class _Header extends StatelessWidget {
               ],
               if (topAction case final action?) ...[
                 square(action.icon, action.label, action.onTap),
+                const SizedBox(width: 8),
+              ],
+              if (presentWidget case final pw?
+                  when MediaQuery.sizeOf(context).width >= 1024) ...[
+                pw,
                 const SizedBox(width: 8),
               ],
               Container(

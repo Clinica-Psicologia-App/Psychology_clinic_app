@@ -39,6 +39,8 @@ import '../domain/schema_catalog.dart';
 import '../domain/schema_mode_catalog.dart';
 import '../providers/case_conceptualization_providers.dart';
 import '../providers/mental_map_providers.dart';
+import 'widgets/presentation_mode_shell.dart';
+import '../../../shared/widgets/homologation_ui.dart';
 
 /// Síntese "Conceitualização de caso" (módulo Síntese, lente do terapeuta).
 ///
@@ -228,6 +230,56 @@ class CaseConceptualizationPage extends ConsumerWidget {
                 ref.invalidate(caseConceptualizationProvider(patientId));
               },
             ),
+            PatientHeaderActionBtn(
+              label: 'Apresentar',
+              icon: Icons.present_to_all_outlined,
+              inMenu: true,
+              onTap: () {
+                final data =
+                    ref.read(staffMentalMapProvider(ctx)).valueOrNull;
+                if (data == null) {
+                  showErrorBanner(
+                    context,
+                    'Aguarde os dados carregarem para apresentar.',
+                  );
+                  return;
+                }
+                final concept =
+                    ref.read(caseConceptualizationProvider(patientId))
+                        .valueOrNull;
+                final assessment = ref
+                    .read(
+                      initialAssessmentProvider(
+                        InitialAssessmentContext(
+                          role: role,
+                          patientId: patientId,
+                        ),
+                      ),
+                    )
+                    .valueOrNull;
+                final integrations = ref
+                        .read(personalityIntegrationsProvider(patientId))
+                        .valueOrNull ??
+                    const [];
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    fullscreenDialog: true,
+                    builder: (_) => PresentationModeShell(
+                      builder: (ctx2, hide) => _Body(
+                        role: role,
+                        patientId: patientId,
+                        data: data,
+                        concept: concept,
+                        assessment: assessment,
+                        personalityIntegrations: integrations,
+                        onFill: (_) {},
+                        patientNameOverride: hide ? 'Paciente' : null,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
           ],
         ),
         body: AsyncStateBody<MentalMapData>(
@@ -307,6 +359,7 @@ class _Body extends StatelessWidget {
     this.personalityIntegrations = const [],
     required this.onFill,
     this.logoBytes,
+    this.patientNameOverride,
   });
 
   /// Toque num item em branco: abre o lugar onde ele é preenchido.
@@ -320,6 +373,9 @@ class _Body extends StatelessWidget {
   final CaseConceptualization? concept;
   final InitialAssessment? assessment;
   final List<PersonalityAssessment> personalityIntegrations;
+
+  /// Quando não nulo, substitui qualquer exibição do nome real da paciente.
+  final String? patientNameOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -370,6 +426,13 @@ class _Body extends StatelessWidget {
   List<Widget> _children(BuildContext context, MentalMapCaseSummary summary,
       MentalMapClinicalCore core, bool wide) {
     return [
+        if (patientNameOverride != null) ...[
+          const HomologationInfoBanner(
+            message:
+                'Textos escritos por você aparecem como estão; revise antes de apresentar.',
+          ),
+          const SizedBox(height: 12),
+        ],
         wide ? _docTitle(context) : _hero(context),
         const SizedBox(height: 10),
         const Align(
@@ -389,15 +452,17 @@ class _Body extends StatelessWidget {
           const SizedBox(height: 12),
         ],
 
-        // 1. Informações básicas do cliente
-        _Section(
-          number: '1',
-          title: 'Informações básicas do cliente',
-          framed: !wide,
-          child: wide
-              ? _basicsDoc(assessment?.basics)
-              : _BasicInfoSection(basics: assessment?.basics),
-        ),
+        // 1. Informações básicas do cliente — oculto em modo apresentação com
+        // 'Ocultar nome' ativo para não expor dados de identificação.
+        if (patientNameOverride == null)
+          _Section(
+            number: '1',
+            title: 'Informações básicas do cliente',
+            framed: !wide,
+            child: wide
+                ? _basicsDoc(assessment?.basics)
+                : _BasicInfoSection(basics: assessment?.basics),
+          ),
 
         // 2. Motivo da terapia
         _Section(
@@ -830,7 +895,7 @@ class _Body extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            data.patientName,
+            patientNameOverride ?? data.patientName,
             style: theme.textTheme.bodyMedium
                 ?.copyWith(color: const Color(0xFFC9D6F0)),
           ),

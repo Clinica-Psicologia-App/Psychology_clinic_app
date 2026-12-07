@@ -28,6 +28,7 @@ import 'widgets/map_entry_state.dart';
 import 'widgets/mental_map_formulation_widgets.dart'
     show MentalMapFormulationTab;
 import 'widgets/mental_map_widgets.dart';
+import 'widgets/presentation_mode_shell.dart';
 
 /// Ícones da barra de status: claros sobre o mapa escuro, escuros sobre o
 /// claro (carga, erro e mapa pronto).
@@ -163,6 +164,45 @@ class StaffPatientMentalMapPage extends ConsumerWidget {
         mapAsync.hasValue && mapAsync.hasError && !mapAsync.isLoading;
 
     final palette = _palette(context, ref, patientView: false);
+    final showPresent = role == ProfileRole.psychologist ||
+        role == ProfileRole.platformAdmin;
+
+    final mapGate = MapEntryGate<MentalMapData>(
+      async: mapAsync,
+      patientView: role == ProfileRole.patient,
+      onRetry: retry,
+      builder: (context, data) => RefreshIndicator(
+        onRefresh: () async {
+          retry();
+          try {
+            await ref.read(staffMentalMapProvider(ctx).future);
+          } catch (_) {
+            // quem conta a falha é o aviso do mapa
+          }
+        },
+        child: _MentalMapBody(
+          tree: buildMentalMapTree(data, role: role),
+          center: data.caseMap.center,
+          caseNodes: data.caseMap.allNodes,
+          badges: [
+            ConstellationBadge(
+                data.hasRelevantData ? 'Em construção' : 'Inicial'),
+            ConstellationBadge(
+                '${data.questionnaires.length} questionário(s)'),
+            ConstellationBadge(
+                '${data.therapyPlan.activeGoals.length} meta(s)'),
+          ],
+          role: role,
+          patientId: patientId,
+          themeAction: _themeAction(ref, palette.dark),
+          notice: refreshFailed ? _refreshNotice(retry) : null,
+          presentWidget: showPresent
+              ? _buildPresentFab(context, ref, data, role, palette)
+              : null,
+        ),
+      ),
+    );
+
     return MapLook(
       palette: palette,
       child: AnnotatedRegion<SystemUiOverlayStyle>(
@@ -170,42 +210,164 @@ class StaffPatientMentalMapPage extends ConsumerWidget {
         child: AppCanopyScaffold(
           safeAreaBottom: false,
           backgroundColor: _baseColor(context, ref, palette),
-          body: MapEntryGate<MentalMapData>(
-            async: mapAsync,
-            patientView: role == ProfileRole.patient,
-            onRetry: retry,
-            builder: (context, data) => RefreshIndicator(
-              onRefresh: () async {
-                retry();
-                try {
-                  await ref.read(staffMentalMapProvider(ctx).future);
-                } catch (_) {
-                  // quem conta a falha é o aviso do mapa
-                }
-              },
-              child: _MentalMapBody(
-                tree: buildMentalMapTree(data, role: role),
-                center: data.caseMap.center,
-                caseNodes: data.caseMap.allNodes,
-                badges: [
-                  ConstellationBadge(
-                      data.hasRelevantData ? 'Em construção' : 'Inicial'),
-                  ConstellationBadge(
-                      '${data.questionnaires.length} questionário(s)'),
-                  ConstellationBadge(
-                      '${data.therapyPlan.activeGoals.length} meta(s)'),
-                ],
-                role: role,
-                patientId: patientId,
-                themeAction: _themeAction(ref, palette.dark),
-                notice: refreshFailed ? _refreshNotice(retry) : null,
-              ),
-            ),
-          ),
+          body: mapGate,
         ),
       ),
     );
   }
+
+  Widget _buildPresentFab(BuildContext context, WidgetRef ref, MentalMapData data,
+      ProfileRole role, MapPalette palette) {
+    final center = data.caseMap.center;
+    final tree = buildMentalMapTree(data, role: role);
+    final caseNodes = data.caseMap.allNodes;
+    final badges = [
+      ConstellationBadge(data.hasRelevantData ? 'Em construção' : 'Inicial'),
+      ConstellationBadge('${data.questionnaires.length} questionário(s)'),
+      ConstellationBadge('${data.therapyPlan.activeGoals.length} meta(s)'),
+    ];
+    final themeAct = _themeAction(ref, palette.dark);
+
+    return FilledButton.tonal(
+      onPressed: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (ctx) => PresentationModeShell(
+            builder: (ctx2, hide) {
+              final c = hide ? _maskedCenter(center) : center;
+              final title = hide ? 'Paciente' : center.patientName;
+              return ColoredBox(
+                color: _baseColor(
+                    ctx2, ref, MapLook.resolve(ctx2, patient: false)),
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    MentalMapConstellationStage(
+                      center: c,
+                      nodes: _buildHubNodesFrom(
+                        context: ctx2,
+                        tree: tree,
+                        caseNodes: caseNodes,
+                        role: role,
+                      ),
+                      tree: tree,
+                      onAction: (_) {},
+                      patientView: false,
+                      title: title,
+                      badges: badges,
+                      layer: null,
+                      onLayerChanged: (_) {},
+                      topAction: null,
+                      themeAction: themeAct,
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.present_to_all_outlined, size: 18),
+          SizedBox(width: 6),
+          Text('Apresentar'),
+        ],
+      ),
+    );
+  }
+}
+
+MentalCaseMapCenter _maskedCenter(MentalCaseMapCenter c) =>
+    MentalCaseMapCenter(
+      patientName: 'Paciente',
+      initials: 'P',
+      activeProblemsLabel: c.activeProblemsLabel,
+      activeGoalsLabel: c.activeGoalsLabel,
+      lastCheckInLabel: c.lastCheckInLabel,
+      avatarType: MentalCaseMapAvatarType.initials,
+      avatarConfig: null,
+    );
+
+/// Builds the 9 hub node circles from tree + case data, shared between the
+/// main view and the presentation view.
+List<MentalMapHubNodeData> _buildHubNodesFrom({
+  required BuildContext context,
+  required MentalMapTreeNode tree,
+  required List<MentalCaseMapNode> caseNodes,
+  required ProfileRole role,
+}) {
+  final colors = Theme.of(context).colorScheme;
+  return tree.children.map((circle) {
+    final node = caseNodes.where((n) => n.id == circle.id).firstOrNull;
+    final filled = !circle.isPending;
+    var state = MentalMapNodeVisualState.pending;
+    if (filled) {
+      state = node == null
+          ? MentalMapNodeVisualState.filled
+          : resolveMentalMapNodeVisualState(node);
+      if (state == MentalMapNodeVisualState.pending) {
+        state = MentalMapNodeVisualState.filled;
+      }
+    }
+
+    final icon = switch (circle.id) {
+      'schemas' => Icons.psychology_outlined,
+      'modes' => Icons.self_improvement_outlined,
+      'problems' => Icons.assignment_late_outlined,
+      'personality' => Icons.psychology_alt_outlined,
+      'attachment' => Icons.favorite_border,
+      'coping' => Icons.shield_outlined,
+      'parental' => Icons.family_restroom_outlined,
+      'goals' => Icons.flag_outlined,
+      'history' => Icons.timeline_outlined,
+      _ => Icons.hub_outlined,
+    };
+
+    final accentColor = switch (circle.id) {
+      'schemas' => colors.primary,
+      'modes' => colors.tertiary,
+      'problems' => AppColors.blue,
+      'personality' => AppColors.purple,
+      'attachment' => colors.primary,
+      'coping' => colors.secondary,
+      'parental' => colors.tertiary,
+      'goals' => colors.secondary,
+      'history' => colors.primary,
+      _ => colors.primary,
+    };
+
+    final severityColor = role != ProfileRole.patient &&
+            filled &&
+            node != null &&
+            node.isFilled &&
+            circle.id != 'problems' &&
+            circle.id != 'personality'
+        ? (() {
+            final severity = mapSeverityOf(node.aggregateSeverityColorKey);
+            return severity.hasSeverity ? severity.color : accentColor;
+          })()
+        : null;
+
+    return MentalMapHubNodeData(
+      id: circle.id,
+      title: circle.label,
+      subtitle: !filled
+          ? mentalMapNodeStateLabel(state)
+          : (node != null && node.isFilled
+              ? node.shortLabel
+              : mentalMapNodeStateLabel(state)),
+      items: [for (final child in circle.children) child.label],
+      emptyLabel: node?.emptyLabel ?? '',
+      icon: icon,
+      accentColor: accentColor,
+      severityColor: severityColor,
+      isFilled: filled,
+      visualState: state,
+    );
+  }).toList(growable: false);
 }
 
 /// O mapa inteiro é o palco: nada abaixo dele (puxar para atualizar continua).
@@ -219,6 +381,7 @@ class _MentalMapBody extends ConsumerStatefulWidget {
     this.badges = const [],
     this.patientId,
     this.notice,
+    this.presentWidget,
   });
 
   final MentalMapTreeNode tree;
@@ -230,6 +393,7 @@ class _MentalMapBody extends ConsumerStatefulWidget {
   final ProfileRole role;
   final String? patientId;
   final ConstellationNotice? notice;
+  final Widget? presentWidget;
   final ConstellationTopAction themeAction;
 
   @override
@@ -267,6 +431,7 @@ class _MentalMapBodyState extends ConsumerState<_MentalMapBody> {
             onLayerChanged: (l) => setState(() => _layer = l),
             topAction: _topAction(context),
             themeAction: widget.themeAction,
+            presentWidget: widget.presentWidget,
             notice: widget.notice,
           ),
         ],
@@ -304,85 +469,13 @@ class _MentalMapBodyState extends ConsumerState<_MentalMapBody> {
     };
   }
 
-  /// Resolve a cor clínica de severidade a partir da colorKey do backend.
-  /// Retorna [fallback] quando não há dado (nó vazio ou sem questionário).
-  Color _severityColor(String? key, Color fallback) {
-    final severity = mapSeverityOf(key);
-    return severity.hasSeverity ? severity.color : fallback;
-  }
-
-  /// Os 9 círculos vêm da árvore (rótulo, ramos, Pendente); a ficha só empresta
-  /// à psicóloga a cor de severidade e o texto curto de estado.
-  List<MentalMapHubNodeData> _buildHubNodes(
-      BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return widget.tree.children.map((circle) {
-      final node = widget.caseNodes.where((n) => n.id == circle.id).firstOrNull;
-      final filled = !circle.isPending;
-      var state = MentalMapNodeVisualState.pending;
-      if (filled) {
-        state = node == null
-            ? MentalMapNodeVisualState.filled
-            : resolveMentalMapNodeVisualState(node);
-        if (state == MentalMapNodeVisualState.pending) {
-          state = MentalMapNodeVisualState.filled;
-        }
-      }
-
-      final icon = switch (circle.id) {
-        'schemas' => Icons.psychology_outlined,
-        'modes' => Icons.self_improvement_outlined,
-        'problems' => Icons.assignment_late_outlined,
-        'personality' => Icons.psychology_alt_outlined,
-        'attachment' => Icons.favorite_border,
-        'coping' => Icons.shield_outlined,
-        'parental' => Icons.family_restroom_outlined,
-        'goals' => Icons.flag_outlined,
-        'history' => Icons.timeline_outlined,
-        _ => Icons.hub_outlined,
-      };
-
-      final accentColor = switch (circle.id) {
-        'schemas' => colors.primary,
-        'modes' => colors.tertiary,
-        'problems' => AppColors.blue,
-        'personality' => AppColors.purple,
-        'attachment' => colors.primary,
-        'coping' => colors.secondary,
-        'parental' => colors.tertiary,
-        'goals' => colors.secondary,
-        'history' => colors.primary,
-        _ => colors.primary,
-      };
-
-      // Severity color: only meaningful when the node has data.
-      final severityColor = role != ProfileRole.patient &&
-              filled &&
-              node != null &&
-              node.isFilled &&
-              circle.id != 'problems' &&
-              circle.id != 'personality'
-          ? _severityColor(node.aggregateSeverityColorKey, accentColor)
-          : null;
-
-      return MentalMapHubNodeData(
-        id: circle.id,
-        title: circle.label,
-        subtitle: !filled
-            ? mentalMapNodeStateLabel(state)
-            : (node != null && node.isFilled
-                ? node.shortLabel
-                : mentalMapNodeStateLabel(state)),
-        items: [for (final child in circle.children) child.label],
-        emptyLabel: node?.emptyLabel ?? '',
-        icon: icon,
-        accentColor: accentColor,
-        severityColor: severityColor,
-        isFilled: filled,
-        visualState: state,
+  List<MentalMapHubNodeData> _buildHubNodes(BuildContext context) =>
+      _buildHubNodesFrom(
+        context: context,
+        tree: widget.tree,
+        caseNodes: widget.caseNodes,
+        role: role,
       );
-    }).toList(growable: false);
-  }
 
   /// Toque numa ponta da árvore: abre o destino que já existe no app.
   Future<void> _openAction(MentalMapTreeAction action) async {

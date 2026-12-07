@@ -479,26 +479,46 @@ class _Shelf extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        SizedBox(
-          height: height,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
+        if (wide)
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: pad),
-            itemCount: row.items.length,
-            separatorBuilder: (_, __) => SizedBox(width: wide ? 14 : 10),
-            itemBuilder: (_, i) {
-              final it = row.items[i];
-              return LibraryPoster(
-                item: it,
-                width: posterW,
-                titleSize: wide ? 15 : 13.5,
-                heroTag:
-                    tagged.contains(it) ? libraryCoverHeroTag(it.id) : null,
-                onTap: onItemTap == null ? null : () => onItemTap!(it),
-              );
-            },
+            child: Wrap(
+              spacing: 14,
+              runSpacing: 14,
+              children: [
+                for (final it in row.items)
+                  LibraryPoster(
+                    item: it,
+                    width: posterW,
+                    titleSize: 15,
+                    heroTag:
+                        tagged.contains(it) ? libraryCoverHeroTag(it.id) : null,
+                    onTap: onItemTap == null ? null : () => onItemTap!(it),
+                  ),
+              ],
+            ),
+          )
+        else
+          SizedBox(
+            height: height,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: EdgeInsets.symmetric(horizontal: pad),
+              itemCount: row.items.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (_, i) {
+                final it = row.items[i];
+                return LibraryPoster(
+                  item: it,
+                  width: posterW,
+                  titleSize: 13.5,
+                  heroTag:
+                      tagged.contains(it) ? libraryCoverHeroTag(it.id) : null,
+                  onTap: onItemTap == null ? null : () => onItemTap!(it),
+                );
+              },
+            ),
           ),
-        ),
       ],
     );
   }

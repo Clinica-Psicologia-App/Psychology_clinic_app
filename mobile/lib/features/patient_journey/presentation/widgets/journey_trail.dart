@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_animations.dart';
+import '../../../../core/theme/app_breakpoints.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_shadows.dart';
@@ -176,6 +177,16 @@ class _JourneyTrailState extends State<JourneyTrail>
           (s) => s.availability == JourneyStepAvailability.available);
     }
 
+    if (AppBreakpoints.isWide(context)) {
+      return _buildWide(
+        mainSteps: mainSteps,
+        supportMap: supportMap,
+        solidThrough: solidThrough,
+        currentIndex: currentIndex,
+        animate: animate,
+      );
+    }
+
     return NotificationListener<ScrollNotification>(
       onNotification: (n) {
         if (_popup != null && n is ScrollUpdateNotification) _closePopup();
@@ -221,6 +232,331 @@ class _JourneyTrailState extends State<JourneyTrail>
         ],
       ),
     );
+  }
+
+  // ── >= 1024 px: trilha na horizontal ─────────────────────────────────────
+  // Os mesmos nós, rótulos, balões e nós de apoio; só a disposição muda: o
+  // caminho corre da esquerda para a direita, os nós alternam em duas alturas
+  // e os títulos aparecem inteiros.
+  static const double _wideHeight = 600;
+  static const double _widePad = 124;
+  static const double _wideMargin = 24;
+  // Folga à direita para o enfeite do fundo, que não deve tocar nos nomes.
+  static const double _wideOrnament = 110;
+  static const double _wideMinStep = 98;
+  static const double _wideHigh = 230;
+  static const double _wideLow = 370;
+  static const double _wideSupportHigh = 96;
+  static const double _wideSupportLow = 520;
+
+  Widget _buildWide({
+    required List<JourneyStep> mainSteps,
+    required Map<JourneyStepId, List<JourneyStep>> supportMap,
+    required int solidThrough,
+    required int currentIndex,
+    required bool animate,
+  }) {
+    return NotificationListener<ScrollNotification>(
+      onNotification: (n) {
+        if (_popup != null && n is ScrollUpdateNotification) _closePopup();
+        return false;
+      },
+      child: ListView(
+        key: const Key('trilha_wide'),
+        padding: const EdgeInsets.fromLTRB(0, 8, 0, 32),
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final n = mainSteps.length;
+              final need = _widePad * 2 + math.max(n - 1, 1) * _wideMinStep;
+              final w = math.max(constraints.maxWidth, need);
+              final canvas = SizedBox(
+                width: w,
+                height: _wideHeight,
+                child: _wideCanvas(
+                  context,
+                  width: w,
+                  mainSteps: mainSteps,
+                  supportMap: supportMap,
+                  solidThrough: solidThrough,
+                  currentIndex: currentIndex,
+                  animate: animate,
+                ),
+              );
+              if (w <= constraints.maxWidth) return canvas;
+              // Não cabe: rola na horizontal, abrindo no passo atual, com
+              // barra sempre visível e setas para os passos além da borda.
+              final stepPx = n > 1 ? (w - _widePad * 2) / (n - 1) : 0.0;
+              final currentX = currentIndex < 0
+                  ? 0.0
+                  : (n > 1 ? _widePad + currentIndex * stepPx : w / 2);
+              return _HorizontalScroller(
+                viewport: constraints.maxWidth,
+                focusX: currentX,
+                child: canvas,
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _wideCanvas(
+    BuildContext context, {
+    required double width,
+    required List<JourneyStep> mainSteps,
+    required Map<JourneyStepId, List<JourneyStep>> supportMap,
+    required int solidThrough,
+    required int currentIndex,
+    required bool animate,
+  }) {
+    final theme = Theme.of(context);
+    final n = mainSteps.length;
+    final span = width - _widePad * 2;
+    final stepPx = n > 1 ? span / (n - 1) : span;
+    double ax(int i) => n > 1 ? _widePad + i * stepPx : width / 2;
+    double ay(int i) => i.isEven ? _wideHigh : _wideLow;
+    final points = [for (var i = 0; i < n; i++) Offset(ax(i), ay(i))];
+    final labelWidth = math.min(200.0, math.max(150.0, stepPx * 2 - 16));
+
+    // Fases: faixas contíguas com divisor tracejado e o nome no alto.
+    final groups = <(int, int)>[];
+    for (var i = 0; i < n; i++) {
+      if (i == 0 || mainSteps[i - 1].phase != mainSteps[i].phase) {
+        groups.add((i, i));
+      } else {
+        groups[groups.length - 1] = (groups.last.$1, i);
+      }
+    }
+    double startOf((int, int) g) =>
+        g.$1 == 0 ? 0 : (ax(g.$1 - 1) + ax(g.$1)) / 2;
+    double endOf((int, int) g) =>
+        g.$2 == n - 1 ? width : (ax(g.$2) + ax(g.$2 + 1)) / 2;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(
+              painter: _WideBackdropPainter(
+                dividers: [for (final g in groups.skip(1)) startOf(g)],
+                color: theme.colorScheme.outline.withValues(alpha: 0.6),
+              ),
+            ),
+          ),
+        ),
+        ..._widePhaseLabels(
+          context,
+          width: width,
+          groups: groups,
+          startOf: startOf,
+          endOf: endOf,
+          steps: mainSteps,
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(
+              painter: _WidePathPainter(
+                points: points,
+                solidThrough: solidThrough,
+                solidColor: AppColors.turquoise,
+                trackColor: theme.colorScheme.outline,
+              ),
+            ),
+          ),
+        ),
+        for (var i = 0; i < n; i++) ...[
+          for (final support in supportMap[mainSteps[i].id] ?? const <JourneyStep>[])
+            ..._wideSupport(
+              context,
+              support: support,
+              x: ax(i),
+              nodeY: ay(i),
+              above: i.isEven,
+            ),
+          // Colado ao nó ATUAL (ao lado do anel), nunca perto de um nó de apoio.
+          if (i == currentIndex && _openIndex != i)
+            Positioned(
+              key: const Key('trilha_voce_esta_aqui'),
+              top: ay(i) - 58,
+              left: ax(i) + 22,
+              child: const _HereTag(),
+            ),
+          Positioned(
+            top: ay(i) - 30,
+            left: ax(i) - 30,
+            width: 60,
+            height: 60,
+            child: CompositedTransformTarget(
+              key: _nodeKeyFor(i),
+              link: _linkFor(i),
+              child: _TrailNode(
+                step: mainSteps[i],
+                isCurrent: i == currentIndex,
+                anim: _anim,
+                animate: animate,
+                onTap: () => _toggle(i, mainSteps[i]),
+              ),
+            ),
+          ),
+          Positioned(
+            top: ay(i) + 36,
+            left: ax(i) - labelWidth / 2,
+            width: labelWidth,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface.withValues(alpha: 0.82),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                child: _NodeLabel(
+                  step: mainSteps[i],
+                  isCurrent: i == currentIndex,
+                  titleLines: 3,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Nome de cada fase, em UMA linha, centrado no próprio trecho. Se o nome
+  /// não cabe no trecho e encostaria no vizinho, desce para uma segunda linha
+  /// de rótulos (nunca sobrepõe nem quebra).
+  List<Widget> _widePhaseLabels(
+    BuildContext context, {
+    required double width,
+    required List<(int, int)> groups,
+    required double Function((int, int)) startOf,
+    required double Function((int, int)) endOf,
+    required List<JourneyStep> steps,
+  }) {
+    final theme = Theme.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final rowRight = [-1000.0, -1000.0];
+    const rowTop = [10.0, 30.0];
+    const gap = 16.0;
+    final out = <Widget>[];
+    for (final g in groups) {
+      final phase = steps[g.$1].phase;
+      final text = _PhaseCheckpoint.labelOf(phase);
+      final style = _PhaseCheckpoint.labelStyle(theme)
+          ?.copyWith(color: _PhaseCheckpoint.tintOf(phase));
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final s = math.max(startOf(g), _wideMargin);
+      final e = math.min(endOf(g), width - _wideOrnament);
+      var left = (s + e) / 2 - painter.width / 2;
+      left = left.clamp(_wideMargin, width - _wideOrnament - painter.width);
+      var row = 0;
+      if (left < rowRight[0] + gap) row = 1;
+      if (row == 1 && left < rowRight[1] + gap) {
+        left = rowRight[1] + gap;
+      }
+      rowRight[row] = left + painter.width;
+      out.add(Positioned(
+        key: Key('trilha_fase_${phase.stepNumber}'),
+        left: left,
+        top: rowTop[row],
+        child: Text(text, maxLines: 1, softWrap: false, style: style),
+      ));
+    }
+    return out;
+  }
+
+  /// Nó de apoio: acima do nó de processo (alto) ou abaixo dele (baixo).
+  List<Widget> _wideSupport(
+    BuildContext context, {
+    required JourneyStep support,
+    required double x,
+    required double nodeY,
+    required bool above,
+  }) {
+    const r = 22.0;
+    final y = above ? _wideSupportHigh : _wideSupportLow;
+    final recommended = support.recommendedByTherapistName != null;
+    final theme = Theme.of(context);
+    return [
+      Positioned.fill(
+        child: IgnorePointer(
+          child: CustomPaint(
+            painter: _VerticalDashPainter(
+              x: x,
+              from: above ? y + r : nodeY + 30,
+              to: above ? nodeY - 30 : y - r,
+              color: (recommended
+                      ? const Color(0xFF1D4ED8)
+                      : const Color(0xFFD97706))
+                  .withValues(alpha: 0.34),
+            ),
+          ),
+        ),
+      ),
+      if (recommended)
+        Positioned(
+          top: y - r - 20,
+          left: x - 58,
+          width: 116,
+          child: _TherapistPill(name: support.recommendedByTherapistName!),
+        ),
+      Positioned(
+        top: y - r,
+        left: x - r,
+        width: r * 2,
+        height: r * 2,
+        child: _SupportNodeButton(
+          step: support,
+          onTap: () => widget.onStepTap(support),
+        ),
+      ),
+      if (support.progressFraction != null)
+        Positioned(
+          top: y - 36,
+          left: x - 36,
+          width: 72,
+          height: 72,
+          child: IgnorePointer(
+            child: CustomPaint(
+              painter: _ProgressRingPainter(
+                fraction: support.progressFraction!,
+                accent: recommended
+                    ? const Color(0xFF0EA5E9)
+                    : const Color(0xFFD97706),
+                backgroundColor: Colors.white,
+                radius: 29.0,
+                strokeWidth: 2.0,
+              ),
+            ),
+          ),
+        ),
+      Positioned(
+        top: y + r + 6,
+        left: x - 58,
+        width: 116,
+        child: Text(
+          support.title,
+          textAlign: TextAlign.center,
+          maxLines: 3,
+          style: theme.textTheme.labelSmall?.copyWith(
+            fontSize: 11.5,
+            height: 1.2,
+            fontWeight: FontWeight.w600,
+            color: recommended
+                ? const Color(0xFF1D4ED8)
+                : theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    ];
   }
 }
 
@@ -539,10 +875,17 @@ class _TrailStop extends StatelessWidget {
 }
 
 class _NodeLabel extends StatelessWidget {
-  const _NodeLabel({required this.step, required this.isCurrent});
+  const _NodeLabel({
+    required this.step,
+    required this.isCurrent,
+    this.titleLines = 2,
+  });
 
   final JourneyStep step;
   final bool isCurrent;
+
+  /// Linhas do título (a trilha larga deixa o título aparecer inteiro).
+  final int titleLines;
 
   /// Largura útil do rótulo. Também é o limite usado para medir a área que
   /// abre folga no caminho.
@@ -599,7 +942,7 @@ class _NodeLabel extends StatelessWidget {
         Text(
           step.title,
           textAlign: TextAlign.center,
-          maxLines: 2,
+          maxLines: titleLines,
           overflow: TextOverflow.ellipsis,
           style: titleStyle(theme)?.copyWith(
             color: dimmed ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.onSurface,
@@ -907,6 +1250,9 @@ class _PhaseCheckpoint extends StatelessWidget {
     Color(0xFF6B52C9),
     Color(0xFF9A6A33),
   ];
+
+  static Color tintOf(JourneyPhase phase) =>
+      _phaseTints[(phase.stepNumber - 1) % _phaseTints.length];
 
   static String labelOf(JourneyPhase phase) =>
       'Fase ${phase.stepNumber} · ${phase.label}';
@@ -1578,4 +1924,294 @@ Color _accentForStep(JourneyStep step) {
     JourneyStepId.dailyMonitor => AppColors.moduleMonitor,
     JourneyStepId.genogram => AppColors.moduleGenogram,
   };
+}
+
+// ── Trilha larga: caminho, divisores e ramais ───────────────────────────────
+
+class _WidePathPainter extends CustomPainter {
+  const _WidePathPainter({
+    required this.points,
+    required this.solidThrough,
+    required this.solidColor,
+    required this.trackColor,
+  });
+
+  final List<Offset> points;
+  final int solidThrough;
+  final Color solidColor;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (var i = 0; i + 1 < points.length; i++) {
+      final a = points[i];
+      final b = points[i + 1];
+      final dx = (b.dx - a.dx) / 2;
+      final path = Path()
+        ..moveTo(a.dx, a.dy)
+        ..cubicTo(a.dx + dx, a.dy, b.dx - dx, b.dy, b.dx, b.dy);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 14
+          ..color = Colors.white.withValues(alpha: 0.55),
+      );
+      final solid = i + 1 <= solidThrough;
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = solid ? 6 : 5
+          ..color = solid ? solidColor : trackColor.withValues(alpha: 0.55),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WidePathPainter old) =>
+      !listEquals(old.points, points) ||
+      old.solidThrough != solidThrough ||
+      old.solidColor != solidColor ||
+      old.trackColor != trackColor;
+}
+
+class _WideBackdropPainter extends CustomPainter {
+  const _WideBackdropPainter({required this.dividers, required this.color});
+
+  final List<double> dividers;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1;
+    for (final x in dividers) {
+      for (var y = 14.0; y < size.height - 10; y += 9) {
+        canvas.drawLine(Offset(x, y), Offset(x, y + 3), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WideBackdropPainter old) =>
+      !listEquals(old.dividers, dividers) || old.color != color;
+}
+
+class _VerticalDashPainter extends CustomPainter {
+  const _VerticalDashPainter({
+    required this.x,
+    required this.from,
+    required this.to,
+    required this.color,
+  });
+
+  final double x;
+  final double from;
+  final double to;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    final down = to > from;
+    var y = from;
+    while (down ? y < to : y > to) {
+      final end = down ? math.min(y + 3, to) : math.max(y - 3, to);
+      canvas.drawLine(Offset(x, y), Offset(x, end), paint);
+      y += (down ? 1 : -1) * 7;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_VerticalDashPainter old) =>
+      old.x != x || old.from != from || old.to != to || old.color != color;
+}
+
+// ── Trilha larga que não cabe: rolagem com sinais claros ────────────────────
+
+/// Rola a trilha na horizontal quando ela é mais larga que a tela: abre com o
+/// passo atual à vista, mostra a barra o tempo todo e põe setas nas bordas
+/// enquanto houver passos além delas.
+class _HorizontalScroller extends StatefulWidget {
+  const _HorizontalScroller({
+    required this.viewport,
+    required this.focusX,
+    required this.child,
+  });
+
+  final double viewport;
+
+  /// Posição (no canvas) do passo atual.
+  final double focusX;
+  final Widget child;
+
+  @override
+  State<_HorizontalScroller> createState() => _HorizontalScrollerState();
+}
+
+class _HorizontalScrollerState extends State<_HorizontalScroller> {
+  final _controller = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focusCurrent());
+  }
+
+  /// Leva o passo atual para o meio da tela (ou o mais perto possível).
+  void _focusCurrent() {
+    if (!mounted) return;
+    if (!_controller.hasClients ||
+        !_controller.position.hasContentDimensions) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _focusCurrent());
+      return;
+    }
+    final max = _controller.position.maxScrollExtent;
+    _controller.jumpTo((widget.focusX - widget.viewport / 2).clamp(0.0, max));
+    // Mesmo sem mover (offset 0), as setas precisam saber que já há medidas.
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _scrollBy(double delta) {
+    final max = _controller.position.maxScrollExtent;
+    _controller.animateTo(
+      (_controller.offset + delta).clamp(0.0, max),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final step = widget.viewport * 0.7;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SingleChildScrollView(
+          controller: _controller,
+          scrollDirection: Axis.horizontal,
+          child: widget.child,
+        ),
+        // Faixa ABAIXO da trilha: nunca cobre rótulo de fase nem de passo.
+        AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final has = _controller.hasClients &&
+                _controller.position.hasContentDimensions;
+            final offset = has ? _controller.offset : 0.0;
+            final max = has ? _controller.position.maxScrollExtent : 0.0;
+            final theme = Theme.of(context);
+            final fraction = max <= 0
+                ? 1.0
+                : (widget.viewport / (widget.viewport + max)).clamp(0.05, 1.0);
+            final pos = max <= 0 ? 0.0 : (offset / max).clamp(0.0, 1.0);
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+              child: Row(
+                children: [
+                  _EdgeArrow(
+                    key: const Key('trilha_seta_anterior'),
+                    icon: Icons.chevron_left_rounded,
+                    tooltip: 'Ver passos anteriores',
+                    onPressed: has && offset > 4 ? () => _scrollBy(-step) : null,
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: LayoutBuilder(
+                        key: const Key('trilha_indicacao'),
+                        builder: (context, c) {
+                          final thumb = c.maxWidth * fraction;
+                          return SizedBox(
+                            height: 6,
+                            child: Stack(
+                              children: [
+                                Container(
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                ),
+                                Positioned(
+                                  left: (c.maxWidth - thumb) * pos,
+                                  width: thumb,
+                                  top: 0,
+                                  bottom: 0,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: theme.colorScheme.onSurface
+                                          .withValues(alpha: 0.45),
+                                      borderRadius: BorderRadius.circular(3),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  _EdgeArrow(
+                    key: const Key('trilha_seta_proxima'),
+                    icon: Icons.chevron_right_rounded,
+                    tooltip: 'Ver próximos passos',
+                    onPressed:
+                        has && offset < max - 4 ? () => _scrollBy(step) : null,
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _EdgeArrow extends StatelessWidget {
+  const _EdgeArrow({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon),
+      iconSize: 26,
+      style: IconButton.styleFrom(
+        foregroundColor: theme.colorScheme.onSurface,
+        backgroundColor: theme.colorScheme.surface.withValues(alpha: 0.92),
+        side: BorderSide(
+          color: theme.colorScheme.onSurface
+              .withValues(alpha: onPressed == null ? 0.12 : 0.3),
+        ),
+      ),
+      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+    );
+  }
 }

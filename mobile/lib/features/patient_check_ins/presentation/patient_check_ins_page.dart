@@ -177,7 +177,7 @@ class _PatientDiaryState extends State<_PatientDiary> {
       points: dailyPoints(widget.items, CheckInScale.mood, since, _today),
     );
 
-    final week = <Widget>[
+    final weekTop = <Widget>[
       CheckInWeekHeader(
         offset: _offset,
         start: start,
@@ -192,21 +192,25 @@ class _PatientDiaryState extends State<_PatientDiary> {
         selected: selected,
         onSelect: (d) => setState(() => _selected = d),
       ),
+    ];
+    final dayPage = CheckInDayPage(
+      day: selected,
+      checkIn: _checkInOn(selected),
+      isToday: selected == _today,
+      onOpen: () {
+        final c = _checkInOn(selected!);
+        if (c != null) widget.onOpen(c);
+      },
+      onEditToday: () {
+        final c = _checkInOn(_today);
+        if (c != null) widget.onEditToday(c);
+      },
+      onWriteToday: widget.onWriteToday,
+    );
+    final week = <Widget>[
+      ...weekTop,
       const SizedBox(height: AppSpacing.md),
-      CheckInDayPage(
-        day: selected,
-        checkIn: _checkInOn(selected),
-        isToday: selected == _today,
-        onOpen: () {
-          final c = _checkInOn(selected!);
-          if (c != null) widget.onOpen(c);
-        },
-        onEditToday: () {
-          final c = _checkInOn(_today);
-          if (c != null) widget.onEditToday(c);
-        },
-        onWriteToday: widget.onWriteToday,
-      ),
+      dayPage,
     ];
 
     // Páginas anteriores à semana mostrada, por mês.
@@ -243,18 +247,50 @@ class _PatientDiaryState extends State<_PatientDiary> {
       }
     }
 
+    // >= 1024 px: à esquerda a capa e a página do dia escolhido (o que a
+    // paciente faz aqui: escrever ou reler a página); à direita a semana e as
+    // páginas anteriores, numa coluna de leitura (linhas não esticam).
     if (AppBreakpoints.isWide(context)) {
-      return Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(width: 420, child: SingleChildScrollView(child: cover)),
-            const SizedBox(width: AppSpacing.xl),
-            Expanded(
-              child: ListView(children: [...week, ...previous]),
+      return Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          key: const Key('checkin_wide_layout'),
+          constraints: const BoxConstraints(maxWidth: 1240),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 400,
+                  child: SingleChildScrollView(
+                    key: const Key('checkin_coluna_esquerda'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        cover,
+                        const SizedBox(height: AppSpacing.md),
+                        dayPage,
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xl),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 720),
+                      child: ListView(
+                        key: const Key('checkin_coluna_direita'),
+                        children: [...weekTop, ...previous],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       );
     }

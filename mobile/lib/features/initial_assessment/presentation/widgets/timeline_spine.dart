@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../shared/widgets/visibility_badge.dart';
 import '../../domain/life_chapter.dart';
 import '../../domain/timeline_entry.dart';
 import 'life_chapter_style.dart';
@@ -256,6 +257,7 @@ class TimelineEventNode extends StatelessWidget {
     required this.chapter,
     required this.hasComment,
     required this.onTap,
+    this.writtenByPatient = false,
   });
 
   final TimelineEntry entry;
@@ -265,6 +267,10 @@ class TimelineEventNode extends StatelessWidget {
   final bool hasComment;
 
   final VoidCallback onTap;
+
+  /// Criado pela própria paciente (`created_by` = perfil dela). Vem de quem
+  /// monta a lista: `filled_by_role` muda quando a psicóloga edita.
+  final bool writtenByPatient;
 
   static Color impactColor(int value) => value >= 7
       ? AppColors.error
@@ -399,6 +405,14 @@ class TimelineEventNode extends StatelessWidget {
                                             ),
                                           ],
                                         ],
+                                      ),
+                                    ],
+                                    // Terceiro tom: acontecimento criado pela paciente.
+                                    if (writtenByPatient) ...[
+                                      const SizedBox(height: 5),
+                                      const VisibilityBadge(
+                                        Visibilidade.escritoPelaPaciente,
+                                        compact: true,
                                       ),
                                     ],
                                   ],

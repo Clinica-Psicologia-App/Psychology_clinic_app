@@ -301,6 +301,16 @@ class _InitialAssessmentContextPageState
             ],
           ],
         ),
+        // Terceiro tom: notas e resposta guiada vieram da própria paciente.
+        if (a.filledByRole == 'patient' &&
+            (a.hasRating || (a.guidedAnswer ?? '').isNotEmpty))
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: VisibilityBadge(
+              Visibilidade.escritoPelaPaciente,
+              compact: true,
+            ),
+          ),
         if ((a.guidedAnswer ?? '').isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 6),

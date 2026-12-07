@@ -13,6 +13,7 @@ import '../../patient_timeline/presentation/patient_timeline_routes.dart';
 import '../../patient_timeline/presentation/widgets/patient_timeline_widgets.dart';
 import '../../patient_timeline/providers/patient_timeline_providers.dart';
 import '../../patients/presentation/widgets/patient_context_header.dart';
+import '../../patients/providers/patients_providers.dart';
 import '../../profile/domain/profile_role.dart';
 import '../domain/genogram_data.dart';
 import '../domain/genogram_gender.dart';
@@ -22,6 +23,7 @@ import '../domain/genogram_relationship_type.dart';
 import '../providers/genogram_providers.dart';
 import 'genogram_routes.dart';
 import '../../../shared/widgets/brand_loading.dart';
+import '../../../shared/widgets/visibility_badge.dart';
 
 class GenogramPersonDetailPage extends ConsumerWidget {
   const GenogramPersonDetailPage({
@@ -143,6 +145,12 @@ class _PersonDetailBodyState extends ConsumerState<_PersonDetailBody> {
     final person = widget.person;
     final role = widget.role;
     final patientId = widget.patientId;
+    // Pessoa criada pela própria paciente (autoria já gravada em created_by).
+    final patientProfileId = role == ProfileRole.patient || patientId == null
+        ? null
+        : ref.watch(patientDetailProvider(patientId)).valueOrNull?.profileId;
+    final writtenByPatient =
+        patientProfileId != null && person.createdBy == patientProfileId;
 
     final genogramAsync = role == ProfileRole.patient
         ? ref.watch(myGenogramProvider)
@@ -187,6 +195,25 @@ class _PersonDetailBodyState extends ConsumerState<_PersonDetailBody> {
                     if (person.isDeceased) const _TagChip('Falecido'),
                   ],
                 ),
+                if (writtenByPatient) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      const VisibilityBadge(Visibilidade.escritoPelaPaciente),
+                      Text(
+                        'Esta pessoa foi cadastrada pela paciente.',
+                        key: const Key('genogram_written_by_patient_text'),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color:
+                                  Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.md),
               ],
               if (person.isSensitive) ...[

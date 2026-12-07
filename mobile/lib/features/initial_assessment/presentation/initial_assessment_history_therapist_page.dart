@@ -8,6 +8,7 @@ import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
 import '../../patients/presentation/widgets/patient_context_header.dart';
 import '../../../shared/widgets/error_banner.dart';
+import '../../patients/providers/patients_providers.dart';
 import '../../profile/domain/profile_role.dart';
 import '../domain/life_chapter.dart';
 import '../domain/patient_history.dart';
@@ -75,14 +76,21 @@ class _State extends ConsumerState<InitialAssessmentHistoryTherapistPage> {
     ref.invalidate(patientHistoryProvider(_ctx));
   }
 
-  Future<void> _openDetail(
-      BuildContext context, TimelineEntry entry, LifeChapter? chapter) async {
+  /// Autoria pelo `created_by` comparado ao perfil da paciente (o
+  /// `filled_by_role` é regravado em cada edição).
+  /// [profileId] vem do `ref.watch` do build: sem leitura solta aqui.
+  static bool _writtenByPatient(TimelineEntry entry, String? profileId) =>
+      profileId != null && entry.createdBy == profileId;
+
+  Future<void> _openDetail(BuildContext context, TimelineEntry entry,
+      LifeChapter? chapter, String? profileId) async {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => _EventDetailSheet(
         entry: entry,
+        writtenByPatient: _writtenByPatient(entry, profileId),
         chapter: chapter,
         commentController: _commentFor(entry),
         ctx: _ctx,
@@ -96,6 +104,10 @@ class _State extends ConsumerState<InitialAssessmentHistoryTherapistPage> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(patientHistoryProvider(_ctx));
+    // O perfil da paciente pode chegar depois do histórico: o watch reconstrói
+    // a lista e o selo aparece.
+    final profileId =
+        ref.watch(patientDetailProvider(widget.patientId)).valueOrNull?.profileId;
 
     return AppCanopyScaffold(
       body: AppHeaderScroll(
@@ -107,13 +119,13 @@ class _State extends ConsumerState<InitialAssessmentHistoryTherapistPage> {
         body: AsyncStateBody<PatientHistory>(
           asyncValue: async,
           onRetry: () => ref.invalidate(patientHistoryProvider(_ctx)),
-          dataBuilder: _buildList,
+          dataBuilder: (history) => _buildList(history, profileId),
         ),
       ),
     );
   }
 
-  Widget _buildList(PatientHistory history) {
+  Widget _buildList(PatientHistory history, String? profileId) {
     if (history.eventCount == 0) {
       return const Padding(
         padding: EdgeInsets.all(28),
@@ -156,7 +168,8 @@ class _State extends ConsumerState<InitialAssessmentHistoryTherapistPage> {
           entry: entry,
           chapter: chapter,
           hasComment: _hasComment(entry),
-          onTap: () => _openDetail(context, entry, chapter),
+          writtenByPatient: _writtenByPatient(entry, profileId),
+          onTap: () => _openDetail(context, entry, chapter, profileId),
         ));
       }
     }
@@ -184,6 +197,7 @@ class _State extends ConsumerState<InitialAssessmentHistoryTherapistPage> {
 class _EventDetailSheet extends StatefulWidget {
   const _EventDetailSheet({
     required this.entry,
+    required this.writtenByPatient,
     required this.chapter,
     required this.commentController,
     required this.ctx,
@@ -191,6 +205,7 @@ class _EventDetailSheet extends StatefulWidget {
   });
 
   final TimelineEntry entry;
+  final bool writtenByPatient;
   final LifeChapter? chapter;
   final TextEditingController commentController;
   final InitialAssessmentContext ctx;
@@ -307,6 +322,13 @@ class _EventDetailSheetState extends State<_EventDetailSheet> {
                   color: AppColors.navy,
                   height: 1.2),
             ),
+            if (widget.writtenByPatient) ...[
+              const SizedBox(height: 6),
+              const VisibilityBadge(
+                Visibilidade.escritoPelaPaciente,
+                compact: true,
+              ),
+            ],
             const SizedBox(height: 6),
 
             // Metadados: idade · impacto

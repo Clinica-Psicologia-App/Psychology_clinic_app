@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/theme/app_breakpoints.dart';
 import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
@@ -20,6 +21,8 @@ import '../domain/life_timeline_event.dart';
 import '../providers/life_story_providers.dart';
 import 'life_story_routes.dart';
 import '../../../shared/widgets/brand_loading.dart';
+
+const _kMaxWidth = 1120.0;
 
 /// Síntese Desenvolvimental — integração das Telas 2 e 3 (spec §42). Organiza
 /// os dados coletados em SETE blocos. Não produz conceitualização automática:
@@ -64,6 +67,7 @@ class DevelopmentalSynthesisPage extends ConsumerWidget {
     final timelineAsync = ref.watch(timelineForPatientProvider(patientId));
     final familyAsync = ref.watch(familyForPatientProvider(patientId));
     final contextAsync = ref.watch(familyContextForPatientProvider(patientId));
+    final wide = AppBreakpoints.isWide(context);
 
     return AppCanopyScaffold(
       body: AppHeaderScroll(
@@ -88,22 +92,53 @@ class DevelopmentalSynthesisPage extends ConsumerWidget {
             final people = familyAsync.asData?.value ?? const <FamilyPerson>[];
             final famContext =
                 contextAsync.asData?.value ?? const FamilyContext();
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-              children: [
-                _intro(),
-                _blockExperiences(events),
-                _blockPeople(context, people),
-                _blockNeeds(events, people),
-                _blockFamilyContext(famContext),
-                _blockPatterns(famContext),
-                _blockMeanings(events),
-                _blockPresentImpact(events),
-                _HypothesesSection(patientId: patientId),
-              ],
-            );
+            return _buildBody(context, events, people, famContext, wide);
           },
         ),
+      ),
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    List<LifeTimelineEvent> events,
+    List<FamilyPerson> people,
+    FamilyContext famContext,
+    bool wide,
+  ) {
+    final exp = _blockExperiences(events);
+    final ppl = _blockPeople(context, people);
+    final nds = _blockNeeds(events, people);
+    final fam = _blockFamilyContext(famContext);
+    final ptn = _blockPatterns(famContext);
+    final mng = _blockMeanings(events);
+    final imp = _blockPresentImpact(events);
+    final hyp = _HypothesesSection(patientId: patientId);
+
+    final children = wide
+        ? <Widget>[
+            _intro(),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: exp),
+                const SizedBox(width: 16),
+                Expanded(child: nds),
+              ],
+            ),
+            ppl, fam, ptn, mng, imp, hyp,
+          ]
+        : <Widget>[_intro(), exp, ppl, nds, fam, ptn, mng, imp, hyp];
+
+    final list = ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+      children: children,
+    );
+    if (!wide) return list;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _kMaxWidth),
+        child: list,
       ),
     );
   }

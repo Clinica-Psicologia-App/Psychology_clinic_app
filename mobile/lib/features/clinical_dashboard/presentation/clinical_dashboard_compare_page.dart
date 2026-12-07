@@ -8,6 +8,8 @@ import '../../patients/presentation/widgets/patient_context_header.dart';
 import '../../profile/domain/profile_role.dart';
 import '../../results/presentation/result_routes.dart';
 import '../providers/clinical_dashboard_providers.dart';
+import '../providers/schema_evolution_provider.dart';
+import 'widgets/schema_evolution_chart.dart';
 import 'package:terapia_esquema/shared/widgets/clay_card.dart';
 import '../../../shared/widgets/brand_loading.dart';
 
@@ -105,7 +107,7 @@ class ClinicalDashboardComparePage extends ConsumerWidget {
                           const SizedBox(height: 6),
                           Text(
                             '${entries.length} '
-                            'aplicação${entries.length == 1 ? '' : 'ões'} '
+                            'aplicaç${entries.length == 1 ? 'ão' : 'ões'} '
                             'concluída${entries.length == 1 ? '' : 's'}',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.primary,
@@ -116,6 +118,13 @@ class ClinicalDashboardComparePage extends ConsumerWidget {
                       ),
                     ),
                   ),
+                  if (questionnaireCode.toUpperCase().contains('YSQ'))
+                    SchemaEvolutionSection(
+                      query: SchemaEvolutionQuery(
+                        patientId: patientId,
+                        entries: entries,
+                      ),
+                    ),
                   const SizedBox(height: 8),
                   ...entries.asMap().entries.map((indexedEntry) {
                     final index = indexedEntry.key;

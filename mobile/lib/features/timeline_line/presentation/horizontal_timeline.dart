@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../../core/theme/app_animations.dart';
+import '../../../core/theme/app_breakpoints.dart';
 import 'timeline_look.dart';
 
 /// Um período da linha.
@@ -157,10 +158,12 @@ class _HorizontalTimelineState extends State<HorizontalTimeline> {
         final k = math.max(1.0, MediaQuery.textScalerOf(context).scale(14) / 14);
         final metrics = _Metrics(k,
             compact: widget.compact &&
-                widget.marks.every((m) => m.entries.isEmpty));
-        return Column(
-          children: [
-            ScrollConfiguration(
+                widget.marks.every((m) => m.entries.isEmpty),
+            // >= 1024 px: períodos mais enxutos, para a linha toda caber.
+            slim: AppBreakpoints.isWide(context));
+        // [widthScale] > 1 (só >= 1024 px): os períodos se alargam e a linha
+        // vai de uma ponta à outra da tela, em vez de parar no meio.
+        Widget scroller(double widthScale) => ScrollConfiguration(
               // No computador, arrastar com o mouse também vale.
               behavior: ScrollConfiguration.of(context).copyWith(
                 scrollbars: false,
@@ -181,6 +184,9 @@ class _HorizontalTimelineState extends State<HorizontalTimeline> {
                         child: _Segment(
                           mark: widget.marks[i],
                           metrics: metrics,
+                          widthOverride: widthScale == 1
+                              ? null
+                              : metrics.width(widget.marks[i]) * widthScale,
                           first: i == 0,
                           last: i == widget.marks.length - 1,
                           // Alterna acima e abaixo ao longo da linha toda.
@@ -198,36 +204,66 @@ class _HorizontalTimelineState extends State<HorizontalTimeline> {
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                children: [
-                  TimelineSquareButton(
-                    icon: Icons.chevron_left_rounded,
-                    label: 'Anterior',
-                    onPressed: () => _step(-1),
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Text(
-                        _hint,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 12.5, height: 1.35, color: p.ink2),
+            );
+
+        Widget hintRow({required bool withArrows}) {
+          final hintText = withArrows
+              ? _hint
+              : 'Toque num marco para registrar.';
+          final inner = Text(
+            hintText,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12.5, height: 1.35, color: p.ink2),
+          );
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: withArrows
+                ? Row(
+                    children: [
+                      TimelineSquareButton(
+                        icon: Icons.chevron_left_rounded,
+                        label: 'Anterior',
+                        onPressed: () => _step(-1),
                       ),
-                    ),
-                  ),
-                  TimelineSquareButton(
-                    icon: Icons.chevron_right_rounded,
-                    label: 'Próximo',
-                    onPressed: () => _step(1),
-                  ),
-                ],
-              ),
-            ),
+                      Expanded(
+                        child: Padding(
+                          padding:
+                              const EdgeInsets.symmetric(horizontal: 8),
+                          child: inner,
+                        ),
+                      ),
+                      TimelineSquareButton(
+                        icon: Icons.chevron_right_rounded,
+                        label: 'Próximo',
+                        onPressed: () => _step(1),
+                      ),
+                    ],
+                  )
+                : inner,
+          );
+        }
+
+        if (AppBreakpoints.isWide(context)) {
+          return LayoutBuilder(builder: (context, box) {
+            final n = widget.marks.length;
+            final base = [for (final m in widget.marks) metrics.width(m)];
+            final sum = base.fold<double>(0, (a, b) => a + b);
+            final free = box.maxWidth - 28 - (n > 1 ? (n - 1) * 8.0 : 0);
+            final fits = sum > 0 && free > sum;
+            return Column(
+              children: [
+                scroller(fits ? free / sum : 1),
+                const SizedBox(height: 10),
+                hintRow(withArrows: !fits),
+              ],
+            );
+          });
+        }
+        return Column(
+          children: [
+            scroller(1),
+            const SizedBox(height: 10),
+            hintRow(withArrows: true),
           ],
         );
       }),
@@ -237,10 +273,11 @@ class _HorizontalTimelineState extends State<HorizontalTimeline> {
 
 /// Medidas que dependem do tamanho da letra.
 class _Metrics {
-  _Metrics(this.k, {this.compact = false});
+  _Metrics(this.k, {this.compact = false, this.slim = false});
 
   final double k;
   final bool compact;
+  final bool slim;
 
   double get chip => 56 * k;
   double get card => compact ? 0 : 104 * k;
@@ -261,10 +298,10 @@ class _Metrics {
 
   double width(TimelineMark mark) {
     final base = !mark.addable && mark.entries.isEmpty
-        ? 150.0
+        ? (slim ? 140.0 : 150.0)
         : mark.label.length > 18
-            ? 270.0
-            : 190.0;
+            ? (slim ? 250.0 : 270.0)
+            : (slim ? (mark.label.length >= 12 ? 188.0 : 166.0) : 190.0);
     if (mark.entries.isEmpty) return base * math.min(k, 1.3);
     final used = eventWidth + 16 + (mark.entries.length - 1) * gap;
     return math.max(base * math.min(k, 1.3), used);
@@ -297,6 +334,7 @@ class _Segment extends StatelessWidget {
   const _Segment({
     required this.mark,
     required this.metrics,
+    this.widthOverride,
     required this.first,
     required this.last,
     required this.startAbove,
@@ -308,6 +346,7 @@ class _Segment extends StatelessWidget {
 
   final TimelineMark mark;
   final _Metrics metrics;
+  final double? widthOverride;
   final bool first;
   final bool last;
   final bool startAbove;
@@ -319,7 +358,7 @@ class _Segment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = TimelinePalette.of(context);
-    final width = metrics.width(mark);
+    final width = widthOverride ?? metrics.width(mark);
     final line = metrics.line;
     // Começo e fim: ponto neutro (e o ano), com ou sem o "+".
     final empty = mark.entries.isEmpty;

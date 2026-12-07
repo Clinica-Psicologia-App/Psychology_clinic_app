@@ -1,4 +1,5 @@
 ﻿import 'package:flutter/material.dart';
+import '../../../core/theme/app_breakpoints.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -321,10 +322,10 @@ class _TimelineViewState extends ConsumerState<_TimelineView> {
     final present = events.where((e) => e.presentInfluence != null).length;
     const side = EdgeInsets.symmetric(horizontal: 14);
 
-    return RefreshIndicator(
-      onRefresh: widget.reload,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(0, 14, 0, AppSpacing.xxl),
+    final wide = AppBreakpoints.isWide(context);
+    Widget listView(double top) {
+      return ListView(
+        padding: EdgeInsets.fromLTRB(0, top, 0, AppSpacing.xxl),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           Padding(
@@ -380,11 +381,20 @@ class _TimelineViewState extends ConsumerState<_TimelineView> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-            child: FilledButton.icon(
-              onPressed: () => _once(_form),
-              icon: const Icon(Icons.add),
-              label: const Text('Novo evento'),
-            ),
+            child: wide
+                ? Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.icon(
+                      onPressed: () => _once(_form),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Novo evento'),
+                    ),
+                  )
+                : FilledButton.icon(
+                    onPressed: () => _once(_form),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Novo evento'),
+                  ),
           ),
           if (events.isEmpty)
             Padding(
@@ -396,7 +406,20 @@ class _TimelineViewState extends ConsumerState<_TimelineView> {
               ),
             ),
         ],
-      ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: widget.reload,
+      // >= 1024 px: o bloco todo desce para o meio da área (sem a metade de
+      // baixo vazia) e o botão tem a largura do próprio texto.
+      child: wide
+          ? LayoutBuilder(
+              builder: (context, box) => listView(box.maxHeight.isFinite
+                  ? ((box.maxHeight - 600) * 0.4).clamp(14.0, 160.0)
+                  : 14.0),
+            )
+          : listView(14),
     );
   }
 }

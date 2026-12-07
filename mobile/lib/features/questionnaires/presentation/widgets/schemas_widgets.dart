@@ -22,8 +22,11 @@ class SchemaScoreBar extends StatelessWidget {
     required this.activated,
     this.scaleMax = kSchemasDefaultScaleMax,
     this.scaleMin = 1,
+    this.showThreshold = true,
   });
 
+  /// A marca do limiar só aparece para a psicóloga.
+  final bool showThreshold;
   final double score;
   final bool activated;
   final double scaleMax;
@@ -63,16 +66,17 @@ class SchemaScoreBar extends StatelessWidget {
               ),
             ),
           ),
-          Positioned(
-            left: (w * cut).clamp(0.0, w - 1.5),
-            top: -3,
-            bottom: -3,
-            width: 1.5,
-            child: DecoratedBox(
-              decoration:
-                  BoxDecoration(color: theme.colorScheme.onSurfaceVariant),
+          if (showThreshold)
+            Positioned(
+              left: (w * cut).clamp(0.0, w - 1.5),
+              top: -3,
+              bottom: -3,
+              width: 1.5,
+              child: DecoratedBox(
+                decoration:
+                    BoxDecoration(color: theme.colorScheme.onSurfaceVariant),
+              ),
             ),
-          ),
         ]);
       }),
     );

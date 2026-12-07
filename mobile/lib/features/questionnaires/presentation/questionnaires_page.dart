@@ -19,6 +19,8 @@ import '../domain/questionnaire.dart';
 import '../providers/questionnaires_providers.dart';
 import 'questionnaire_route_helpers.dart';
 import 'questionnaire_routes.dart';
+import '../../results/presentation/result_routes.dart';
+import 'patient_schemas_views.dart';
 import 'schemas_entry_view.dart';
 import 'widgets/questionnaire_list_tile.dart';
 import '../../../shared/widgets/brand_loading.dart';
@@ -233,6 +235,36 @@ class _QuestionnairesPageState extends ConsumerState<QuestionnairesPage> {
             : widget.attachmentOnly
                 ? allItems.where((q) => q.isAttachmentStyles).toList()
                 : allItems.where((q) => !q.isAttachmentStyles).toList();
+        if (!isStaff) {
+          final resultsReleased = ref
+                  .watch(patientDetailProvider(patientId))
+                  .valueOrNull
+                  ?.resultsReleased ??
+              false;
+          return RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(questionnairesListProvider(_listContext));
+              ref.invalidate(questionnairePatientStatusProvider(patientId));
+              await ref.read(questionnairesListProvider(_listContext).future);
+            },
+            child: PatientQuestionnairesBody(
+              items: items,
+              statusMap: statusMap,
+              resultsReleased: resultsReleased,
+              header: includeHeader
+                  ? _QuestionnairesHeader(
+                      role: widget.role,
+                      staffPatientHeader: staffPatientHeader,
+                      availableCount: items.length,
+                    )
+                  : null,
+              onOpenQuestionnaire: (q) => _onQuestionnaireTap(q, patientId),
+              onOpenResult: () => context.push(
+                ResultRoutes.list(role: widget.role, patientId: patientId),
+              ),
+            ),
+          );
+        }
         return RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(questionnairesListProvider(_listContext));

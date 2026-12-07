@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../questionnaires/presentation/patient_schemas_views.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -70,7 +71,15 @@ class PatientResultsPage extends ConsumerWidget {
               onRefresh: () async {
                 refreshDashboard();
               },
-              child: _ConsolidatedResultsView(
+              child: isPatient && data.hasConsolidatedSchemas
+                  ? PatientSchemasResultBody(
+                      data: data,
+                      footer: _ResponsesByQuestionnaireSection(
+                        role: role,
+                        patientId: patientId,
+                      ),
+                    )
+                  : _ConsolidatedResultsView(
                 data: data,
                 role: role,
                 patientId: patientId,

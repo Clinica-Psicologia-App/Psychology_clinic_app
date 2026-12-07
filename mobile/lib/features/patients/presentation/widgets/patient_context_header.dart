@@ -139,6 +139,7 @@ class PatientContextHeader extends ConsumerWidget implements AppHeaderSource {
       pageTitle: pageTitle,
       role: role,
       back: back,
+      actions: actions ?? const <PatientHeaderActionBtn>[],
       // Tela com "voltar" próprio (ex.: confirma alterações): sem atalhos que
       // pulem essa confirmação.
       trailEnabled: onBack == null,
@@ -200,6 +201,7 @@ class _CompactPatientHeader extends StatelessWidget {
     required this.role,
     required this.back,
     required this.trailEnabled,
+    this.actions = const <PatientHeaderActionBtn>[],
   });
 
   final Patient? patient;
@@ -208,6 +210,10 @@ class _CompactPatientHeader extends StatelessWidget {
   final ProfileRole role;
   final Widget back;
   final bool trailEnabled;
+
+  /// As mesmas ações do cabeçalho do celular: as de [inMenu] false viram
+  /// botões; as demais vão ao menu "Mais opções".
+  final List<PatientHeaderActionBtn> actions;
 
   @override
   Widget build(BuildContext context) {
@@ -329,6 +335,70 @@ class _CompactPatientHeader extends StatelessWidget {
               ],
             ),
           ),
+          if (actions.isNotEmpty) ...[
+            const SizedBox(width: AppSpacing.md),
+            _HeaderActions(actions: actions),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Ações da tela, à direita da barra compacta (>= 1024 px).
+class _HeaderActions extends StatelessWidget {
+  const _HeaderActions({required this.actions});
+
+  final List<PatientHeaderActionBtn> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final buttons = [for (final a in actions) if (!a.inMenu) a];
+    final menu = [for (final a in actions) if (a.inMenu) a];
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560),
+      child: Wrap(
+        key: const Key('patient_header_actions'),
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.xs,
+        children: [
+          for (final a in buttons)
+            OutlinedButton.icon(
+              key: Key('header_action_${a.label}'),
+              onPressed: a.onTap,
+              icon: Icon(a.icon, size: 18),
+              label: Text(a.label, maxLines: 1),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                disabledForegroundColor: Colors.white.withValues(alpha: 0.45),
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.5)),
+                minimumSize: const Size(0, 40),
+              ),
+            ),
+          if (menu.isNotEmpty)
+            PopupMenuButton<PatientHeaderActionBtn>(
+              key: const Key('patient_header_menu'),
+              tooltip: 'Mais opções',
+              icon: const Icon(Icons.more_horiz_rounded, color: Colors.white),
+              onSelected: (a) => a.onTap?.call(),
+              itemBuilder: (_) => [
+                for (final a in menu)
+                  PopupMenuItem<PatientHeaderActionBtn>(
+                    value: a,
+                    enabled: a.onTap != null,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(a.icon, size: 20),
+                        const SizedBox(width: AppSpacing.sm),
+                        Text(a.label),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
         ],
       ),
     );

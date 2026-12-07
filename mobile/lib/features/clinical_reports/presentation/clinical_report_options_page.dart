@@ -7,6 +7,7 @@ import 'package:printing/printing.dart';
 import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/errors/error_mapper.dart';
+import '../../../core/theme/app_breakpoints.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
@@ -109,10 +110,245 @@ class _ClinicalReportOptionsPageState
     setState(() => _include = update(_include));
   }
 
+  Widget _generateButton() => FilledButton.icon(
+        onPressed: _generating ? null : _generate,
+        icon: _generating
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.picture_as_pdf_outlined),
+        label: Text(
+          _generating ? 'Gerando...' : 'Gerar PDF',
+        ),
+      );
+
+  List<Widget> _statusChips(int selectedCount) => [
+        StatusChip(
+          label: '$selectedCount de 8 seções',
+          tone:
+              selectedCount == 0 ? AppStatusTone.warning : AppStatusTone.info,
+          icon: Icons.checklist_outlined,
+        ),
+        const StatusChip(
+          label: 'Uso profissional',
+          tone: AppStatusTone.neutral,
+          icon: Icons.health_and_safety_outlined,
+        ),
+      ];
+
+  /// Os 8 módulos do PDF, na ordem da tela.
+  List<_SectionSwitch> _switches() => [
+        _SectionSwitch(
+          icon: Icons.assignment_outlined,
+          title: 'Questionários (YSQ / YAMI)',
+          subtitle: 'Scores e datas das últimas aplicações',
+          value: _include.questionnaires,
+          onChanged: (v) => _toggle((o) => o.copyWith(questionnaires: v)),
+        ),
+        _SectionSwitch(
+          icon: Icons.hub_outlined,
+          title: 'Mapa mental resumido',
+          subtitle: 'Visão integrada dos módulos com dados',
+          value: _include.mentalMap,
+          onChanged: (v) => _toggle((o) => o.copyWith(mentalMap: v)),
+        ),
+        _SectionSwitch(
+          icon: Icons.flag_outlined,
+          title: 'Objetivos da terapia',
+          value: _include.goals,
+          onChanged: (v) => _toggle((o) => o.copyWith(goals: v)),
+        ),
+        _SectionSwitch(
+          icon: Icons.report_problem_outlined,
+          title: 'Problemas',
+          value: _include.problems,
+          onChanged: (v) => _toggle((o) => o.copyWith(problems: v)),
+        ),
+        _SectionSwitch(
+          icon: Icons.fact_check_outlined,
+          title: 'Check-ins',
+          value: _include.checkIns,
+          onChanged: (v) => _toggle((o) => o.copyWith(checkIns: v)),
+        ),
+        _SectionSwitch(
+          icon: Icons.monitor_heart_outlined,
+          title: 'Monitor diário',
+          value: _include.dailyMonitors,
+          onChanged: (v) => _toggle((o) => o.copyWith(dailyMonitors: v)),
+        ),
+        _SectionSwitch(
+          icon: Icons.timeline_outlined,
+          title: 'Linha do tempo',
+          value: _include.timeline,
+          onChanged: (v) => _toggle((o) => o.copyWith(timeline: v)),
+        ),
+        _SectionSwitch(
+          icon: Icons.family_restroom_outlined,
+          title: 'Genograma',
+          value: _include.genogram,
+          onChanged: (v) => _toggle((o) => o.copyWith(genogram: v)),
+        ),
+      ];
+
+  /// >= 1024 px: os módulos em duas colunas, cada um com a chave junto do
+  /// nome, e um painel fixo à direita com "Gerar PDF" sempre à vista.
+  Widget _wide(int selectedCount) {
+    final theme = Theme.of(context);
+    final switches = _switches();
+    return AppCanopyScaffold(
+      body: Column(
+        children: [
+          PatientContextHeader(
+            patientId: widget.patientId,
+            pageTitle: 'Relatório clínico',
+            role: widget.role,
+          ),
+          Expanded(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                key: const Key('relatorio_wide_layout'),
+                constraints: const BoxConstraints(maxWidth: 1160),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: SingleChildScrollView(
+                          key: const Key('relatorio_modulos'),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const HomologationSectionHeader(
+                                icon: Icons.tune_outlined,
+                                title: 'Conteúdo do PDF',
+                                subtitle:
+                                    'Escolha quais módulos entram no relatório deste paciente',
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              LayoutBuilder(
+                                builder: (context, c) {
+                                  final w = (c.maxWidth - AppSpacing.md) / 2;
+                                  return Wrap(
+                                    spacing: AppSpacing.md,
+                                    runSpacing: AppSpacing.md,
+                                    children: [
+                                      for (final sw in switches)
+                                        SizedBox(
+                                          width: w,
+                                          child: Card(
+                                            margin: EdgeInsets.zero,
+                                            child: sw,
+                                          ),
+                                        ),
+                                    ],
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Text(
+                                '$selectedCount de 8 seções selecionadas',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.lg),
+                      SizedBox(
+                        width: 340,
+                        child: SingleChildScrollView(
+                          key: const Key('relatorio_painel'),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Card(
+                                margin: EdgeInsets.zero,
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.all(AppSpacing.md),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(Icons.picture_as_pdf_outlined,
+                                              color:
+                                                  theme.colorScheme.primary),
+                                          const SizedBox(width: AppSpacing.sm),
+                                          Expanded(
+                                            child: Text(
+                                              'Relatório clínico',
+                                              style: theme
+                                                  .textTheme.titleMedium
+                                                  ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w800),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: AppSpacing.sm),
+                                      Text(
+                                        'Monte um PDF com as seções úteis para discussão clínica, supervisão ou acompanhamento do caso.',
+                                        style:
+                                            theme.textTheme.bodyMedium?.copyWith(
+                                          color:
+                                              theme.colorScheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                      const SizedBox(height: AppSpacing.sm),
+                                      Wrap(
+                                        spacing: AppSpacing.xs,
+                                        runSpacing: AppSpacing.xs,
+                                        children: _statusChips(selectedCount),
+                                      ),
+                                      const SizedBox(height: AppSpacing.md),
+                                      SizedBox(
+                                        key: const Key('relatorio_gerar'),
+                                        width: double.infinity,
+                                        height: 48,
+                                        child: _generateButton(),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              const HomologationInfoBanner(
+                                title: 'Apoio clínico',
+                                icon: Icons.picture_as_pdf_outlined,
+                                message:
+                                    'Relatório gerado como apoio clínico. A interpretação é '
+                                    'responsabilidade do profissional. Não constitui diagnóstico '
+                                    'automático.',
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final selectedCount = _selectedSectionCount();
+    if (AppBreakpoints.isWide(context)) return _wide(selectedCount);
 
     return AppCanopyScaffold(
       body: CustomScrollView(
@@ -138,33 +374,8 @@ class _ClinicalReportOptionsPageState
                 title: 'Relatório clínico',
                 subtitle:
                     'Monte um PDF com as seções úteis para discussão clínica, supervisão ou acompanhamento do caso.',
-                metadata: [
-                  StatusChip(
-                    label: '$selectedCount de 8 seções',
-                    tone: selectedCount == 0
-                        ? AppStatusTone.warning
-                        : AppStatusTone.info,
-                    icon: Icons.checklist_outlined,
-                  ),
-                  const StatusChip(
-                    label: 'Uso profissional',
-                    tone: AppStatusTone.neutral,
-                    icon: Icons.health_and_safety_outlined,
-                  ),
-                ],
-                primaryAction: FilledButton.icon(
-                  onPressed: _generating ? null : _generate,
-                  icon: _generating
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.picture_as_pdf_outlined),
-                  label: Text(
-                    _generating ? 'Gerando...' : 'Gerar PDF',
-                  ),
-                ),
+                metadata: _statusChips(selectedCount),
+                primaryAction: _generateButton(),
               ),
               const SizedBox(height: AppSpacing.md),
               const HomologationInfoBanner(
@@ -186,66 +397,10 @@ class _ClinicalReportOptionsPageState
               Card(
                 child: Column(
                   children: [
-                    _SectionSwitch(
-                      icon: Icons.assignment_outlined,
-                      title: 'Questionários (YSQ / YAMI)',
-                      subtitle: 'Scores e datas das últimas aplicações',
-                      value: _include.questionnaires,
-                      onChanged: (v) =>
-                          _toggle((o) => o.copyWith(questionnaires: v)),
-                    ),
-                    const Divider(height: 1),
-                    _SectionSwitch(
-                      icon: Icons.hub_outlined,
-                      title: 'Mapa mental resumido',
-                      subtitle: 'Visão integrada dos módulos com dados',
-                      value: _include.mentalMap,
-                      onChanged: (v) =>
-                          _toggle((o) => o.copyWith(mentalMap: v)),
-                    ),
-                    const Divider(height: 1),
-                    _SectionSwitch(
-                      icon: Icons.flag_outlined,
-                      title: 'Objetivos da terapia',
-                      value: _include.goals,
-                      onChanged: (v) => _toggle((o) => o.copyWith(goals: v)),
-                    ),
-                    const Divider(height: 1),
-                    _SectionSwitch(
-                      icon: Icons.report_problem_outlined,
-                      title: 'Problemas',
-                      value: _include.problems,
-                      onChanged: (v) => _toggle((o) => o.copyWith(problems: v)),
-                    ),
-                    const Divider(height: 1),
-                    _SectionSwitch(
-                      icon: Icons.fact_check_outlined,
-                      title: 'Check-ins',
-                      value: _include.checkIns,
-                      onChanged: (v) => _toggle((o) => o.copyWith(checkIns: v)),
-                    ),
-                    const Divider(height: 1),
-                    _SectionSwitch(
-                      icon: Icons.monitor_heart_outlined,
-                      title: 'Monitor diário',
-                      value: _include.dailyMonitors,
-                      onChanged: (v) =>
-                          _toggle((o) => o.copyWith(dailyMonitors: v)),
-                    ),
-                    const Divider(height: 1),
-                    _SectionSwitch(
-                      icon: Icons.timeline_outlined,
-                      title: 'Linha do tempo',
-                      value: _include.timeline,
-                      onChanged: (v) => _toggle((o) => o.copyWith(timeline: v)),
-                    ),
-                    const Divider(height: 1),
-                    _SectionSwitch(
-                      icon: Icons.family_restroom_outlined,
-                      title: 'Genograma',
-                      value: _include.genogram,
-                      onChanged: (v) => _toggle((o) => o.copyWith(genogram: v)),
-                    ),
+                    for (final (i, sw) in _switches().indexed) ...[
+                      if (i > 0) const Divider(height: 1),
+                      sw,
+                    ],
                   ],
                 ),
               ),

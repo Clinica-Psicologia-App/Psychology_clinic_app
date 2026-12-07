@@ -350,7 +350,7 @@ void main() {
         expect(find.text('20/10/2026'),
             patient ? findsNothing : findsOneWidget);
         // só no círculo em foco, não nos ramos
-        await t.tap(node('schemas/domain/disconnection'));
+        await t.tap(node('schemas/YSQ_SCHEMA_DEFECTIVENESS_SHAME'));
         await settle(t);
         expect(find.textContaining('20/10/2026'), findsNothing);
         expect(find.textContaining('Origem dos dados'), findsNothing);

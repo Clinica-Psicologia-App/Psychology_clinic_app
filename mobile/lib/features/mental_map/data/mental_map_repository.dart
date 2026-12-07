@@ -17,6 +17,7 @@ import '../../patient_timeline/domain/patient_timeline_event_input.dart';
 import '../../personality_assessment/data/personality_assessment_repository.dart';
 import '../../personality_assessment/domain/personality_assessment.dart';
 import '../../results/data/results_repository.dart';
+import '../../results/domain/schema_activation.dart';
 import '../../therapy_goals/data/therapy_goals_repository.dart';
 import '../../therapy_goals/domain/therapy_goal_status.dart';
 import '../../therapy_resources/data/therapy_resources_repository.dart';
@@ -88,6 +89,23 @@ class MentalMapRepository {
     return _problems.getPatientIdForCurrentProfile();
   }
 
+  /// Ativações manuais (◎) do YSQ. Falha aqui não derruba o mapa: sem elas
+  /// valem só as automáticas. A paciente lê só o que a liberação permite (RPC).
+  Future<List<SchemaActivation>> _activationsFor(
+    MentalMapQuestionnaireBlock block, {
+    required bool patientView,
+  }) async {
+    if (!block.questionnaireCode.toUpperCase().contains('YSQ')) return const [];
+    try {
+      return await _results.listSchemaActivations(
+        block.responseId,
+        includeObservation: !patientView,
+      );
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// Visão da psicóloga.
   Future<MentalMapData> loadForPatient(String patientId) =>
       _load(patientId, patientView: false);
@@ -108,7 +126,11 @@ class MentalMapRepository {
     for (final block in blocks) {
       final detail = await _results.getResponseDetail(block.responseId);
       if (detail != null) {
-        enriched.add(blockWithHighlights(block, detail));
+        enriched.add(blockWithHighlights(
+          block,
+          detail,
+          activations: await _activationsFor(block, patientView: patientView),
+        ));
         if (detail.isParentalStyles) {
           questionnaireContexts.add(
             MentalMapQuestionnaireContext(

@@ -10,7 +10,6 @@ import 'mental_map_history_links.dart';
 import 'mental_map_questionnaire_block.dart';
 import 'mental_map_score_highlight.dart';
 import 'mental_map_tree.dart';
-import 'schema_catalog.dart';
 
 const _schemaLimit = 5;
 const _itemLimit = 3;
@@ -48,14 +47,39 @@ MentalMapTreeNode buildMentalMapTree(
 
 MentalMapTreeNode _schemas(MentalMapData data, bool full) {
   final block = _blockByMarker(data, 'YSQ');
-  final top = block == null
+  // Ativados (automático ≥ 4,0 ou manual), do maior ao menor, direto no
+  // círculo. Sem nenhum ativado: os mais pontuados, com a frase que explica.
+  final activated = block == null
       ? const <MentalMapScoreHighlight>[]
-      : _byScore(_named(block)).take(_schemaLimit).toList(growable: false);
+      : [
+          for (final h in block.activatedSchemas)
+            if (h.name.trim().isNotEmpty) h,
+        ];
+  final noneActivated = activated.isEmpty;
+  final top = noneActivated
+      ? (block == null
+          ? const <MentalMapScoreHighlight>[]
+          : _byScore(_named(block)).take(_schemaLimit).toList(growable: false))
+      : activated;
+
+  // Só o ativado automático mostra o nível ("Ativado"). No manual a linha já
+  // diz quem ativou; sem ativados o título do nó já explica: só a nota.
+  MentalMapItemScore? ratingOf(MentalMapScoreHighlight h) {
+    final r = mentalMapItemScore(h);
+    if (!h.isManualActivation && !noneActivated) return r;
+    return MentalMapItemScore(
+      name: r.name,
+      score: r.score,
+      maxPossibleScore: r.maxPossibleScore,
+      severityColorKey: r.severityColorKey,
+    );
+  }
 
   MentalMapTreeNode leaf(MentalMapScoreHighlight h) => MentalMapTreeNode(
         id: 'schemas/${h.code}',
         label: h.name.trim(),
-        rating: full ? mentalMapItemScore(h) : null,
+        rating: full ? ratingOf(h) : null,
+        detail: h.isManualActivation ? 'Ativado pela psicóloga' : null,
         actions: [
           if (schemaLibraryCardNumber(h.code) != null)
             MentalMapTreeAction(
@@ -70,22 +94,10 @@ MentalMapTreeNode _schemas(MentalMapData data, bool full) {
     id: 'schemas',
     label: 'Esquemas',
     updatedAt: block?.completedAt,
-    children: [
-      // Só os domínios que têm esquema, na ordem do catálogo.
-      for (final domain in SchemaDomain.values)
-        if (top.any((h) => schemaInfoForCode(h.code)?.domain == domain))
-          MentalMapTreeNode(
-            id: 'schemas/domain/${domain.name}',
-            label: domain.label,
-            children: [
-              for (final h in top)
-                if (schemaInfoForCode(h.code)?.domain == domain) leaf(h),
-            ],
-          ),
-      // Código fora do catálogo: direto no círculo, sem domínio inventado.
-      for (final h in top)
-        if (schemaInfoForCode(h.code) == null) leaf(h),
-    ],
+    detail: noneActivated && top.isNotEmpty
+        ? 'Nenhum esquema ativado; estes são os mais pontuados'
+        : null,
+    children: [for (final h in top) leaf(h)],
   );
 }
 

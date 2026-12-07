@@ -49,7 +49,6 @@ const _adminProfile = UserProfile(
   isActive: true,
 );
 
-const _domain = 'schemas/domain/disconnection';
 const _schema = 'schemas/YSQ_SCHEMA_DEFECTIVENESS_SHAME';
 const _notice = 'Não foi possível atualizar o mapa';
 const _again = 'Tentar de novo';
@@ -282,7 +281,7 @@ void main() {
         final trail =
             t.getRect(find.byKey(const ValueKey('tree-trail-current')));
         expect(trail.top, greaterThanOrEqualTo(msg.bottom));
-        expect(t.getRect(node(_domain)).top, greaterThan(trail.bottom));
+        expect(t.getRect(node(_schema)).top, greaterThan(trail.bottom));
         expect(t.takeException(), isNull);
         h.dispose();
       });
@@ -391,7 +390,7 @@ void main() {
         final trail =
             t.getRect(find.byKey(const ValueKey('tree-trail-current')));
         expect(trail.top, greaterThanOrEqualTo(msg.bottom));
-        expect(t.getRect(node(_domain)).top, greaterThan(trail.bottom));
+        expect(t.getRect(node(_schema)).top, greaterThan(trail.bottom));
         expect(t.takeException(), isNull);
         h.dispose();
       });
@@ -533,7 +532,6 @@ void main() {
           role: ProfileRole.psychologist, patientId: 'pac-1')));
       await settle(t, 22);
       await _tap(t, circle('Esquemas'));
-      await _tap(t, node(_domain));
       await _tap(t, node(_schema));
       expect(focusOf(_schema), findsOneWidget);
 

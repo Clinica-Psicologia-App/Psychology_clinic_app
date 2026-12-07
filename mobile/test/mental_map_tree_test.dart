@@ -40,6 +40,7 @@ import 'package:terapia_esquema/features/profile/domain/profile_role.dart';
 import 'package:terapia_esquema/features/results/data/results_repository.dart';
 import 'package:terapia_esquema/features/results/domain/patient_response_summary.dart';
 import 'package:terapia_esquema/features/results/domain/patient_result_detail.dart';
+import 'package:terapia_esquema/features/results/domain/schema_activation.dart';
 import 'package:terapia_esquema/features/therapy_goals/data/therapy_goals_repository.dart';
 import 'package:terapia_esquema/features/therapy_goals/domain/therapy_goal.dart';
 import 'package:terapia_esquema/features/therapy_resources/data/therapy_resources_repository.dart';
@@ -137,6 +138,20 @@ PatientResultDetail _detail(String code) => PatientResultDetail.fromJson({
 const _answered = ['YSQ_FOUNDATION_V1', 'PARENTAL_STYLES_V1'];
 
 class _Results extends Fake implements ResultsRepository {
+  _Results({this.activations = const []});
+
+  final List<SchemaActivation> activations;
+  final observationFlags = <bool>[];
+
+  @override
+  Future<List<SchemaActivation>> listSchemaActivations(
+    String responseId, {
+    bool includeObservation = false,
+  }) async {
+    observationFlags.add(includeObservation);
+    return activations;
+  }
+
   @override
   Future<List<PatientResponseSummary>> listPatientResponses(
     String patientId, {
@@ -248,10 +263,11 @@ class _Personality extends Fake implements PersonalityAssessmentRepository {
 MentalMapRepository _repository(
   _Personality personality, {
   AuthorizedTimelineReader? timeline,
+  _Results? results,
 }) =>
     MentalMapRepository(
       authorizedTimeline: timeline ?? _authorized(),
-      resultsRepository: _Results(),
+      resultsRepository: results ?? _Results(),
       problemsRepository: _Problems(),
       goalsRepository: _Goals(),
       checkInsRepository: _CheckIns(),
@@ -528,20 +544,23 @@ void main() {
       expect(ids.toSet(), hasLength(ids.length));
     });
 
-    test('esquemas: os 5 de maior nota, por domínio', () {
+    test('esquemas sem ativados: os 5 de maior nota, direto, com a frase', () {
       final schemas = _node(tree, 'schemas');
+      expect(schemas.detail,
+          'Nenhum esquema ativado; estes são os mais pontuados');
       expect(_labels(schemas), [
-        'Desconexão e rejeição',
-        'Autonomia e desempenho prejudicados',
-        'Supervigilância e inibição',
+        'Abandono',
+        'Padrões',
+        'Desconfiança',
         'Esquema avulso',
+        'Fracasso',
       ]);
-      expect(_labels(schemas.children[0]), ['Abandono', 'Desconfiança']);
       expect(_walk(schemas).map((n) => n.label),
           isNot(contains('Postura punitiva')));
       final leaf = _node(tree, 'schemas/YSQ_SCHEMA_ABANDONMENT_INSTABILITY');
       expect(leaf.rating!.score, 5.5);
-      expect(leaf.rating!.levelLabel, 'NIVEL-FICTICIO');
+      expect(leaf.rating!.levelLabel, isNull,
+          reason: 'sem ativados: só a nota, o título do nó já explica');
       expect(_types(leaf), [
         MentalMapTreeActionType.schemaCard,
         MentalMapTreeActionType.questionnaireResult,
@@ -661,6 +680,52 @@ void main() {
           expect(circle.isPending, isTrue, reason: circle.id);
         }
       }
+    });
+  });
+
+  group('repositório, esquemas ativados', () {
+    final manual = SchemaActivation(
+      id: 'a1',
+      questionnaireResponseId: 'resp-YSQ_FOUNDATION_V1',
+      schemaCode: 'YSQ_SCHEMA_FAILURE',
+      schemaName: 'Fracasso',
+      psiObservation: 'OBS-PRIVADA-FICTICIA',
+      activatedByProfileId: 'psi',
+      createdAt: DateTime(2026, 12, 1),
+    );
+
+    test('psicóloga: lê as ativações com observação (só do YSQ) e marca o '
+        'manual', () async {
+      final results = _Results(activations: [manual]);
+      final data = await _repository(_Personality(), results: results)
+          .loadForPatient('p1');
+      expect(results.observationFlags, [true],
+          reason: 'só o bloco do YSQ busca ativações');
+      final node = _node(buildMentalMapTree(data, role: ProfileRole.psychologist),
+          'schemas');
+      expect(_labels(node), ['Fracasso']);
+      expect(node.children.single.detail, 'Ativado pela psicóloga');
+      expect(node.detail, isNull);
+    });
+
+    test('paciente: pede as ativações sem observação (RPC com liberação)',
+        () async {
+      final results = _Results(activations: [manual]);
+      await _repository(_Personality(shared: [_sharedView()]),
+              results: results)
+          .loadMyMentalMap();
+      expect(results.observationFlags, [false]);
+    });
+
+    test('sem ativações marcadas: valem só as automáticas', () async {
+      final results = _Results();
+      final data = await _repository(_Personality(), results: results)
+          .loadForPatient('p1');
+      // sem ativações e sem média por item no fixture: cai nos mais pontuados
+      final node = _node(buildMentalMapTree(data, role: ProfileRole.psychologist),
+          'schemas');
+      expect(node.detail,
+          'Nenhum esquema ativado; estes são os mais pontuados');
     });
   });
 

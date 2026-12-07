@@ -3,6 +3,7 @@ import '../../results/domain/category_result.dart';
 import '../../results/domain/patient_response_summary.dart';
 import '../../results/domain/patient_result_detail.dart';
 import '../../results/domain/questionnaire_response_status.dart';
+import '../../results/domain/schema_activation.dart';
 import '../../results/domain/scoring_domain_result.dart';
 import '../../results/domain/scoring_schema_result.dart';
 import 'mental_map_case_summary.dart';
@@ -104,6 +105,7 @@ MentalMapQuestionnaireBlock blockWithHighlights(
   MentalMapQuestionnaireBlock block,
   PatientResultDetail detail, {
   int limit = _defaultHighlightLimit,
+  List<SchemaActivation> activations = const [],
 }) {
   return MentalMapQuestionnaireBlock(
     responseId: block.responseId,
@@ -112,7 +114,31 @@ MentalMapQuestionnaireBlock blockWithHighlights(
     completedAt: block.completedAt ?? detail.completedAt,
     requiresTherapistReview: detail.requiresTherapistReview,
     highlights: extractScoreHighlights(detail, limit: limit, schemasFirst: true),
+    activatedSchemas: activatedSchemaHighlights(detail, activations),
   );
+}
+
+/// Esquemas ativados: média por item ≥ [kSchemaActivationThreshold] (automático)
+/// ou marcados pela psicóloga ([activations]), do mais alto ao mais baixo. Mesmo
+/// critério do cartão "Perfil esquemático" da tela de resultado.
+List<MentalMapScoreHighlight> activatedSchemaHighlights(
+  PatientResultDetail detail,
+  List<SchemaActivation> activations,
+) {
+  final scoring = detail.scoringDemo;
+  if (scoring == null) return const [];
+  final manualCodes = {for (final a in activations) a.schemaCode};
+  final rows = <(int, ScoringSchemaResult, bool)>[];
+  for (final (i, s) in scoring.schemas.indexed) {
+    final auto = (s.averageScore ?? 0) >= kSchemaActivationThreshold;
+    final manual = manualCodes.contains(s.code);
+    if (auto || manual) rows.add((i, s, manual && !auto));
+  }
+  rows.sort((a, b) {
+    final byAvg = (b.$2.averageScore ?? 0).compareTo(a.$2.averageScore ?? 0);
+    return byAvg != 0 ? byAvg : a.$1.compareTo(b.$1);
+  });
+  return [for (final r in rows) _fromSchema(r.$2, manual: r.$3)];
 }
 
 /// Resumos por figura parental a partir de `snapshot.contexts[]`.
@@ -186,7 +212,10 @@ int _compareSchemasFirst(MentalMapScoreHighlight a, MentalMapScoreHighlight b) {
   return _compareHighlights(a, b);
 }
 
-MentalMapScoreHighlight _fromSchema(ScoringSchemaResult schema) {
+MentalMapScoreHighlight _fromSchema(
+  ScoringSchemaResult schema, {
+  bool manual = false,
+}) {
   final score = schema.weightedScore ?? schema.averageScore ?? schema.rawScore;
   return MentalMapScoreHighlight(
     name: schema.name,
@@ -199,6 +228,7 @@ MentalMapScoreHighlight _fromSchema(ScoringSchemaResult schema) {
     // o máximo vale para a soma ponderada (mesma escala do escore)
     maxPossibleScore:
         schema.weightedScore != null ? schema.maxPossibleScore : null,
+    isManualActivation: manual,
   );
 }
 

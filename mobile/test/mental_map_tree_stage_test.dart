@@ -71,6 +71,11 @@ MentalMapData treeData() {
         questionnaireCode: 'YSQ_S3_V1',
         questionnaireName: 'Questionário de Esquemas de Young (YSQ-S3)',
         completedAt: done,
+        activatedSchemas: [
+          _h('YSQ_SCHEMA_DEFECTIVENESS_SHAME', 'Defectividade/Vergonha', 4.8),
+          _h('YSQ_SCHEMA_ABANDONMENT_INSTABILITY', 'Abandono/Instabilidade',
+              4.1),
+        ],
         highlights: [
           _h('YSQ_SCHEMA_DEFECTIVENESS_SHAME', 'Defectividade/Vergonha', 4.8),
           _h('YSQ_SCHEMA_ABANDONMENT_INSTABILITY', 'Abandono/Instabilidade',
@@ -240,12 +245,10 @@ void expectOverview(WidgetTester t) {
   expect(circle('Esquemas'), findsOneWidget);
 }
 
-const _domain = 'schemas/domain/disconnection';
 const _schema = 'schemas/YSQ_SCHEMA_DEFECTIVENESS_SHAME';
 
 Future<void> _openSchema(WidgetTester t) async {
   await openCircle(t, 'Esquemas');
-  await tapIt(t, node(_domain));
   await tapIt(t, node(_schema));
 }
 
@@ -342,18 +345,16 @@ void main() {
   });
 
   group('caminho completo', () {
-    testWidgets('psicóloga: círculo > domínio > esquema > ações, com nota',
+    testWidgets('psicóloga: círculo > esquema ativado > ações, com nota',
         (t) async {
       final h = t.ensureSemantics();
       await pumpTree(t, patient: false);
       await openCircle(t, 'Esquemas');
       expect(focusOf('schemas'), findsOneWidget);
-      expect(node(_domain), findsOneWidget);
-      expect(find.text('2 esquemas'), findsOneWidget);
+      expect(node(_schema), findsOneWidget);
       // o nível anterior sai da semântica
       expect(find.semantics.byLabel(RegExp('^Modos: ')), findsNothing);
       expect(find.semantics.byLabel('Aproximar'), findsNothing);
-      await tapIt(t, node(_domain));
       expect(find.text('4,8 de 6 · Muito elevado'), findsOneWidget);
       await tapIt(t, node(_schema));
       expect(
@@ -453,8 +454,6 @@ void main() {
       await pumpTree(t, patient: false);
       await _openSchema(t);
       await tapIt(t, find.bySemanticsLabel('Voltar'));
-      expect(focusOf(_domain), findsOneWidget);
-      await tapIt(t, find.bySemanticsLabel('Voltar'));
       expect(focusOf('schemas'), findsOneWidget);
       await tapIt(t, find.bySemanticsLabel('Voltar'));
       expectOverview(t);
@@ -465,8 +464,6 @@ void main() {
       final h = t.ensureSemantics();
       await pumpTree(t, patient: false);
       await _openSchema(t);
-      await tapIt(t, up(_domain));
-      expect(focusOf(_domain), findsOneWidget);
       await tapIt(t, up('schemas'));
       expect(focusOf('schemas'), findsOneWidget);
       expect(find.bySemanticsLabel('Voltar ao centro do mapa'), findsOneWidget);
@@ -477,12 +474,15 @@ void main() {
 
     testWidgets('pela trilha: nível anterior e círculo de origem', (t) async {
       await pumpTree(t, patient: false);
-      await _openSchema(t);
+      // círculo > domínio > faceta: três níveis, a trilha mostra o "anterior"
+      await openCircle(t, 'Personalidade');
+      await tapIt(t, node('personality/neuroticism'));
+      await tapIt(t, node('personality/neuroticism/anger'));
       await tapIt(t, find.byKey(const ValueKey('tree-trail-previous')));
-      expect(focusOf(_domain), findsOneWidget);
-      await tapIt(t, node(_schema));
+      expect(focusOf('personality/neuroticism'), findsOneWidget);
+      await tapIt(t, node('personality/neuroticism/anger'));
       await tapIt(t, find.byKey(const ValueKey('tree-trail-root')));
-      expect(focusOf('schemas'), findsOneWidget);
+      expect(focusOf('personality'), findsOneWidget);
     });
 
     testWidgets('botão voltar do sistema fecha um nível antes de sair',
@@ -502,7 +502,7 @@ void main() {
       router.push('/mapa');
       await settle(t, 22);
       await openCircle(t, 'Esquemas');
-      await tapIt(t, node(_domain));
+      await tapIt(t, node(_schema));
       await t.binding.handlePopRoute();
       await settle(t);
       expect(focusOf('schemas'), findsOneWidget);
@@ -540,8 +540,9 @@ void main() {
 
     await act(circle('Esquemas'));
     expect(focusOf('schemas'), findsOneWidget);
-    await act(find.bySemanticsLabel('Desconexão e rejeição, 2 esquemas'));
-    expect(focusOf(_domain), findsOneWidget);
+    await act(find.bySemanticsLabel(
+        'Defectividade/Vergonha, 4,8 de 6 · Muito elevado'));
+    expect(focusOf(_schema), findsOneWidget);
     await act(find.bySemanticsLabel('Voltar para Esquemas').first);
     expect(focusOf('schemas'), findsOneWidget);
     h.dispose();
@@ -565,7 +566,7 @@ void main() {
     testWidgets('troca animada: o nível anterior some depois', (t) async {
       await pumpTree(t, patient: false);
       await openCircle(t, 'Esquemas');
-      await t.tap(node(_domain));
+      await t.tap(node(_schema));
       await t.pump();
       await t.pump(const Duration(milliseconds: 100));
       expect(find.byKey(const ValueKey('tree-ghost')), findsOneWidget);
@@ -580,9 +581,9 @@ void main() {
       await t.pump();
       await t.pump();
       expect(find.byKey(const ValueKey('tree-ghost')), findsNothing);
-      final at = t.getRect(node(_domain));
+      final at = t.getRect(node(_schema));
       await t.pumpAndSettle(const Duration(milliseconds: 100));
-      expect(t.getRect(node(_domain)), at);
+      expect(t.getRect(node(_schema)), at);
       expect(t.hasRunningAnimations, isFalse);
     });
   });

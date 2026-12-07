@@ -9,6 +9,7 @@ class MentalMapScoreHighlight {
     this.severityColorKey,
     this.maxPossibleScore,
     this.severityLabel,
+    this.isManualActivation = false,
   });
 
   final String name;
@@ -30,6 +31,10 @@ class MentalMapScoreHighlight {
   /// Rótulo da faixa de severidade vindo do snapshot (texto do banco); nulo
   /// quando não há: o app não inventa texto de nível.
   final String? severityLabel;
+
+  /// Esquema ativado pela psicóloga (◎) com média abaixo do limiar; os
+  /// ativados automaticamente (média ≥ limiar) ficam `false`.
+  final bool isManualActivation;
 
   String get displayScore {
     if (scoreLabel != null && scoreLabel!.isNotEmpty) return scoreLabel!;

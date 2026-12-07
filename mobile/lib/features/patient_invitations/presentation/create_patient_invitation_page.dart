@@ -361,7 +361,6 @@ class _CreatePatientInvitationPageState
   /// cartão (junto dos campos), e o resumo e o responsável ao lado.
   Widget _widePage(BuildContext context, UserProfile? profile) {
     final t = DesktopAdminTokens.of(context);
-    final m = DesktopAdminMetrics.of(MediaQuery.sizeOf(context).width);
     InputDecoration deco(String label) => desktopFieldDecoration(context);
     Widget labeled(String label, Widget field) =>
         DaLabeled(label, child: field);
@@ -394,16 +393,15 @@ class _CreatePatientInvitationPageState
       ],
       body: Form(
         key: _formKey,
-        child: Theme(
-          data: desktopFieldTheme(context),
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(m.pad, 24, m.pad, 32),
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                key: const Key('convite_wide_layout'),
-                constraints: const BoxConstraints(maxWidth: 1080),
-                child: Row(
+        // O mesmo componente das telas de formulário do desktop; sem barra de
+        // ação no pé, porque "Gerar convite" fica no próprio cartão.
+        child: DesktopFormBody(
+          maxWidth: 1080,
+          actions: const [],
+          children: [
+            KeyedSubtree(
+              key: const Key('convite_wide_layout'),
+              child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
@@ -525,10 +523,9 @@ class _CreatePatientInvitationPageState
                       ),
                     ),
                   ],
-                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );

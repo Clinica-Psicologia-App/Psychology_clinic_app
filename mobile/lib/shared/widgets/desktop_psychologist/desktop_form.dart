@@ -45,10 +45,17 @@ class DesktopFormBody extends StatelessWidget {
     this.controller,
     this.busy = false,
     this.leading,
+    this.maxWidth = kDesktopFormMaxWidth,
   });
 
   final List<Widget> children;
+
+  /// Sem ações (e sem [busy]) não há barra de ação no pé: o formulário traz o
+  /// próprio botão.
   final List<Widget> actions;
+
+  /// Largura máxima da coluna (padrão: a das telas de formulário).
+  final double maxWidth;
   final ScrollController? controller;
 
   /// Gravando: indicador ao lado da ação.
@@ -68,7 +75,7 @@ class DesktopFormBody extends StatelessWidget {
       child: Align(
         alignment: Alignment.topLeft,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: kDesktopFormMaxWidth),
+          constraints: BoxConstraints(maxWidth: maxWidth),
           // Todos os campos ficam montados: a validação vale para todos.
           child: MotionReveal(
             child: Column(
@@ -95,6 +102,7 @@ class DesktopFormBody extends StatelessWidget {
                   ],
                 ),
         ),
+        if (actions.isNotEmpty || busy)
         Container(
           padding: EdgeInsets.symmetric(horizontal: m.pad, vertical: 12),
           decoration: BoxDecoration(

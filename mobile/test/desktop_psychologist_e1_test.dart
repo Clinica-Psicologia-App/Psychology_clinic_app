@@ -116,7 +116,7 @@ void main() {
         'Novo paciente',
         'Recolher menu',
         'Dra. Helena Exemplo',
-        'Profissional',
+        'Terapeuta',
       ]) {
         expect(_label(label), findsOneWidget, reason: label);
       }
@@ -145,7 +145,7 @@ void main() {
       (tester) async {
     await _pump(tester, desk);
     expect(_content('Início'), findsOneWidget);
-    expect(_content('Profissional'), findsOneWidget);
+    expect(_content('Terapeuta'), findsOneWidget);
     expect(find.byTooltip('Rever tutorial'), findsOneWidget);
     expect(find.byType(UserAvatar), findsOneWidget);
     expect(find.textContaining(RegExp(r'^BO[AM] ')), findsOneWidget);
@@ -384,7 +384,7 @@ void main() {
         inExclusiveRange(0.0, 1.0));
     expect(
         find.ancestor(
-            of: _content('Profissional'),
+            of: _content('Terapeuta'),
             matching: find.byKey(daContentEntranceKey)),
         findsNothing);
     await _settle(tester);

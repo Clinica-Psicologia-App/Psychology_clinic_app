@@ -66,6 +66,12 @@ abstract final class _WorkspaceAccents {
   static const Color clinical = AppColors.turquoise;
 }
 
+String _roleLabel(ProfileRole role) => switch (role) {
+      ProfileRole.psychologist => 'Terapeuta',
+      ProfileRole.platformAdmin => 'Equipe',
+      ProfileRole.patient => 'Paciente',
+    };
+
 class RoleHomeShell extends ConsumerWidget {
   const RoleHomeShell({
     super.key,
@@ -97,7 +103,7 @@ class RoleHomeShell extends ConsumerWidget {
             level: AppHeaderLevel.home,
             role: role,
             pillLabel:
-                role == ProfileRole.patient ? 'Meu espaço' : 'Profissional',
+                role == ProfileRole.patient ? 'Meu espaço' : _roleLabel(role),
           ),
           Expanded(child: child),
         ],
@@ -608,7 +614,7 @@ class _PsychologistDesktopHome extends ConsumerWidget {
           child: UserAvatar(profile: profile, size: 44),
         ),
       ),
-      areaLabel: 'Profissional',
+      areaLabel: _roleLabel(profile.role),
       onHelp: onHelpTap,
       kpis: [
         (
@@ -1814,7 +1820,7 @@ class _ProfileHeader extends ConsumerWidget implements AppHeaderSource {
   AppHeader resolve(BuildContext context, WidgetRef ref) => AppHeader(
         level: AppHeaderLevel.home,
         role: profile.role,
-        pillLabel: 'Profissional',
+        pillLabel: _roleLabel(profile.role),
         actions: [
           AppHeaderAction(
             label: profile.role == ProfileRole.psychologist
@@ -1841,7 +1847,7 @@ class _ProfileHeader extends ConsumerWidget implements AppHeaderSource {
     return _CupolaHeader(
       profile: profile,
       name: _firstName,
-      areaLabel: 'Profissional',
+      areaLabel: _roleLabel(profile.role),
       contextLine: _summary(ref),
       onProfileTap: () => context.push(ProfileRoutes.me),
       trailingAction: IconButton(

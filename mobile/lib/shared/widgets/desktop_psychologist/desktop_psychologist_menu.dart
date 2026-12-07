@@ -93,7 +93,7 @@ class DesktopPsychologistMenu extends ConsumerWidget {
         );
       },
       profileName: profile?.fullName ?? 'Profissional',
-      profileRole: 'Profissional',
+      profileRole: 'Terapeuta',
       onProfileTap: () => context.push(ProfileRoutes.me),
     );
   }

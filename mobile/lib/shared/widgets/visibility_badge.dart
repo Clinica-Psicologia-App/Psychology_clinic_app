@@ -8,8 +8,8 @@ enum Visibilidade {
     label: 'Só você vê',
     hint: 'A paciente não vê este conteúdo.',
     icon: Icons.lock_outline_rounded,
-    light: Color(0xFF475569),
-    dark: Color(0xFFCBD5E1),
+    light: Color(0xFF3B82F6),
+    dark: Color(0xFF93C5FD),
   ),
 
   /// A psicóloga escreveu e a paciente também vê.
@@ -26,7 +26,7 @@ enum Visibilidade {
     label: 'Escrito pela paciente',
     hint: 'Veio da paciente; ela também vê.',
     icon: Icons.person_outline_rounded,
-    light: Color(0xFF5B3FD6),
+    light: Color(0xFF7B5CF6),
     dark: Color(0xFFC4B5FD),
   );
 

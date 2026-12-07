@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../shared/widgets/app_header/app_header_scroll.dart';
+import '../../../core/theme/app_breakpoints.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../patients/presentation/widgets/patient_context_header.dart';
@@ -27,22 +28,36 @@ class PersonalityAssessmentListPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(personalityAssessmentsProvider(patientId));
+    final wide = AppBreakpoints.isWide(context);
+    Future<void> registrar() async {
+      await context.push(
+        PersonalityAssessmentRoutes.staffNew(
+          role: role,
+          patientId: patientId,
+        ),
+      );
+      ref.invalidate(personalityAssessmentsProvider(patientId));
+    }
+
+    // >= 1024 px: o botão sai do canto flutuante e vai para o conteúdo (junto
+    // da mensagem, ou no alto à direita da lista).
+    final registrarBtn = FilledButton.icon(
+      key: const Key('registrar_avaliacao'),
+      style: FilledButton.styleFrom(backgroundColor: AppColors.purple),
+      onPressed: registrar,
+      icon: const Icon(Icons.add),
+      label: const Text('Registrar avaliação'),
+    );
     return AppCanopyScaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.purple,
-        foregroundColor: Colors.white,
-        onPressed: () async {
-          await context.push(
-            PersonalityAssessmentRoutes.staffNew(
-              role: role,
-              patientId: patientId,
+      floatingActionButton: wide
+          ? null
+          : FloatingActionButton.extended(
+              backgroundColor: AppColors.purple,
+              foregroundColor: Colors.white,
+              onPressed: registrar,
+              icon: const Icon(Icons.add),
+              label: const Text('Registrar avaliação'),
             ),
-          );
-          ref.invalidate(personalityAssessmentsProvider(patientId));
-        },
-        icon: const Icon(Icons.add),
-        label: const Text('Registrar avaliação'),
-      ),
       body: AppHeaderScroll(
         header: PatientContextHeader(
           patientId: patientId,
@@ -61,33 +76,59 @@ class PersonalityAssessmentListPage extends ConsumerWidget {
             ),
           ],
         ),
-        body: AsyncStateBody<List<PersonalityAssessment>>(
+        body: wide && (async.valueOrNull?.isEmpty ?? false)
+            ? EmptyStatePanel(
+                message: 'Nenhuma avaliação de personalidade registrada.',
+                icon: Icons.psychology_alt_outlined,
+                action: registrarBtn,
+              )
+            : AsyncStateBody<List<PersonalityAssessment>>(
           asyncValue: async,
           onRetry: () =>
               ref.invalidate(personalityAssessmentsProvider(patientId)),
           emptyIcon: Icons.psychology_alt_outlined,
           emptyMessage: 'Nenhuma avaliação de personalidade registrada.',
-          dataBuilder: (list) => ListView(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 96),
-            children: [
-              _intro(context),
-              const SizedBox(height: 12),
-              for (final a in list)
-                _AssessmentTile(
-                  assessment: a,
-                  onTap: () async {
-                    await context.push(
-                      PersonalityAssessmentRoutes.staffDetail(
-                        role: role,
-                        patientId: patientId,
-                        assessmentId: a.id,
-                      ),
-                    );
-                    ref.invalidate(personalityAssessmentsProvider(patientId));
-                  },
-                ),
-            ],
-          ),
+          dataBuilder: (list) {
+            final lista = ListView(
+              padding: wide
+                  ? const EdgeInsets.fromLTRB(14, 14, 14, 32)
+                  : const EdgeInsets.fromLTRB(14, 14, 14, 96),
+              children: [
+                if (wide)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: registrarBtn,
+                  ),
+                if (wide) const SizedBox(height: 12),
+                _intro(context),
+                const SizedBox(height: 12),
+                for (final a in list)
+                  _AssessmentTile(
+                    assessment: a,
+                    onTap: () async {
+                      await context.push(
+                        PersonalityAssessmentRoutes.staffDetail(
+                          role: role,
+                          patientId: patientId,
+                          assessmentId: a.id,
+                        ),
+                      );
+                      ref.invalidate(
+                          personalityAssessmentsProvider(patientId));
+                    },
+                  ),
+              ],
+            );
+            // Coluna centrada em tela larga; no celular, a lista como sempre.
+            return wide
+                ? Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 760),
+                      child: lista,
+                    ),
+                  )
+                : lista;
+          },
         ),
       ),
     );

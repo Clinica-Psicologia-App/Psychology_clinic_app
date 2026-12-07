@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../shared/widgets/visibility_badge.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_breakpoints.dart';
 import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
@@ -18,6 +19,8 @@ import '../providers/patient_history_providers.dart';
 import 'widgets/life_chapter_style.dart';
 import 'widgets/timeline_event_editor.dart';
 import 'widgets/timeline_spine.dart';
+
+const _kMaxWidth = 760.0;
 
 /// Tela 2 do fluxo Conhecer — lente do terapeuta.
 /// Espinha contínua do nascimento até hoje: a idade é o nó sobre o fio e os
@@ -108,6 +111,7 @@ class _State extends ConsumerState<InitialAssessmentHistoryTherapistPage> {
     // a lista e o selo aparece.
     final profileId =
         ref.watch(patientDetailProvider(widget.patientId)).valueOrNull?.profileId;
+    final wide = AppBreakpoints.isWide(context);
 
     return AppCanopyScaffold(
       body: AppHeaderScroll(
@@ -119,15 +123,15 @@ class _State extends ConsumerState<InitialAssessmentHistoryTherapistPage> {
         body: AsyncStateBody<PatientHistory>(
           asyncValue: async,
           onRetry: () => ref.invalidate(patientHistoryProvider(_ctx)),
-          dataBuilder: (history) => _buildList(history, profileId),
+          dataBuilder: (history) => _buildList(history, profileId, wide),
         ),
       ),
     );
   }
 
-  Widget _buildList(PatientHistory history, String? profileId) {
+  Widget _buildList(PatientHistory history, String? profileId, bool wide) {
     if (history.eventCount == 0) {
-      return const Padding(
+      const empty = Padding(
         padding: EdgeInsets.all(28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -144,6 +148,13 @@ class _State extends ConsumerState<InitialAssessmentHistoryTherapistPage> {
                   fontSize: 14, color: AppColors.textSecondary, height: 1.5),
             ),
           ],
+        ),
+      );
+      if (!wide) return empty;
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _kMaxWidth),
+          child: empty,
         ),
       );
     }
@@ -183,9 +194,16 @@ class _State extends ConsumerState<InitialAssessmentHistoryTherapistPage> {
 
     rows.add(const TimelineTodayCap());
 
-    return ListView(
+    final list = ListView(
       padding: const EdgeInsets.only(top: 10, bottom: 24),
       children: rows,
+    );
+    if (!wide) return list;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _kMaxWidth),
+        child: list,
+      ),
     );
   }
 }

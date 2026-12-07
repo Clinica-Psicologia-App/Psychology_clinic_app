@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/errors/app_exception.dart';
+import '../../../core/theme/app_breakpoints.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/utils/brazil_validators.dart';
 import '../../../shared/utils/input_formatters.dart';
@@ -356,8 +357,190 @@ class _CreatePatientInvitationPageState
     );
   }
 
+  /// >= 1024 px: o formulário num cartão, com "Gerar convite" no pé do próprio
+  /// cartão (junto dos campos), e o resumo e o responsável ao lado.
+  Widget _widePage(BuildContext context, UserProfile? profile) {
+    final t = DesktopAdminTokens.of(context);
+    final m = DesktopAdminMetrics.of(MediaQuery.sizeOf(context).width);
+    InputDecoration deco(String label) => desktopFieldDecoration(context);
+    Widget labeled(String label, Widget field) =>
+        DaLabeled(label, child: field);
+    Widget heading(String title, String help) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(title,
+                  style:
+                      daText(context, t, size: 14.5, weight: FontWeight.w600)),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 2, bottom: 14),
+              child: Text(help,
+                  style: daText(context, t, size: 12.5, color: t.tx2)),
+            ),
+          ],
+        );
+    BoxDecoration card() => BoxDecoration(
+          color: t.bg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: t.bd),
+        );
+
+    return DesktopPsychologistFrame(
+      title: 'Convidar paciente',
+      crumbs: [
+        DaCrumb('Convites', PatientInvitationRoutes.list(widget.role)),
+      ],
+      body: Form(
+        key: _formKey,
+        child: Theme(
+          data: desktopFieldTheme(context),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(m.pad, 24, m.pad, 32),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                key: const Key('convite_wide_layout'),
+                constraints: const BoxConstraints(maxWidth: 1080),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Container(
+                        key: const Key('convite_cartao_dados'),
+                        decoration: card(),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  heading('Dados do convite', _dataHelp),
+                                  labeled('Nome', _nameField(deco)),
+                                  const SizedBox(height: 14),
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                          child: labeled(
+                                              'E-mail *', _emailField(deco))),
+                                      const SizedBox(width: 16),
+                                      Expanded(
+                                          child: labeled(
+                                              'Telefone', _phoneField(deco))),
+                                    ],
+                                  ),
+                                  if (ref
+                                      .watch(createPatientInvitationProvider)
+                                      .hasError) ...[
+                                    const SizedBox(height: 16),
+                                    _errorBanner(context),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            Container(
+                              key: const Key('convite_rodape'),
+                              padding:
+                                  const EdgeInsets.fromLTRB(20, 14, 20, 14),
+                              decoration: BoxDecoration(
+                                  border:
+                                      Border(top: BorderSide(color: t.bd))),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  if (_submitting) ...[
+                                    SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2, color: t.tq),
+                                    ),
+                                    const SizedBox(width: 12),
+                                  ],
+                                  _generateButton(profile),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 24),
+                    SizedBox(
+                      width: 400,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(_intro, style: daText(context, t, color: t.tx2)),
+                          const SizedBox(height: 12),
+                          DesktopFormTags(children: [
+                            DaTag.az(context, 'Senha pelo paciente',
+                                icon: Icons.lock_reset_outlined),
+                            const DaTag('Cadastro assistido',
+                                icon: Icons.assignment_ind_outlined),
+                          ]),
+                          const SizedBox(height: 22),
+                          Container(
+                            padding: const EdgeInsets.all(20),
+                            decoration: card(),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                heading('Responsável clínico', _responsibleHelp),
+                                Row(
+                                  children: [
+                                    const DaIconBox(Icons.psychology_outlined,
+                                        color: DesktopAdminTokens.cyan,
+                                        size: 36),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text('Psicólogo responsável',
+                                              style: daText(context, t,
+                                                  weight: FontWeight.w600)),
+                                          Text(
+                                              profile?.fullName ??
+                                                  'Não identificado',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: daText(context, t,
+                                                  size: 12.5, color: t.tx2)),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Aberta por endereço próprio ("Convidar" em Pacientes e na ficha).
-  Widget _desktopPage(BuildContext context, UserProfile? profile) =>
+  Widget _desktopPage(BuildContext context, UserProfile? profile) {
+    if (AppBreakpoints.isWide(context)) return _widePage(context, profile);
+    return _narrowDesktopPage(context, profile);
+  }
+
+  Widget _narrowDesktopPage(BuildContext context, UserProfile? profile) =>
       DesktopPsychologistFrame(
         title: 'Convidar paciente',
         crumbs: [

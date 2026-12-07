@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/widgets/error_banner.dart';
 import '../../../../shared/widgets/visibility_badge.dart';
+import '../../../demo/demo_mode.dart';
 import '../../providers/patients_providers.dart';
 import 'package:terapia_esquema/shared/widgets/clay_card.dart';
 
@@ -23,7 +24,7 @@ class _ResultsReleaseCardState extends ConsumerState<ResultsReleaseCard> {
   bool _busy = false;
 
   Future<void> _toggle(bool release) async {
-    if (_busy) return;
+    if (_busy || blockInDemo(ref)) return;
     // Só a liberação exige confirmação — revogar é uma ação de segurança,
     // não precisa de trava.
     if (release && !await _confirmRelease(context)) return;
@@ -181,7 +182,7 @@ class _PendingResultsReleaseBannerState
   bool _busy = false;
 
   Future<void> _release() async {
-    if (_busy) return;
+    if (_busy || blockInDemo(ref)) return;
     if (!await _confirmRelease(context)) return;
     if (!mounted) return;
     setState(() => _busy = true);

@@ -25,6 +25,7 @@ import '../domain/patient_attention.dart';
 import '../providers/patients_providers.dart';
 import 'patient_highlights.dart';
 import '../providers/patient_situation_providers.dart';
+import '../../demo/demo_mode.dart';
 import 'patient_routes.dart';
 import 'widgets/desktop_patients_view.dart';
 import 'widgets/patient_list_tile.dart';
@@ -56,6 +57,11 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
       PatientRoutes.invitationCreate(widget.role),
     );
     if (mounted) await showCreatedInvitation(context, result);
+  }
+
+  void _openDemo() {
+    ref.read(demoModeProvider.notifier).enter();
+    context.push(PatientRoutes.detail(widget.role, kDemoPatientId));
   }
 
   @override
@@ -106,6 +112,9 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
     final alertCount =
         checkinMissingMap.length + (pendingReleaseIds?.length ?? 0);
     final isStaff = widget.role.isStaff;
+    final showDemoEntry = widget.role == ProfileRole.psychologist &&
+        profile != null &&
+        !ref.watch(demoModeProvider);
 
     void doRefresh() => ref.read(patientsListProvider.notifier).refresh();
 
@@ -125,6 +134,7 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
         showActions: profile != null && isStaff,
         onInvite: _invite,
         onNew: () => context.push(PatientRoutes.create(widget.role)),
+        onDemo: showDemoEntry ? _openDemo : null,
         onRefresh: doRefresh,
         filters: [for (final f in _PatientFilter.values) f.label],
         filterIndex: _filter.index,
@@ -240,6 +250,14 @@ class _PatientsPageState extends ConsumerState<PatientsPage> {
                                     setState(() => _sortMode = s),
                               );
                             }),
+                            if (showDemoEntry)
+                              ActionChip(
+                                key: const Key('demo_entry'),
+                                avatar: const Icon(Icons.science_outlined,
+                                    size: 16),
+                                label: const Text('Ver paciente de exemplo'),
+                                onPressed: _openDemo,
+                              ),
                           ],
                         ),
                       ),

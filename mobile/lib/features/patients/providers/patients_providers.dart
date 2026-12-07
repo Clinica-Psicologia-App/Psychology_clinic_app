@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../demo/demo_mode.dart';
+import '../../demo/fakes/demo_patients_repository.dart';
 import '../data/patients_repository.dart';
 import '../domain/create_patient_request.dart';
 import '../domain/patient.dart';
@@ -10,6 +12,7 @@ import '../domain/psychologist_option.dart';
 import '../domain/update_patient_request.dart';
 
 final patientsRepositoryProvider = Provider<PatientsRepository>((ref) {
+  if (ref.watch(demoModeProvider)) return DemoPatientsRepository();
   return PatientsRepository();
 });
 

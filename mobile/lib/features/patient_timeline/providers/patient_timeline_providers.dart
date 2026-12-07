@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../demo/demo_mode.dart';
+import '../../demo/fakes/demo_patient_timeline_repository.dart';
 
 import '../../profile/domain/profile_role.dart';
 import '../data/patient_timeline_repository.dart';
@@ -6,6 +8,7 @@ import '../domain/patient_timeline_event.dart';
 
 final patientTimelineRepositoryProvider =
     Provider<PatientTimelineRepository>((ref) {
+  if (ref.watch(demoModeProvider)) return DemoPatientTimelineRepository();
   return PatientTimelineRepository();
 });
 

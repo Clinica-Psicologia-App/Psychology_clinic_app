@@ -13,6 +13,8 @@ import '../../../../shared/widgets/app_scaffold.dart';
 import '../../domain/patient.dart';
 import '../../domain/patient_data_completion.dart';
 import '../../providers/patients_providers.dart';
+import '../../../demo/demo_mode.dart';
+import '../../../demo/demo_overlay.dart';
 import 'patient_list_tile.dart' show completionPercentLabel;
 
 /// Cabeçalho padronizado para todas as telas de um paciente. Carrega o
@@ -110,6 +112,7 @@ class PatientContextHeader extends ConsumerWidget implements AppHeaderSource {
       progressLabel:
           completion == null ? null : completionPercentLabel(completion),
       chips: [
+        if (isDemoPatient(patient.id)) const AppHeaderChip('Exemplo'),
         if (!patient.isActive) const AppHeaderChip('Paciente inativo'),
         // Inativa já aparece acima; os outros três vêm da situação.
         if (situation != SituacaoPaciente.inativa)
@@ -242,6 +245,12 @@ class _CompactPatientHeader extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 2),
+                if (isDemoPatient(patient.id))
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 4),
+                    child: Align(
+                        alignment: Alignment.centerLeft, child: DemoBadge()),
+                  ),
                 Text(
                   patient.fullName,
                   maxLines: 1,

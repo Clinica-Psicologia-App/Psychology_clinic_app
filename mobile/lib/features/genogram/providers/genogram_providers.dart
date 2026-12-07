@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../demo/demo_mode.dart';
+import '../../demo/fakes/demo_genogram_repository.dart';
 
 import '../../profile/domain/profile_role.dart';
 import '../data/genogram_repository.dart';
@@ -10,6 +12,7 @@ import '../domain/genogram_person.dart';
 import '../domain/genogram_relationship.dart';
 
 final genogramRepositoryProvider = Provider<GenogramRepository>((ref) {
+  if (ref.watch(demoModeProvider)) return DemoGenogramRepository();
   return GenogramRepository();
 });
 

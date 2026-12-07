@@ -51,6 +51,7 @@ class DesktopPatientsView extends StatelessWidget {
     required this.showActions,
     required this.onInvite,
     required this.onNew,
+    this.onDemo,
     required this.onRefresh,
     required this.filters,
     required this.filterIndex,
@@ -74,6 +75,9 @@ class DesktopPatientsView extends StatelessWidget {
   final bool showActions;
   final VoidCallback onInvite;
   final VoidCallback onNew;
+
+  /// Abre a paciente de exemplo (null = sem o botão).
+  final VoidCallback? onDemo;
   final VoidCallback onRefresh;
 
   final List<String> filters;
@@ -145,6 +149,19 @@ class DesktopPatientsView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (onDemo != null) ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: DaButton(
+                        key: const Key('demo_entry'),
+                        label: 'Ver paciente de exemplo',
+                        icon: Icons.science_outlined,
+                        kind: DaButtonKind.ghost,
+                        onPressed: onDemo,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   _tools(context),
                   const SizedBox(height: 14),
                   Expanded(

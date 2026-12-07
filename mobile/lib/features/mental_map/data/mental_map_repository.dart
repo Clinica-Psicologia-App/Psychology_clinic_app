@@ -1,3 +1,4 @@
+import '../../demo/demo_mode.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -49,6 +50,7 @@ Future<List<AuthorizedTimelineEntry>> _noneAuthorized(String patientId) async =>
 
 class MentalMapRepository {
   MentalMapRepository({
+    this.demoMode = false,
     AuthorizedTimelineReader? authorizedTimeline,
     ResultsRepository? resultsRepository,
     PatientProblemsRepository? problemsRepository,
@@ -71,6 +73,9 @@ class MentalMapRepository {
         _patients = patientsRepository ?? PatientsRepository(),
         _personality = personalityRepository ?? PersonalityAssessmentRepository(),
         _authorizedTimeline = authorizedTimeline ?? _noneAuthorized;
+
+  /// Modo exemplo: nenhum id consulta o banco (só os repositórios de exemplo).
+  final bool demoMode;
 
   final ResultsRepository _results;
   final PatientProblemsRepository _problems;
@@ -248,6 +253,7 @@ class MentalMapRepository {
     // Motivo da busca relatado pelo paciente no módulo Conhecer.
     String? patientReason;
     try {
+      if (demoMode) throw DemoReadOnly();
       final intakeRow = await Supabase.instance.client
           .from('patient_intake')
           .select('reason_for_seeking')

@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../demo/demo_mode.dart';
+import '../../demo/fakes/demo_results_repository.dart';
 import '../../profile/domain/profile_role.dart';
 import '../data/results_repository.dart' show ResultsRepository;
 import '../domain/patient_response_summary.dart';
@@ -7,6 +9,7 @@ import '../domain/patient_result_detail.dart';
 import '../domain/schema_activation.dart';
 
 final resultsRepositoryProvider = Provider<ResultsRepository>((ref) {
+  if (ref.watch(demoModeProvider)) return DemoResultsRepository();
   return ResultsRepository();
 });
 

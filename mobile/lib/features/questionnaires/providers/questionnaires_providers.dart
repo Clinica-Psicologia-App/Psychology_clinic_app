@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../clinical_dashboard/providers/clinical_dashboard_providers.dart';
+import '../../demo/demo_mode.dart';
+import '../../demo/fakes/demo_questionnaires_repository.dart';
 import '../../mental_map/providers/mental_map_providers.dart';
 import '../../patient_journey/providers/patient_journey_providers.dart';
 import '../../profile/domain/profile_role.dart';
@@ -17,6 +19,7 @@ import '../domain/questionnaire_session.dart';
 
 final questionnairesRepositoryProvider =
     Provider<QuestionnairesRepository>((ref) {
+  if (ref.watch(demoModeProvider)) return DemoQuestionnairesRepository();
   return QuestionnairesRepository();
 });
 

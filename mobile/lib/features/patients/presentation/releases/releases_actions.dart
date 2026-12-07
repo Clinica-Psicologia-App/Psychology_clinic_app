@@ -10,6 +10,7 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../personality_assessment/providers/personality_assessment_providers.dart';
 import '../../../questionnaires/providers/questionnaires_providers.dart';
 import '../../../therapy_resources/providers/therapy_resources_providers.dart';
+import '../../../demo/demo_mode.dart';
 import '../../providers/patients_providers.dart';
 import 'releases_summary.dart';
 import 'releases_widgets.dart';
@@ -77,6 +78,7 @@ Future<void> _apply(
   ReleaseItem item,
   bool release,
 ) async {
+  if (blockInDemoContainer(container)) throw DemoReadOnly();
   switch (kind) {
     case ReleaseKind.questionnaires:
       await container.read(assignQuestionnaireProvider.notifier).setReleased(

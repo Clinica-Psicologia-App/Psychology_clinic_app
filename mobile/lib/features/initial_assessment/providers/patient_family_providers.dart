@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../demo/demo_mode.dart';
+import '../../demo/fakes/demo_patient_history_family_repositories.dart';
 
 import '../../auth/providers/auth_providers.dart';
 import '../data/patient_family_repository.dart';
@@ -11,6 +13,7 @@ export 'initial_assessment_providers.dart' show InitialAssessmentContext;
 
 final patientFamilyRepositoryProvider =
     Provider<PatientFamilyRepository>((ref) {
+  if (ref.watch(demoModeProvider)) return DemoPatientFamilyRepository();
   return PatientFamilyRepository();
 });
 

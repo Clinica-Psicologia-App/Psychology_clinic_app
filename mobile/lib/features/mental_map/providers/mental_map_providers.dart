@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../demo/demo_mode.dart';
+import '../../demo/fakes/demo_mental_map_repositories.dart';
+
 import '../../../core/errors/app_exception.dart';
 import '../../../core/errors/error_mapper.dart';
 import '../../daily_monitors/providers/daily_monitors_providers.dart';
@@ -19,6 +22,7 @@ final authorizedTimelineReaderProvider = Provider<AuthorizedTimelineReader>(
 );
 
 final mentalMapRepositoryProvider = Provider<MentalMapRepository>((ref) {
+  if (ref.watch(demoModeProvider)) return buildDemoMentalMapRepository();
   return MentalMapRepository(
     authorizedTimeline: ref.watch(authorizedTimelineReaderProvider),
   );

@@ -1,11 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../demo/demo_mode.dart';
+import '../../demo/fakes/demo_clinical_dashboard_repository.dart';
 import '../../profile/domain/profile_role.dart';
 import '../data/clinical_dashboard_repository.dart';
 import '../domain/clinical_dashboard_data.dart';
 
 final clinicalDashboardRepositoryProvider =
     Provider<ClinicalDashboardRepository>((ref) {
+  if (ref.watch(demoModeProvider)) return DemoClinicalDashboardRepository();
   return ClinicalDashboardRepository();
 });
 

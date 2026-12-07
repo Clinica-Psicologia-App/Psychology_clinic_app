@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/errors/error_mapper.dart';
+import '../../features/demo/demo_mode.dart';
 
 MaterialBanner buildErrorBanner(
   ScaffoldMessengerState messenger,
@@ -26,6 +27,8 @@ MaterialBanner buildErrorBanner(
 
 void showErrorBanner(BuildContext context, Object error,
     {Duration duration = const Duration(seconds: 5)}) {
+  // Modo exemplo: o repositório de exemplo já mostrou o aviso próprio.
+  if (error is DemoReadOnly) return;
   final messenger = ScaffoldMessenger.of(context);
   messenger
     ..hideCurrentMaterialBanner()

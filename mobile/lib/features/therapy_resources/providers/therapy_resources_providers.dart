@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../demo/demo_mode.dart';
+import '../../demo/fakes/demo_entitlements_resources_repositories.dart';
+
 import '../../mental_map/providers/mental_map_providers.dart';
 import '../../profile/domain/profile_role.dart';
 import '../data/therapy_resources_repository.dart';
@@ -11,6 +14,7 @@ import '../domain/therapy_resource_recommendation_engine.dart';
 
 final therapyResourcesRepositoryProvider =
     Provider<TherapyResourcesRepository>((ref) {
+  if (ref.watch(demoModeProvider)) return DemoTherapyResourcesRepository();
   return TherapyResourcesRepository();
 });
 

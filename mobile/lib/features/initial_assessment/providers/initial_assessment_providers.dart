@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../demo/demo_mode.dart';
+import '../../demo/fakes/demo_initial_assessment_repository.dart';
 
 import '../../auth/providers/auth_providers.dart';
 import '../../profile/domain/profile_role.dart';
@@ -11,6 +13,7 @@ import '../domain/life_area_assessment.dart';
 
 final initialAssessmentRepositoryProvider =
     Provider<InitialAssessmentRepository>((ref) {
+  if (ref.watch(demoModeProvider)) return DemoInitialAssessmentRepository();
   return InitialAssessmentRepository();
 });
 

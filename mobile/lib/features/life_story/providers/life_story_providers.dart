@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../demo/demo_mode.dart';
+import '../../demo/fakes/demo_life_story_repository.dart';
 import '../data/life_story_repository.dart';
 import '../domain/clinical_hypothesis.dart';
 import '../domain/family_context.dart';
@@ -9,6 +11,7 @@ import '../domain/life_timeline_event.dart';
 import '../domain/timeline_person.dart';
 
 final lifeStoryRepositoryProvider = Provider<LifeStoryRepository>((ref) {
+  if (ref.watch(demoModeProvider)) return DemoLifeStoryRepository();
   return LifeStoryRepository();
 });
 

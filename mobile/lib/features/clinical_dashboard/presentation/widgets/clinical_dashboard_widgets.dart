@@ -12,6 +12,7 @@ import 'clinical_dashboard_shared_widgets.dart';
 import '../../../patient_problems/domain/patient_problem_status.dart';
 import '../../../profile/domain/profile_role.dart';
 import '../../../results/domain/schema_activation.dart';
+import '../../../demo/demo_mode.dart';
 import '../../../results/providers/results_providers.dart';
 import '../../../therapy_goals/domain/therapy_goal_status.dart';
 import '../../domain/clinical_case_summary.dart';
@@ -2130,6 +2131,7 @@ class ConsolidatedActivationSheetState
   }
 
   Future<void> _save() async {
+    if (blockInDemo(ref)) return;
     setState(() => _saving = true);
     try {
       await ref
@@ -2150,6 +2152,7 @@ class ConsolidatedActivationSheetState
   }
 
   Future<void> _remove() async {
+    if (blockInDemo(ref)) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(

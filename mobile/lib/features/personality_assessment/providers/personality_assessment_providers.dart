@@ -1,11 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../demo/demo_mode.dart';
+import '../../demo/fakes/demo_mental_map_repositories.dart';
+
 import '../data/personality_assessment_repository.dart';
 import '../domain/personality_assessment.dart';
 
 final personalityAssessmentRepositoryProvider =
     Provider<PersonalityAssessmentRepository>(
-  (ref) => PersonalityAssessmentRepository(),
+  (ref) => ref.watch(demoModeProvider)
+      ? DemoPersonalityRepository()
+      : PersonalityAssessmentRepository(),
 );
 
 /// Lista de avaliações registradas de um paciente. `autoDispose` para

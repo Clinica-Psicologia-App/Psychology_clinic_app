@@ -5,6 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../domain/schema_activation.dart';
 import '../../domain/scoring_schema_result.dart';
 import '../../domain/scoring_snapshot.dart';
+import '../../../demo/demo_mode.dart';
 import '../../providers/results_providers.dart';
 import 'package:terapia_esquema/shared/widgets/clay_card.dart';
 
@@ -449,6 +450,7 @@ class _ActivateSchemaSheetState extends ConsumerState<_ActivateSchemaSheet> {
   }
 
   Future<void> _save() async {
+    if (blockInDemo(ref)) return;
     setState(() => _saving = true);
     try {
       await ref
@@ -467,6 +469,7 @@ class _ActivateSchemaSheetState extends ConsumerState<_ActivateSchemaSheet> {
   }
 
   Future<void> _deactivate() async {
+    if (blockInDemo(ref)) return;
     setState(() => _saving = true);
     try {
       await ref

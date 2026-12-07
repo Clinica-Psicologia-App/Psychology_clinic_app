@@ -1,3 +1,5 @@
+import '../../../core/errors/app_exception.dart';
+import '../../../core/errors/error_mapper.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -768,7 +770,7 @@ class _AddEmotionalBondSheetState extends State<_AddEmotionalBondSheet> {
       );
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
-      if (mounted) setState(() { _saving = false; _error = 'Não foi possível salvar. Tente novamente.'; });
+      if (mounted) setState(() { _saving = false; _error = e is AppException ? userMessageFor(e) : 'Não foi possível salvar. Tente novamente.'; });
     }
   }
 

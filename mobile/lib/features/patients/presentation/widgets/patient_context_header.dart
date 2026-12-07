@@ -3,6 +3,7 @@ import '../../../../shared/widgets/visibility_badge.dart';
 import '../../domain/patient_situation.dart';
 import '../../providers/patient_situation_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_breakpoints.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -15,6 +16,7 @@ import '../../domain/patient_data_completion.dart';
 import '../../providers/patients_providers.dart';
 import '../../../demo/demo_mode.dart';
 import '../../../demo/demo_overlay.dart';
+import '../patient_routes.dart';
 import 'patient_list_tile.dart' show completionPercentLabel;
 
 /// Cabeçalho padronizado para todas as telas de um paciente. Carrega o
@@ -131,9 +133,16 @@ class PatientContextHeader extends ConsumerWidget implements AppHeaderSource {
 
     final patient = ref.watch(patientDetailProvider(patientId)).valueOrNull;
     final back = AppBackButton(role: role, onPressed: onBack);
-    return patient == null
-        ? _PatientHeaderSkeleton(pageTitle: pageTitle, role: role, back: back)
-        : _CompactPatientHeader(patient: patient, role: role, back: back);
+    return _CompactPatientHeader(
+      patient: patient,
+      patientId: patientId,
+      pageTitle: pageTitle,
+      role: role,
+      back: back,
+      // Tela com "voltar" próprio (ex.: confirma alterações): sem atalhos que
+      // pulem essa confirmação.
+      trailEnabled: onBack == null,
+    );
   }
 }
 
@@ -180,23 +189,44 @@ class PatientHeaderState extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 // Telas largas: barra compacta
 
+/// Barra compacta (>= 1024 px): trilha, identificação e título da tela.
+/// Sem o paciente carregado mostra a mesma barra, com a identificação em
+/// esqueleto (nunca o cabeçalho alto do celular).
 class _CompactPatientHeader extends StatelessWidget {
   const _CompactPatientHeader({
     required this.patient,
+    required this.patientId,
+    required this.pageTitle,
     required this.role,
     required this.back,
+    required this.trailEnabled,
   });
 
-  final Patient patient;
+  final Patient? patient;
+  final String patientId;
+  final String pageTitle;
   final ProfileRole role;
   final Widget back;
+  final bool trailEnabled;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ambient = AppHeaderTheme.of(context, role);
+    final patient = this.patient;
+    final white = Colors.white.withValues(alpha: 0.75);
+
+    Widget bar(double width, double height, double alpha) => Container(
+          height: height,
+          width: width,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: alpha),
+            borderRadius: BorderRadius.circular(6),
+          ),
+        );
 
     return Container(
+      key: const Key('patient_header_compact'),
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.xl,
@@ -208,69 +238,94 @@ class _CompactPatientHeader extends StatelessWidget {
         children: [
           back,
           const SizedBox(width: AppSpacing.md),
-          Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.3),
-                width: 2,
+          if (patient == null)
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+            )
+          else
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.3),
+                  width: 2,
+                ),
+              ),
+              child: UserAvatar.parts(
+                fullName: patient.fullName,
+                initials: _initialsOf(patient.fullName),
+                role: ProfileRole.patient,
+                avatarType: patient.avatarType,
+                photoUrl: patient.photoUrl,
+                avatarConfig: patient.avatarConfig,
+                size: 48,
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
-            child: UserAvatar.parts(
-              fullName: patient.fullName,
-              initials: _initialsOf(patient.fullName),
-              role: ProfileRole.patient,
-              avatarType: patient.avatarType,
-              photoUrl: patient.photoUrl,
-              avatarConfig: patient.avatarConfig,
-              size: 48,
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  patient.isActive ? 'PACIENTE ATIVO' : 'PACIENTE INATIVO',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: patient.isActive
-                        ? appHeaderHighlight
-                        : Colors.white.withValues(alpha: 0.7),
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.0,
-                    fontSize: 9,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                if (isDemoPatient(patient.id))
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 4),
-                    child: Align(
-                        alignment: Alignment.centerLeft, child: DemoBadge()),
-                  ),
-                Text(
-                  patient.fullName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    height: 1.1,
-                  ),
-                ),
-                if (patient.responsiblePsychologistName != null &&
-                    patient.responsiblePsychologistName!.trim().isNotEmpty)
+                if (role == ProfileRole.psychologist)
+                  _Trail(
+                    patientId: patientId,
+                    patientName: patient?.fullName,
+                    pageTitle: pageTitle,
+                    role: role,
+                    enabled: trailEnabled,
+                  )
+                else
                   Text(
-                    patient.responsiblePsychologistName!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.75),
-                    ),
+                    pageTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: white,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
+                const SizedBox(height: 2),
+                if (patient != null &&
+                    isDemoPatient(patient.id))
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 4),
+                    child:
+                        Align(alignment: Alignment.centerLeft, child: DemoBadge()),
+                  ),
+                if (patient == null) ...[
+                  bar(150, 18, 0.3),
+                  const SizedBox(height: 6),
+                  bar(80, 12, 0.12),
+                ] else ...[
+                  Text(
+                    patient.fullName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      height: 1.1,
+                    ),
+                  ),
+                  Text(
+                    (patient.responsiblePsychologistName ?? '').trim().isEmpty
+                        ? (patient.isActive
+                            ? 'Paciente ativo'
+                            : 'Paciente inativo')
+                        : '${patient.isActive ? 'Paciente ativo' : 'Paciente inativo'}'
+                            ' · ${patient.responsiblePsychologistName!.trim()}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(color: white),
+                  ),
+                ],
               ],
             ),
           ),
@@ -280,75 +335,75 @@ class _CompactPatientHeader extends StatelessWidget {
   }
 }
 
-class _PatientHeaderSkeleton extends StatelessWidget {
-  const _PatientHeaderSkeleton({
+/// Trilha "Pacientes › nome › tela": os dois primeiros levam à lista e à
+/// ficha; o último é a tela atual. Só nomes que já existem no app.
+class _Trail extends StatelessWidget {
+  const _Trail({
+    required this.patientId,
+    required this.patientName,
     required this.pageTitle,
     required this.role,
-    required this.back,
+    required this.enabled,
   });
 
+  final String patientId;
+  final String? patientName;
   final String pageTitle;
   final ProfileRole role;
-  final Widget back;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
-    final topInset = MediaQuery.paddingOf(context).top;
     final theme = Theme.of(context);
-    Widget bar(double width, double height, double alpha) => Container(
-          height: height,
-          width: width,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: alpha),
-            borderRadius: BorderRadius.circular(6),
-          ),
-        );
+    final base = theme.textTheme.labelMedium?.copyWith(
+      color: Colors.white.withValues(alpha: 0.75),
+      fontWeight: FontWeight.w700,
+    );
 
-    return Container(
-      width: double.infinity,
-      color: AppHeaderTheme.of(context, role).start,
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.sm,
-        topInset + AppSpacing.xs,
-        AppSpacing.sm,
-        AppSpacing.md,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              back,
-              const SizedBox(width: AppSpacing.xs),
-              Text(
-                pageTitle,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.7),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            child: Row(
-              children: [
-                bar(48, 48, 0.12),
-                const SizedBox(width: AppSpacing.md),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    bar(150, 18, 0.3),
-                    const SizedBox(height: 8),
-                    bar(80, 14, 0.12)
-                  ],
-                ),
-              ],
-            ),
+    Widget link(String label, String route, Key key) {
+      if (!enabled) {
+        return Text(label, style: base, maxLines: 1);
+      }
+      return InkWell(
+        key: key,
+        onTap: () => context.go(route),
+        borderRadius: BorderRadius.circular(4),
+        child: Text(label,
+            style: base?.copyWith(decoration: TextDecoration.underline),
+            maxLines: 1),
+      );
+    }
+
+    final sep = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Icon(Icons.chevron_right,
+          size: 16, color: Colors.white.withValues(alpha: 0.6)),
+    );
+
+    return Row(
+      key: const Key('patient_header_trail'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        link('Pacientes', PatientRoutes.list(role),
+            const Key('trail_pacientes')),
+        if ((patientName ?? '').isNotEmpty) ...[
+          sep,
+          Flexible(
+            child: link(patientName!, PatientRoutes.detail(role, patientId),
+                const Key('trail_paciente')),
           ),
         ],
-      ),
+        sep,
+        Flexible(
+          child: Text(
+            pageTitle,
+            key: const Key('trail_tela'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: base?.copyWith(color: Colors.white),
+          ),
+        ),
+      ],
     );
   }
 }

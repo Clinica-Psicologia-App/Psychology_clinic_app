@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_breakpoints.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../daily_monitors/providers/daily_monitors_providers.dart';
 import '../../patients/presentation/widgets/patient_context_header.dart';
@@ -12,6 +13,7 @@ import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
+import '../../../shared/widgets/responsive_content.dart';
 import '../../../shared/widgets/status_chip.dart';
 import '../domain/genogram_family_patterns.dart';
 import '../../profile/domain/profile_role.dart';
@@ -218,72 +220,52 @@ class _GenogramContentState extends State<_GenogramContent> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final data = widget.data;
+  Widget _pageHeader(GenogramData data) {
     final sensitivePeople = data.people.where((p) => p.isSensitive).length;
     final sensitiveRelationships =
         data.relationships.where((r) => r.isSensitive).length;
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.xxl,
-      ),
-      children: [
-        AppPageHeader(
-          icon: Icons.family_restroom_outlined,
-          titleInHeader: true,
-          title: 'Genograma',
-          subtitle:
-              'Mapeie pessoas, relações e padrões familiares relevantes para a formulação clínica.',
-          metadata: [
-            StatusChip(
-              label: '${data.people.length} pessoa(s)',
-              tone: AppStatusTone.info,
-              icon: Icons.person_outline,
-            ),
-            StatusChip(
-              label: '${data.relationships.length} relação(ões)',
-              tone: AppStatusTone.info,
-              icon: Icons.link,
-            ),
-            if (sensitivePeople + sensitiveRelationships > 0)
-              StatusChip(
-                label:
-                    '${sensitivePeople + sensitiveRelationships} sensível(is)',
-                tone: AppStatusTone.error,
-                icon: Icons.lock_outline,
-              ),
-          ],
-          primaryAction: FilledButton.icon(
-            onPressed: () => _push(widget.personCreateRoute),
-            icon: const Icon(Icons.person_add_outlined),
-            label: const Text('Nova pessoa'),
-          ),
-          secondaryAction: OutlinedButton.icon(
-            onPressed: data.people.length < 2
-                ? null
-                : () => _push(widget.relationshipCreateRoute),
-            icon: const Icon(Icons.add_link),
-            label: Text(
-              data.people.length < 2 ? 'Relação indisponível' : 'Nova relação',
-            ),
-          ),
+    return AppPageHeader(
+      icon: Icons.family_restroom_outlined,
+      titleInHeader: true,
+      title: 'Genograma',
+      subtitle:
+          'Mapeie pessoas, relações e padrões familiares relevantes para a formulação clínica.',
+      metadata: [
+        StatusChip(
+          label: '${data.people.length} pessoa(s)',
+          tone: AppStatusTone.info,
+          icon: Icons.person_outline,
         ),
-        const SizedBox(height: AppSpacing.md),
-        const GenogramGraphicNotice(),
-        const SizedBox(height: AppSpacing.md),
-        GenogramSummaryCard(data: data),
-        const SizedBox(height: AppSpacing.sm),
-        const GenogramLegendCard(),
-        const SizedBox(height: AppSpacing.md),
-        if (widget.familyPatternsPatientId != null) ...[
-          FamilyPatternsCard(patientId: widget.familyPatternsPatientId!),
-          const SizedBox(height: AppSpacing.lg),
-        ],
+        StatusChip(
+          label: '${data.relationships.length} relação(ões)',
+          tone: AppStatusTone.info,
+          icon: Icons.link,
+        ),
+        if (sensitivePeople + sensitiveRelationships > 0)
+          StatusChip(
+            label: '${sensitivePeople + sensitiveRelationships} sensível(is)',
+            tone: AppStatusTone.error,
+            icon: Icons.lock_outline,
+          ),
+      ],
+      primaryAction: FilledButton.icon(
+        onPressed: () => _push(widget.personCreateRoute),
+        icon: const Icon(Icons.person_add_outlined),
+        label: const Text('Nova pessoa'),
+      ),
+      secondaryAction: OutlinedButton.icon(
+        onPressed: data.people.length < 2
+            ? null
+            : () => _push(widget.relationshipCreateRoute),
+        icon: const Icon(Icons.add_link),
+        label: Text(
+          data.people.length < 2 ? 'Relação indisponível' : 'Nova relação',
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _pessoas(GenogramData data) => [
         const AppSectionHeader(
           title: 'Pessoas',
           subtitle: 'Membros e figuras relevantes no mapa familiar.',
@@ -304,7 +286,9 @@ class _GenogramContentState extends State<_GenogramContent> {
                 ),
             ],
           ),
-        const SizedBox(height: AppSpacing.xl),
+      ];
+
+  List<Widget> _relacoes(GenogramData data) => [
         const AppSectionHeader(
           title: 'Relações',
           subtitle: 'Natureza das conexões entre pessoas do genograma.',
@@ -326,6 +310,134 @@ class _GenogramContentState extends State<_GenogramContent> {
                 ),
             ],
           ),
+      ];
+
+  /// >= 1024 px: esquerda (cabeçalho, aviso, Pessoas | Relações) e direita
+  /// (legenda e padrões). Só distribuição dos cartões; o conteúdo é o mesmo.
+  /// Com pouca largura útil (1024 px menos a barra lateral) a coluna da direita
+  /// vai para baixo, em vez de espremer o cabeçalho.
+  Widget _buildWide(BuildContext context) {
+    final data = widget.data;
+    final lateral = <Widget>[
+      const GenogramLegendCard(),
+      if (widget.familyPatternsPatientId != null) ...[
+        const SizedBox(height: AppSpacing.md),
+        FamilyPatternsCard(patientId: widget.familyPatternsPatientId!),
+      ],
+    ];
+
+    Widget listas() => LayoutBuilder(
+          builder: (context, box) => box.maxWidth >= 560
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: _pessoas(data),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.lg),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: _relacoes(data),
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ..._pessoas(data),
+                    const SizedBox(height: AppSpacing.xl),
+                    ..._relacoes(data),
+                  ],
+                ),
+        );
+
+    final principal = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _pageHeader(data),
+        const SizedBox(height: AppSpacing.md),
+        const GenogramGraphicNotice(),
+        const SizedBox(height: AppSpacing.lg),
+        listas(),
+      ],
+    );
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        AppSpacing.md,
+        AppSpacing.xl,
+        AppSpacing.xxl,
+      ),
+      children: [
+        ResponsiveContent(
+          maxWidth: 1360,
+          padding: EdgeInsets.zero,
+          child: LayoutBuilder(
+            builder: (context, box) => box.maxWidth >= 980
+                ? Row(
+                    key: const Key('genogram_wide_layout'),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: principal),
+                      const SizedBox(width: AppSpacing.lg),
+                      SizedBox(
+                        width: 380,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: lateral,
+                        ),
+                      ),
+                    ],
+                  )
+                : Column(
+                    key: const Key('genogram_wide_layout'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      principal,
+                      const SizedBox(height: AppSpacing.lg),
+                      ...lateral,
+                    ],
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (AppBreakpoints.isWide(context)) return _buildWide(context);
+    final data = widget.data;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.xxl,
+      ),
+      children: [
+        _pageHeader(data),
+        const SizedBox(height: AppSpacing.md),
+        const GenogramGraphicNotice(),
+        const SizedBox(height: AppSpacing.md),
+        GenogramSummaryCard(data: data),
+        const SizedBox(height: AppSpacing.sm),
+        const GenogramLegendCard(),
+        const SizedBox(height: AppSpacing.md),
+        if (widget.familyPatternsPatientId != null) ...[
+          FamilyPatternsCard(patientId: widget.familyPatternsPatientId!),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+        ..._pessoas(data),
+        const SizedBox(height: AppSpacing.xl),
+        ..._relacoes(data),
       ],
     );
   }

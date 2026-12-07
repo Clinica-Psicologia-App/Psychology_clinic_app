@@ -9,6 +9,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
 import '../../../shared/widgets/error_banner.dart';
+import '../../../shared/widgets/visibility_badge.dart';
 import '../../initial_assessment/domain/initial_assessment.dart';
 import '../../initial_assessment/domain/life_area.dart';
 import '../../initial_assessment/domain/life_area_assessment.dart';
@@ -370,6 +371,14 @@ class _Body extends StatelessWidget {
       MentalMapClinicalCore core, bool wide) {
     return [
         wide ? _docTitle(context) : _hero(context),
+        const SizedBox(height: 10),
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: VisibilityBadge(
+            Visibilidade.soEquipe,
+            key: Key('conceptualization_visibility_badge'),
+          ),
+        ),
         const SizedBox(height: 12),
         if (personalityIntegrations.isNotEmpty) ...[
           _PersonalityLink(

@@ -8,6 +8,8 @@ import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/status_chip.dart';
+import '../../../shared/widgets/visibility_badge.dart';
+import '../../patients/providers/patients_providers.dart';
 import '../../patients/presentation/widgets/patient_context_header.dart';
 import '../../profile/domain/profile_role.dart';
 import '../domain/category_result.dart';
@@ -143,6 +145,12 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
       ),
     );
     final activations = activationsAsync.valueOrNull ?? <SchemaActivation>[];
+    final resultsReleased = isStaff &&
+        ref
+                .watch(patientDetailProvider(widget.patientId))
+                .valueOrNull
+                ?.resultsReleasedAt !=
+            null;
 
     return MotionReveal(
       child: ListView(
@@ -185,6 +193,18 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
               ),
             ],
           ),
+          if (isStaff) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: VisibilityBadge(
+                key: const Key('detail_visibility_badge'),
+                resultsReleased
+                    ? Visibilidade.pacienteVe
+                    : Visibilidade.soEquipe,
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.lg),
           const _SectionTitle('Resposta'),
           ClayCard(

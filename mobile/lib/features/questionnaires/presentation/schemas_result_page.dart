@@ -6,12 +6,14 @@ import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
+import '../../../shared/widgets/visibility_badge.dart';
 import '../../clinical_dashboard/domain/clinical_dashboard_builder.dart';
 import '../../clinical_dashboard/domain/clinical_dashboard_data.dart';
 import '../../clinical_dashboard/domain/consolidated_schema_row.dart';
 import '../../clinical_dashboard/presentation/widgets/clinical_dashboard_widgets.dart';
 import '../../clinical_dashboard/providers/clinical_dashboard_providers.dart';
 import '../../patients/presentation/widgets/patient_context_header.dart';
+import '../../patients/providers/patients_providers.dart';
 import '../../profile/domain/profile_role.dart';
 import '../../results/presentation/result_routes.dart';
 import '../domain/questionnaire.dart';
@@ -88,6 +90,22 @@ class _SchemasResultPageState extends ConsumerState<SchemasResultPage> {
       List<Questionnaire> qs, StaffClinicalDashboardContext dashCtx) {
     final theme = Theme.of(context);
     void refresh() => ref.invalidate(staffClinicalDashboardProvider(dashCtx));
+    final resultsReleased = ref
+            .watch(patientDetailProvider(widget.patientId))
+            .valueOrNull
+            ?.resultsReleasedAt !=
+        null;
+    // Quem vê o resultado: a paciente só depois da liberação.
+    final badge = Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: VisibilityBadge(
+          key: const Key('schemas_visibility_badge'),
+          resultsReleased ? Visibilidade.pacienteVe : Visibilidade.soEquipe,
+        ),
+      ),
+    );
 
     // Questionários que já têm resposta com resultado.
     final withResult = <Questionnaire>[
@@ -236,10 +254,11 @@ class _SchemasResultPageState extends ConsumerState<SchemasResultPage> {
           MotionReveal(delay: staggerDelay(i), child: c);
 
       if (other != null) {
-        return ListView(padding: pad, children: [chips, gap, other]);
+        return ListView(padding: pad, children: [badge, chips, gap, other]);
       }
       if (rows.isEmpty) {
         return ListView(padding: pad, children: [
+          badge,
           chips,
           gap,
           const SchemaSectionCard(
@@ -258,6 +277,7 @@ class _SchemasResultPageState extends ConsumerState<SchemasResultPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  badge,
                   chips,
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -280,6 +300,7 @@ class _SchemasResultPageState extends ConsumerState<SchemasResultPage> {
         ]);
       }
       return ListView(padding: pad, children: [
+        badge,
         chips,
         reveal(0, legend),
         gap,

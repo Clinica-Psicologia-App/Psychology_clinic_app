@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
 import '../../../shared/widgets/status_chip.dart';
+import '../../../shared/widgets/visibility_badge.dart';
 import '../../clinical_dashboard/domain/clinical_dashboard_data.dart';
 import '../../clinical_dashboard/presentation/widgets/clinical_dashboard_widgets.dart';
 import '../../clinical_dashboard/providers/clinical_dashboard_providers.dart';
@@ -63,10 +64,9 @@ class PatientResultsPage extends ConsumerWidget {
           onRetry: refreshDashboard,
           emptyIcon: Icons.analytics_outlined,
           dataBuilder: (data) {
-            final patientName = ref
-                .watch(patientDetailProvider(patientId))
-                .valueOrNull
-                ?.fullName;
+            final patient = ref.watch(patientDetailProvider(patientId)).valueOrNull;
+            final patientName = patient?.fullName;
+            final resultsReleased = patient?.resultsReleasedAt != null;
             return RefreshIndicator(
               onRefresh: () async {
                 refreshDashboard();
@@ -84,6 +84,7 @@ class PatientResultsPage extends ConsumerWidget {
                 role: role,
                 patientId: patientId,
                 patientName: isPatient ? null : patientName,
+                resultsReleased: resultsReleased,
                 onActivationChanged: refreshDashboard,
               ),
             );
@@ -103,8 +104,11 @@ class _ConsolidatedResultsView extends StatelessWidget {
     required this.patientId,
     required this.onActivationChanged,
     this.patientName,
+    this.resultsReleased = false,
   });
 
+  /// Só a equipe vê o selo; diz se a paciente já vê o resultado.
+  final bool resultsReleased;
   final ClinicalDashboardData data;
   final ProfileRole role;
   final String patientId;
@@ -147,6 +151,18 @@ class _ConsolidatedResultsView extends StatelessWidget {
             ),
           ],
         ),
+        if (isStaff) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: VisibilityBadge(
+              key: const Key('results_visibility_badge'),
+              resultsReleased
+                  ? Visibilidade.pacienteVe
+                  : Visibilidade.soEquipe,
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpacing.lg),
         if (data.hasConsolidatedSchemas)
           ConsolidatedSchemaProfileCard(

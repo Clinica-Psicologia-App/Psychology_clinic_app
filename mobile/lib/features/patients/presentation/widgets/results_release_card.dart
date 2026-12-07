@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/widgets/error_banner.dart';
+import '../../../../shared/widgets/visibility_badge.dart';
 import '../../providers/patients_providers.dart';
 import 'package:terapia_esquema/shared/widgets/clay_card.dart';
 
@@ -111,6 +112,14 @@ class _ResultsReleaseCardState extends ConsumerState<ResultsReleaseCard> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: VisibilityBadge(
+                key: const Key('release_card_visibility_badge'),
+                released ? Visibilidade.pacienteVe : Visibilidade.soEquipe,
+              ),
             ),
             const SizedBox(height: 14),
             if (released)

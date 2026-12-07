@@ -6,6 +6,7 @@ import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/error_banner.dart';
+import '../../../shared/widgets/visibility_badge.dart';
 import '../../patients/presentation/widgets/patient_context_header.dart';
 import '../../profile/domain/profile_role.dart';
 import '../domain/clinical_hypothesis.dart';
@@ -204,6 +205,7 @@ class DevelopmentalSynthesisPage extends ConsumerWidget {
     return _Block(
       number: 3,
       title: 'Necessidades emocionais',
+      visibilidade: Visibilidade.soEquipe,
       subtitle: 'Indicadores das experiências (Tela 2) e dos vínculos (Tela 3).',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -349,11 +351,15 @@ class _Block extends StatelessWidget {
     required this.number,
     required this.title,
     this.subtitle,
+    this.visibilidade,
     required this.child,
   });
   final int number;
   final String title;
   final String? subtitle;
+
+  /// Quem vê este bloco (selo logo abaixo do título).
+  final Visibilidade? visibilidade;
   final Widget child;
 
   @override
@@ -396,6 +402,16 @@ class _Block extends StatelessWidget {
               ),
             ],
           ),
+          if (visibilidade != null) ...[
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(left: 32),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: VisibilityBadge(visibilidade!),
+              ),
+            ),
+          ],
           if (subtitle != null) ...[
             const SizedBox(height: 4),
             Padding(
@@ -571,6 +587,7 @@ class _HypothesesSection extends ConsumerWidget {
     return _Block(
       number: 8,
       title: 'Hipóteses para Conceitualização',
+      visibilidade: Visibilidade.soEquipe,
       subtitle:
           'Campos do terapeuta. O app organiza os dados, mas não preenche '
           'hipóteses clínicas.',

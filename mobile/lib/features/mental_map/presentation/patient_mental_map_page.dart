@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/errors/error_mapper.dart';
+import '../../../core/theme/app_breakpoints.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/mental_map_theme_preference.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -27,6 +28,7 @@ import 'widgets/glass/map_night.dart';
 import 'widgets/map_entry_state.dart';
 import 'widgets/mental_map_formulation_widgets.dart'
     show MentalMapFormulationTab;
+import 'widgets/mental_map_side_panel.dart';
 import 'widgets/mental_map_widgets.dart';
 import 'widgets/presentation_mode_shell.dart';
 
@@ -412,31 +414,56 @@ class _MentalMapBodyState extends ConsumerState<_MentalMapBody> {
   @override
   Widget build(BuildContext context) {
     final patientView = role == ProfileRole.patient;
-    return ColoredBox(
-      color: _baseColor(
-          context, ref, MapLook.resolve(context, patient: patientView)),
-      child: ListView(
-        padding: EdgeInsets.zero,
-        physics: const AlwaysScrollableScrollPhysics(),
-        children: [
-          MentalMapConstellationStage(
-            center: widget.center,
-            nodes: _buildHubNodes(context),
-            tree: widget.tree,
-            onAction: _openAction,
-            patientView: patientView,
-            title: widget.center.patientName,
-            badges: widget.badges,
-            layer: _layer,
-            onLayerChanged: (l) => setState(() => _layer = l),
-            topAction: _topAction(context),
-            themeAction: widget.themeAction,
-            presentWidget: widget.presentWidget,
-            notice: widget.notice,
-          ),
-        ],
-      ),
+    final base = _baseColor(
+        context, ref, MapLook.resolve(context, patient: patientView));
+    final stageWidget = MentalMapConstellationStage(
+      center: widget.center,
+      nodes: _buildHubNodes(context),
+      tree: widget.tree,
+      onAction: _openAction,
+      patientView: patientView,
+      title: widget.center.patientName,
+      badges: widget.badges,
+      layer: _layer,
+      onLayerChanged: (l) => setState(() => _layer = l),
+      topAction: _topAction(context),
+      themeAction: widget.themeAction,
+      presentWidget: widget.presentWidget,
+      notice: widget.notice,
     );
+    Widget stage([Widget? below]) => ColoredBox(
+          color: base,
+          child: ListView(
+            padding: EdgeInsets.zero,
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [stageWidget, if (below != null) below],
+          ),
+        );
+    // >= 1024 px, só a psicóloga: o painel "Visão integrada" ao lado do
+    // palco (ou, se a área for estreita, em faixa embaixo dele). Fora daqui
+    // (celular, paciente, modo apresentação) nada muda.
+    if (role == ProfileRole.psychologist && AppBreakpoints.isWide(context)) {
+      final palette = MapLook.resolve(context, patient: false);
+      return LayoutBuilder(builder: (context, box) {
+        final side = box.maxWidth >= 960;
+        final panel = MentalMapSidePanel(
+          palette: palette,
+          center: widget.center,
+          nodes: _buildHubNodes(context),
+          compact: !side,
+        );
+        if (!side) {
+          return KeyedSubtree(
+              key: const Key('mapa_wide_faixa'), child: stage(panel));
+        }
+        return Row(
+          key: const Key('mapa_wide_layout'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [Expanded(child: stage()), panel],
+        );
+      });
+    }
+    return stage();
   }
 
   /// Psicóloga: síntese clínica (com o aviso). Paciente: o mesmo aviso no "i".

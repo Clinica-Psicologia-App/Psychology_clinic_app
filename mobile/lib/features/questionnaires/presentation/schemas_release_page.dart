@@ -264,7 +264,10 @@ class _Count extends StatelessWidget {
       );
 }
 
-class _SwitchRow extends StatelessWidget {
+/// Linha com interruptor. Enquanto a confirmação está aberta ou a gravação
+/// acontece, o interruptor fica desligado para toque (com indicador): um toque
+/// repetido não abre outra confirmação nem faz outra chamada.
+class _SwitchRow extends StatefulWidget {
   const _SwitchRow({
     super.key,
     required this.title,
@@ -276,7 +279,24 @@ class _SwitchRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final bool value;
-  final VoidCallback onChanged;
+  final Future<void> Function() onChanged;
+
+  @override
+  State<_SwitchRow> createState() => _SwitchRowState();
+}
+
+class _SwitchRowState extends State<_SwitchRow> {
+  bool _busy = false;
+
+  Future<void> _go() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.onChanged();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -289,18 +309,31 @@ class _SwitchRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title,
+                Text(widget.title,
                     style: theme.textTheme.bodyMedium
                         ?.copyWith(fontWeight: FontWeight.w800, height: 1.3)),
-                Text(subtitle,
+                Text(widget.subtitle,
                     style: theme.textTheme.bodySmall
                         ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
               ],
             ),
           ),
           const SizedBox(width: 8),
+          if (_busy)
+            const Padding(
+              padding: EdgeInsets.only(right: 8),
+              child: SizedBox(
+                key: Key('release_busy'),
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
           // O interruptor só pede a mudança: quem muda é a confirmação.
-          Switch(value: value, onChanged: (_) => onChanged()),
+          Switch(
+            value: widget.value,
+            onChanged: _busy ? null : (_) => _go(),
+          ),
         ]),
       ),
     );

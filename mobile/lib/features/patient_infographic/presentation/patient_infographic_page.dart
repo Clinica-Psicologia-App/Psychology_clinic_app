@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
 
 import '../../../core/theme/app_branding_assets.dart';
+import '../../../core/theme/app_breakpoints.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_header/app_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
@@ -141,6 +142,107 @@ class _PatientInfographicPageState
     _fitApplied = true;
   }
 
+  double? _wideFitWidth;
+
+  /// >= 1024 px: encaixa o pôster na largura livre e o centraliza (refaz o
+  /// encaixe só quando a largura livre muda).
+  void _applyFitCentered(double availableWidth) {
+    if (availableWidth <= 0 || _wideFitWidth == availableWidth) return;
+    _wideFitWidth = availableWidth;
+    final contentWidth = _posterWidth + _posterPadding * 2;
+    final scale = (availableWidth / contentWidth).clamp(0.2, 1.0);
+    final dx = ((availableWidth - contentWidth * scale) / 2).clamp(0.0, 4000.0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _transform.value = Matrix4.diagonal3Values(scale, scale, 1)
+        ..setTranslationRaw(dx, 0, 0);
+    });
+  }
+
+  Widget _viewer(PatientInfographicData data) => InteractiveViewer(
+        transformationController: _transform,
+        constrained: false,
+        minScale: 0.2,
+        maxScale: 3,
+        boundaryMargin: const EdgeInsets.all(200),
+        child: Padding(
+          padding: const EdgeInsets.all(_posterPadding),
+          child: RepaintBoundary(
+            key: _posterKey,
+            child: PatientInfographicPoster(
+              data: data,
+              width: _posterWidth,
+            ),
+          ),
+        ),
+      );
+
+  /// >= 1024 px: pôster centrado na área de leitura e, ao lado, um painel de
+  /// 300 px com o aviso e as ações de exportar (largura natural).
+  Widget _wide(PatientInfographicData data, String notice) {
+    return Row(
+      key: const Key('infografico_wide_layout'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              _applyFitCentered(constraints.maxWidth);
+              return _viewer(data);
+            },
+          ),
+        ),
+        SizedBox(
+          width: 300,
+          child: SingleChildScrollView(
+            key: const Key('infografico_painel'),
+            padding: const EdgeInsets.fromLTRB(0, 12, 24, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                HomologationInfoBanner(
+                  icon: Icons.auto_awesome_outlined,
+                  title: 'Material de apoio',
+                  message: notice,
+                ),
+                const SizedBox(height: 16),
+                if (_busy)
+                  const Row(
+                    children: [
+                      SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      SizedBox(width: 12),
+                      Expanded(child: Text('Gerando…')),
+                    ],
+                  )
+                else
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => _export(asPdf: false),
+                        icon: const Icon(Icons.image_outlined),
+                        label: const Text('Imagem'),
+                      ),
+                      FilledButton.icon(
+                        onPressed: () => _export(asPdf: true),
+                        icon: const Icon(Icons.picture_as_pdf_outlined),
+                        label: const Text('PDF'),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(patientInfographicProvider(_ctx));
@@ -189,6 +291,13 @@ class _PatientInfographicPageState
               ),
             );
           }
+          final notice = data.isSparse
+              ? 'Poucos dados até aqui — preencha os módulos do caso '
+                  '(Conhecer, Avaliar e Intervir) para enriquecer. '
+                  'Revise antes de compartilhar.'
+              : 'Gerado a partir dos dados já registrados. Revise antes '
+                  'de compartilhar — é apoio à formulação, não diagnóstico.';
+          if (AppBreakpoints.isWide(context)) return _wide(data, notice);
           return Column(
             children: [
               Padding(
@@ -196,35 +305,14 @@ class _PatientInfographicPageState
                 child: HomologationInfoBanner(
                   icon: Icons.auto_awesome_outlined,
                   title: 'Material de apoio',
-                  message: data.isSparse
-                      ? 'Poucos dados até aqui — preencha os módulos do caso '
-                          '(Conhecer, Avaliar e Intervir) para enriquecer. '
-                          'Revise antes de compartilhar.'
-                      : 'Gerado a partir dos dados já registrados. Revise antes '
-                          'de compartilhar — é apoio à formulação, não diagnóstico.',
+                  message: notice,
                 ),
               ),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     _applyFitToWidth(constraints.maxWidth);
-                    return InteractiveViewer(
-                      transformationController: _transform,
-                      constrained: false,
-                      minScale: 0.2,
-                      maxScale: 3,
-                      boundaryMargin: const EdgeInsets.all(200),
-                      child: Padding(
-                        padding: const EdgeInsets.all(_posterPadding),
-                        child: RepaintBoundary(
-                          key: _posterKey,
-                          child: PatientInfographicPoster(
-                            data: data,
-                            width: _posterWidth,
-                          ),
-                        ),
-                      ),
-                    );
+                    return _viewer(data);
                   },
                 ),
               ),

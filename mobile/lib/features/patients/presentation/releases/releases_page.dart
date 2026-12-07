@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/theme/app_breakpoints.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -130,44 +131,102 @@ class _ReleasesPageState extends ConsumerState<ReleasesPage> {
             padding: const EdgeInsets.only(
                 top: AppSpacing.md, bottom: AppSpacing.xxxl),
             children: [
-              ResponsiveContent(
-                child: MotionStaggered(
+              if (AppBreakpoints.isWide(context))
+                _wide(summary, name)
+              else
+                ResponsiveContent(
+                  child: MotionStaggered(
+                    children: [
+                      _summaryCard(summary, name),
+                      ..._nothingYet(summary, name),
+                      for (final category in summary.categories)
+                        _categoryCard(category),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _summaryCard(ReleasesSummary summary, String name) => _Summary(
+        summary: summary,
+        name: name,
+        onPreview: () => showReleasePreview(
+          context,
+          patientId: widget.patientId,
+          name: name,
+        ),
+      );
+
+  // Com resultado liberado fora do plano, não se afirma que o paciente não
+  // vê nada.
+  List<Widget> _nothingYet(ReleasesSummary summary, String name) => [
+        if (summary.complete &&
+            summary.released == 0 &&
+            summary.of(ReleaseKind.results).revocable == null)
+          _NothingYet(name: name),
+      ];
+
+  Widget _categoryCard(ReleaseCategory category) => _CategoryCard(
+        key: ValueKey(category.kind),
+        category: category,
+        busy: _busy == category.kind,
+        onOpen: () => showReleaseItems(
+          context,
+          patientId: widget.patientId,
+          kind: category.kind,
+        ),
+        onToggle: (item) => _toggle(category.kind, item),
+        onFilms: () => context.push(
+          PatientLibraryRoutes.staffCatalog(
+            role: releasesRole,
+            patientId: widget.patientId,
+          ),
+        ),
+        onRetry: () => refreshReleases(ref, widget.patientId, category.kind),
+      );
+
+  /// >= 1024 px: o resumo fica à esquerda, sempre à vista, e os assuntos em
+  /// duas colunas à direita (mesmos cartões, mesmos botões).
+  Widget _wide(ReleasesSummary summary, String name) {
+    const gap = AppSpacing.md;
+    return Center(
+      child: ConstrainedBox(
+        key: const Key('liberacoes_wide_layout'),
+        constraints: const BoxConstraints(maxWidth: 1160),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 320,
+                key: const Key('liberacoes_resumo'),
+                child: _summaryCard(summary, name),
+              ),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _Summary(
-                      summary: summary,
-                      name: name,
-                      onPreview: () => showReleasePreview(
-                        context,
-                        patientId: widget.patientId,
-                        name: name,
-                      ),
+                    ..._nothingYet(summary, name),
+                    LayoutBuilder(
+                      builder: (context, c) {
+                        final w = (c.maxWidth - gap) / 2;
+                        return Wrap(
+                          key: const Key('liberacoes_grade'),
+                          spacing: gap,
+                          children: [
+                            for (final category in summary.categories)
+                              SizedBox(
+                                  width: w, child: _categoryCard(category)),
+                          ],
+                        );
+                      },
                     ),
-                    // Com resultado liberado fora do plano, não se afirma
-                    // que o paciente não vê nada.
-                    if (summary.complete &&
-                        summary.released == 0 &&
-                        summary.of(ReleaseKind.results).revocable == null)
-                      _NothingYet(name: name),
-                    for (final category in summary.categories)
-                      _CategoryCard(
-                        key: ValueKey(category.kind),
-                        category: category,
-                        busy: _busy == category.kind,
-                        onOpen: () => showReleaseItems(
-                          context,
-                          patientId: widget.patientId,
-                          kind: category.kind,
-                        ),
-                        onToggle: (item) => _toggle(category.kind, item),
-                        onFilms: () => context.push(
-                          PatientLibraryRoutes.staffCatalog(
-                            role: releasesRole,
-                            patientId: widget.patientId,
-                          ),
-                        ),
-                        onRetry: () => refreshReleases(
-                            ref, widget.patientId, category.kind),
-                      ),
                   ],
                 ),
               ),

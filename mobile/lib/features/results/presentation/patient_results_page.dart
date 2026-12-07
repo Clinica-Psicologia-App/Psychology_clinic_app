@@ -6,7 +6,9 @@ import 'package:go_router/go_router.dart';
 import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_breakpoints.dart';
 import '../../../shared/widgets/app_motion.dart';
+import '../../questionnaires/presentation/schemas_result_page.dart';
 import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
@@ -50,6 +52,21 @@ class PatientResultsPage extends ConsumerWidget {
       } else {
         ref.invalidate(staffClinicalDashboardProvider(dashboardCtx));
       }
+    }
+
+    // >= 1024 px, equipe: o mesmo layout do Resultado dos esquemas (decisão do
+    // Bruno), com a seção "Respostas por questionário" ao fim. A paciente
+    // nunca recebe a tela da equipe.
+    if (!isPatient && AppBreakpoints.isWide(context)) {
+      return SchemasResultPage(
+        role: role,
+        patientId: patientId,
+        pageTitle: 'Resultados dos questionários',
+        footer: _ResponsesByQuestionnaireSection(
+          role: role,
+          patientId: patientId,
+        ),
+      );
     }
 
     return AppCanopyScaffold(

@@ -29,10 +29,19 @@ class SchemasResultPage extends ConsumerStatefulWidget {
     required this.role,
     required this.patientId,
     this.initialQuestionnaireCode,
+    this.pageTitle = 'Resultado dos esquemas',
+    this.footer,
   });
 
   final ProfileRole role;
   final String patientId;
+
+  /// Título no cabeçalho (a tela de Resultados dos questionários reaproveita
+  /// este layout em telas largas).
+  final String pageTitle;
+
+  /// Conteúdo extra ao fim da lista (nulo = nada, como sempre).
+  final Widget? footer;
 
   /// Abre já no questionário (código); nulo = Todos juntos.
   final String? initialQuestionnaireCode;
@@ -71,7 +80,7 @@ class _SchemasResultPageState extends ConsumerState<SchemasResultPage> {
       body: AppHeaderScroll(
         header: PatientContextHeader(
           patientId: widget.patientId,
-          pageTitle: 'Resultado dos esquemas',
+          pageTitle: widget.pageTitle,
           role: widget.role,
         ),
         body: AsyncStateBody<ClinicalDashboardData>(
@@ -89,6 +98,7 @@ class _SchemasResultPageState extends ConsumerState<SchemasResultPage> {
   Widget _body(BuildContext context, ClinicalDashboardData data,
       List<Questionnaire> qs, StaffClinicalDashboardContext dashCtx) {
     final theme = Theme.of(context);
+    final footer = widget.footer;
     void refresh() => ref.invalidate(staffClinicalDashboardProvider(dashCtx));
     final resultsReleased = ref
             .watch(patientDetailProvider(widget.patientId))
@@ -254,7 +264,13 @@ class _SchemasResultPageState extends ConsumerState<SchemasResultPage> {
           MotionReveal(delay: staggerDelay(i), child: c);
 
       if (other != null) {
-        return ListView(padding: pad, children: [badge, chips, gap, other]);
+        return ListView(padding: pad, children: [
+          badge,
+          chips,
+          gap,
+          other,
+          if (footer != null) ...[gap, footer],
+        ]);
       }
       if (rows.isEmpty) {
         return ListView(padding: pad, children: [
@@ -267,6 +283,7 @@ class _SchemasResultPageState extends ConsumerState<SchemasResultPage> {
             subtitle: 'Quando a paciente responder, os esquemas aparecem aqui.',
             children: [],
           ),
+          if (footer != null) ...[gap, footer],
         ]);
       }
       if (wide) {
@@ -293,6 +310,7 @@ class _SchemasResultPageState extends ConsumerState<SchemasResultPage> {
                       Expanded(child: reveal(2, allCard)),
                     ],
                   ),
+                  if (footer != null) ...[gap, footer],
                 ],
               ),
             ),
@@ -317,6 +335,7 @@ class _SchemasResultPageState extends ConsumerState<SchemasResultPage> {
             style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(48)),
           ),
+        if (footer != null) ...[gap, footer],
       ]);
     });
   }

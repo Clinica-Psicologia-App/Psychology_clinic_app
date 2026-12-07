@@ -7,11 +7,13 @@ import '../../../shared/widgets/app_header/app_header_scroll.dart';
 import '../../../shared/widgets/app_motion.dart';
 import '../../../shared/widgets/app_page_header.dart';
 import '../../../shared/widgets/app_scaffold.dart';
+import '../../patients/providers/patients_providers.dart';
 import '../../profile/domain/profile_role.dart';
 import '../domain/genogram_relationship_type.dart';
 import '../providers/genogram_providers.dart';
 import 'genogram_routes.dart';
 import '../../../shared/widgets/brand_loading.dart';
+import '../../../shared/widgets/visibility_badge.dart';
 
 class GenogramRelationshipDetailPage extends ConsumerStatefulWidget {
   const GenogramRelationshipDetailPage({
@@ -86,6 +88,16 @@ class _GenogramRelationshipDetailPageState
   Widget build(BuildContext context) {
     final relAsync =
         ref.watch(genogramRelationshipDetailProvider(widget.relationshipId));
+
+    // Perfil da paciente (autoria = created_by). Lido com watch: se chegar
+    // depois da relação, o selo aparece.
+    final patientProfileId =
+        widget.role == ProfileRole.patient || widget.patientId == null
+            ? null
+            : ref
+                .watch(patientDetailProvider(widget.patientId!))
+                .valueOrNull
+                ?.profileId;
 
     final genogramAsync = widget.role == ProfileRole.patient
         ? ref.watch(myGenogramProvider)
@@ -169,6 +181,17 @@ class _GenogramRelationshipDetailPageState
                                     'As informações foram ocultadas na visualização principal.',
                                 icon: Icons.lock_outline,
                                 tone: AppInfoCardTone.error,
+                              ),
+                            ),
+                          if (patientProfileId != null &&
+                              relationship.createdBy == patientProfileId)
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: AppSpacing.md),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: VisibilityBadge(
+                                  Visibilidade.escritoPelaPaciente,
+                                ),
                               ),
                             ),
                           AppInfoCard(

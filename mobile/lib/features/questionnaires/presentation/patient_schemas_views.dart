@@ -115,27 +115,38 @@ class PatientQuestionnairesBody extends StatelessWidget {
         return ListView(padding: pad, children: [
           Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1200),
+              constraints: const BoxConstraints(maxWidth: 1000),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (header != null) ...[header!, gap],
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(children: [
-                          reveal(0, toAnswer),
-                          if (answered != null) ...[gap, reveal(1, answered)],
-                        ]),
-                      ),
-                      if (result != null) ...[
+                  if (result != null)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(children: [
+                            reveal(0, toAnswer),
+                            if (answered != null) ...[gap, reveal(1, answered)],
+                          ]),
+                        ),
                         const SizedBox(width: 16),
                         Expanded(child: reveal(2, result)),
-                      ] else
-                        const Expanded(child: SizedBox.shrink()),
-                    ],
-                  ),
+                      ],
+                    )
+                  else
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: reveal(1, toAnswer)),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: answered != null
+                              ? reveal(2, answered)
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ),
                 ],
               ),
             ),

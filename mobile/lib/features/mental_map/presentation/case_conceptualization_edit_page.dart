@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../../shared/widgets/visibility_badge.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/theme/app_breakpoints.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/error_banner.dart';
@@ -340,6 +342,7 @@ class _EditState extends ConsumerState<_EditForm> {
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_trackScroll);
     final focus = widget.focus;
     if (focus != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -484,6 +487,8 @@ class _EditState extends ConsumerState<_EditForm> {
 
   @override
   void dispose() {
+    _scroll.dispose();
+    _current.dispose();
     for (final n in _needs) {
       n.dispose();
     }
@@ -648,19 +653,61 @@ class _EditState extends ConsumerState<_EditForm> {
   /// Chave de cada cartão (pelo número do item no título), para rolar até ele.
   final _sectionKeys = <String, GlobalKey>{};
 
+  /// Título de cada cartão (na ordem do documento), para o índice lateral.
+  final _sectionTitles = <String, String>{};
+
+  final _scroll = ScrollController();
+
+  /// Seção em que a leitura está (índice lateral, >= 1024 px).
+  final _current = ValueNotifier<String?>(null);
+
+  void _trackScroll() {
+    String? found;
+    for (final id in _sectionTitles.keys) {
+      final ro = _sectionKeys[id]?.currentContext?.findRenderObject();
+      if (ro == null || !ro.attached) continue;
+      final viewport = RenderAbstractViewport.maybeOf(ro);
+      if (viewport == null) continue;
+      final top = viewport.getOffsetToReveal(ro, 0).offset;
+      if (top <= _scroll.offset + 80) found = id;
+    }
+    if (_scroll.hasClients &&
+        _scroll.offset >= _scroll.position.maxScrollExtent - 4 &&
+        _sectionTitles.isNotEmpty) {
+      found = _sectionTitles.keys.last;
+    }
+    found ??= _sectionTitles.keys.isEmpty ? null : _sectionTitles.keys.first;
+    if (found != _current.value) _current.value = found;
+  }
+
+  void _goTo(String id) {
+    final ctx = _sectionKeys[id]?.currentContext;
+    if (ctx == null || !ctx.mounted) return;
+    Scrollable.ensureVisible(ctx,
+        duration: const Duration(milliseconds: 300), alignment: 0.02);
+  }
+
+  Widget _saveButton({Key? key}) => FilledButton.icon(
+        key: key,
+        onPressed: _saving ? null : _save,
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.navy,
+          minimumSize: const Size.fromHeight(50),
+        ),
+        icon: _saving
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: Colors.white),
+              )
+            : const Icon(Icons.check),
+        label: Text(_saving ? 'Salvando...' : 'Salvar conceitualização'),
+      );
+
   @override
   Widget build(BuildContext context) {
-    return AppScaffold(
-      title: 'Editar conceitualização',
-      accent: AppColors.navy,
-      body: Stack(
-        children: [
-          ListView(
-            // Com item em foco, monta tudo para o cartão existir ao rolar.
-            // ignore: deprecated_member_use
-            cacheExtent: widget.focus == null ? null : 100000,
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 96),
-            children: [
+    final children = <Widget>[
               const Padding(
                 padding: EdgeInsets.only(bottom: 10, left: 2),
                 child: Align(
@@ -1001,27 +1048,114 @@ class _EditState extends ConsumerState<_EditForm> {
                   _field(_comments, 'Comentários'),
                 ],
               ),
-            ],
+    ];
+    if (AppBreakpoints.isWide(context)) return _wide(children);
+    return AppScaffold(
+      title: 'Editar conceitualização',
+      accent: AppColors.navy,
+      body: Stack(
+        children: [
+          ListView(
+            // Com item em foco, monta tudo para o cartão existir ao rolar.
+            // ignore: deprecated_member_use
+            cacheExtent: widget.focus == null ? null : 100000,
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 96),
+            children: children,
           ),
           Positioned(
             left: 14,
             right: 14,
             bottom: 14,
-            child: FilledButton.icon(
-              onPressed: _saving ? null : _save,
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.navy,
-                minimumSize: const Size.fromHeight(50),
+            child: _saveButton(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// >= 1024 px: índice das seções à esquerda (mostra onde você está e leva a
+  /// cada uma), formulário no centro e "Salvar" numa barra fixa embaixo, que
+  /// não cobre o texto. Mesmo caminho de salvar do celular.
+  Widget _wide(List<Widget> children) {
+    final theme = Theme.of(context);
+    return AppScaffold(
+      title: 'Editar conceitualização',
+      accent: AppColors.navy,
+      body: Row(
+        key: const Key('conceituacao_edicao_wide'),
+        children: [
+          SizedBox(
+            width: 264,
+            child: ValueListenableBuilder<String?>(
+              valueListenable: _current,
+              builder: (context, atual, _) => ListView(
+                key: const Key('conceituacao_indice'),
+                // ignore: deprecated_member_use
+                cacheExtent: 100000,
+                padding: const EdgeInsets.fromLTRB(16, 16, 8, 16),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                    child: Text('Seções',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: theme.colorScheme.onSurfaceVariant)),
+                  ),
+                  for (final e in _sectionTitles.entries)
+                    _IndexItem(
+                      key: Key('indice_${e.key}'),
+                      label: e.value,
+                      selected: e.key == atual,
+                      onTap: () => _goTo(e.key),
+                    ),
+                ],
               ),
-              icon: _saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Icon(Icons.check),
-              label: Text(_saving ? 'Salvando...' : 'Salvar conceitualização'),
+            ),
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(
+            child: Column(
+              children: [
+                Expanded(
+                  child: NotificationListener<ScrollMetricsNotification>(
+                    onNotification: (_) {
+                      WidgetsBinding.instance
+                          .addPostFrameCallback((_) => _trackScroll());
+                      return false;
+                    },
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 880),
+                        child: ListView(
+                          key: const Key('conceituacao_formulario'),
+                          controller: _scroll,
+                          // Monta tudo: o índice rola até qualquer cartão.
+                          // ignore: deprecated_member_use
+                          cacheExtent: 100000,
+                          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                          children: children,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Material(
+                  key: const Key('conceituacao_barra_salvar'),
+                  color: theme.colorScheme.surface,
+                  elevation: 6,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 24, vertical: 12),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: SizedBox(
+                        width: 320,
+                        child: _saveButton(key: const Key('edit_save_wide')),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -1036,9 +1170,10 @@ class _EditState extends ConsumerState<_EditForm> {
     required List<Widget> children,
   }) {
     final theme = Theme.of(context);
+    final id = title.split(' · ').first;
+    _sectionTitles[id] = title;
     return Container(
-      key: _sectionKeys.putIfAbsent(
-          title.split(' · ').first, () => GlobalKey()),
+      key: _sectionKeys.putIfAbsent(id, () => GlobalKey()),
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
       decoration: BoxDecoration(
@@ -1440,4 +1575,55 @@ String? personalitySummaryForConceptualization(
         '${parts.join('; ')}.';
   }
   return null;
+}
+
+/// Um item do índice lateral (>= 1024 px).
+class _IndexItem extends StatelessWidget {
+  const _IndexItem({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 1),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.navy.withValues(alpha: 0.10) : null,
+            borderRadius: BorderRadius.circular(10),
+            border: Border(
+              left: BorderSide(
+                  width: 3,
+                  color: selected ? AppColors.navy : Colors.transparent),
+            ),
+          ),
+          child: Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+              color: selected
+                  ? AppColors.navy
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

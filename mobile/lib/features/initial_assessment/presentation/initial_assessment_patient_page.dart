@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../shared/widgets/app_header/app_header_scroll.dart';
+import '../../../core/theme/app_breakpoints.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/widgets/app_scaffold.dart';
 import '../../../shared/widgets/async_state_body.dart';
@@ -426,14 +427,7 @@ class _InitialAssessmentPatientPageState
               onRetry: () => ref.invalidate(initialAssessmentProvider(_ctx)),
               dataBuilder: (data) {
                 _initFromData(data);
-                return Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      child: _stepsIndicator(context),
-                    ),
-                    Expanded(
-                      child: Stack(
+                final stack = Stack(
                         children: [
                           // Enquanto grava, o formulário inteiro fica travado (toque e foco).
                           ExcludeFocus(
@@ -694,14 +688,104 @@ class _InitialAssessmentPatientPageState
                             ),
                           ),
                         ],
+                      );
+                // >= 1024 px: etapas em lista à esquerda, formulário numa
+                // coluna centrada (o botão acompanha a largura dela).
+                if (AppBreakpoints.isWide(context)) {
+                  return Center(
+                    child: ConstrainedBox(
+                      key: const Key('conhecendo_wide_layout'),
+                      constraints: const BoxConstraints(maxWidth: 1004),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 220,
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 24),
+                              child: _stepsList(context),
+                            ),
+                          ),
+                          const SizedBox(width: 24),
+                          Expanded(child: stack),
+                        ],
                       ),
                     ),
+                  );
+                }
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: _stepsIndicator(context),
+                    ),
+                    Expanded(child: stack),
                   ],
                 );
               },
             ),
           ),
         ));
+  }
+
+  /// >= 1024 px: as 3 partes em lista vertical, a atual em destaque (mesmas
+  /// etapas e textos do indicador do celular).
+  Widget _stepsList(BuildContext context) {
+    final theme = Theme.of(context);
+    const labels = ['Sobre você', 'O que houve', 'Sua vida'];
+    return ValueListenableBuilder<int>(
+      valueListenable: _step,
+      builder: (context, current, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < labels.length; i++)
+            Container(
+              key: Key('step_item_$i'),
+              margin: const EdgeInsets.only(bottom: 8),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: i == current
+                    ? theme.colorScheme.surface
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 14,
+                    backgroundColor: i <= current
+                        ? AppColors.turquoise
+                        : theme.colorScheme.outline.withValues(alpha: 0.25),
+                    child: Text(
+                      '${i + 1}',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: i <= current
+                            ? Colors.white
+                            : theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      labels[i],
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight:
+                            i == current ? FontWeight.w800 : FontWeight.w600,
+                        color: i == current
+                            ? theme.colorScheme.onSurface
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   /// Indicador das 3 partes da tela: atual em destaque, concluídas em

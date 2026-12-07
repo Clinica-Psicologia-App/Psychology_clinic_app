@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/app_breakpoints.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/widgets/app_motion.dart';
 import '../../../../shared/widgets/async_state_body.dart';
@@ -59,41 +60,125 @@ class DesktopPsychologistCatalog extends StatelessWidget {
                   'Não conseguimos carregar os questionários. Tente novamente.',
               onRetry: onRefresh,
             )
-          : Padding(
-              padding: EdgeInsets.fromLTRB(
-                  m.pad, big ? 24 : 18, m.pad, big ? 32 : 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!loading && list != null && list.isNotEmpty) ...[
-                    MotionReveal(
-                      delay: staggerDelay(0),
-                      child: _Release(onTap: onRelease),
-                    ),
-                    const SizedBox(height: 18),
-                  ],
-                  DesktopTableHeading(
-                    title: 'Catálogo disponível',
-                    subtitle:
-                        'A disponibilidade para o paciente segue esta lista e a relação clínica com você.',
-                    counts: [
-                      if (!loading && list != null)
-                        (list.length, 'Instrumentos'),
+          : AppBreakpoints.isWide(context)
+              ? _wide(context, m, big, list)
+              : Padding(
+                  padding: EdgeInsets.fromLTRB(
+                      m.pad, big ? 24 : 18, m.pad, big ? 32 : 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!loading && list != null && list.isNotEmpty) ...[
+                        MotionReveal(
+                          delay: staggerDelay(0),
+                          child: _Release(onTap: onRelease),
+                        ),
+                        const SizedBox(height: 18),
+                      ],
+                      DesktopTableHeading(
+                        title: 'Catálogo disponível',
+                        subtitle:
+                            'A disponibilidade para o paciente segue esta lista e a relação clínica com você.',
+                        counts: [
+                          if (!loading && list != null)
+                            (list.length, 'Instrumentos'),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Expanded(
+                        child: MotionReveal(
+                          delay: staggerDelay(1),
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            child: _table(context),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  Expanded(
-                    child: MotionReveal(
-                      delay: staggerDelay(1),
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        child: _table(context),
+                ),
+    );
+  }
+
+  /// >= 1024 px: o catálogo numa coluna de largura limitada e, ao lado, o
+  /// painel com "Liberar para paciente" como botão principal.
+  Widget _wide(
+    BuildContext context,
+    DesktopAdminMetrics m,
+    bool big,
+    List<Questionnaire>? list,
+  ) {
+    final showRelease = !loading && list != null && list.isNotEmpty;
+    final catalog = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DesktopTableHeading(
+          title: 'Catálogo disponível',
+          subtitle:
+              'A disponibilidade para o paciente segue esta lista e a relação clínica com você.',
+          counts: [
+            if (!loading && list != null) (list.length, 'Instrumentos'),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child: MotionReveal(
+            delay: staggerDelay(1),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: _table(context),
+            ),
+          ),
+        ),
+      ],
+    );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(m.pad, big ? 24 : 18, m.pad, big ? 32 : 24),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          key: const Key('questionarios_wide_layout'),
+          constraints: const BoxConstraints(maxWidth: 1180),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // Área estreita (1024 com menu): o painel vai para cima, em
+              // faixa, e o catálogo ocupa a largura toda.
+              if (box.maxWidth < 940) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (showRelease) ...[
+                      MotionReveal(
+                        delay: staggerDelay(0),
+                        child:
+                            _ReleasePanel(onTap: onRelease, horizontal: true),
+                      ),
+                      const SizedBox(height: 18),
+                    ],
+                    Expanded(child: catalog),
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: catalog),
+                  if (showRelease) ...[
+                    const SizedBox(width: 24),
+                    SizedBox(
+                      width: 320,
+                      child: MotionReveal(
+                        delay: staggerDelay(0),
+                        child: _ReleasePanel(onTap: onRelease),
                       ),
                     ),
-                  ),
+                  ],
                 ],
-              ),
-            ),
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 
@@ -239,6 +324,80 @@ class _ReleaseState extends State<_Release> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Painel do atalho (>= 1024 px): o botão principal da tela.
+class _ReleasePanel extends StatelessWidget {
+  const _ReleasePanel({required this.onTap, this.horizontal = false});
+
+  final VoidCallback onTap;
+
+  /// Em faixa (área estreita): ícone, texto e botão numa linha.
+  final bool horizontal;
+
+  static const _accent = Color(0xFF7B5CF6);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = DesktopAdminTokens.of(context);
+    final button = FilledButton.icon(
+      onPressed: onTap,
+      icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+      label: const Text('Liberar para paciente'),
+      style: FilledButton.styleFrom(
+        backgroundColor: _accent,
+        foregroundColor: Colors.white,
+        minimumSize: horizontal ? const Size(0, 48) : const Size.fromHeight(48),
+      ),
+    );
+    return Container(
+      key: const Key('questionarios_painel_liberar'),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            t.dark ? const Color(0xFF2F2A55) : const Color(0xFFF0EDFE),
+            t.rz,
+          ],
+        ),
+        border: Border.all(
+            color: t.dark ? const Color(0xFF4B3F8F) : const Color(0xFFC7BDFB)),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: horizontal
+          ? Row(
+              children: [
+                const DaIconBox(Icons.fact_check_outlined,
+                    color: _accent, size: 44, radius: 12),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text('Escolha um paciente e libere os questionários.',
+                      style: daText(context, t, size: 14, color: t.tx2)),
+                ),
+                const SizedBox(width: 14),
+                button,
+              ],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: DaIconBox(Icons.fact_check_outlined,
+                      color: _accent, size: 44, radius: 12),
+                ),
+                const SizedBox(height: 14),
+                Text('Escolha um paciente e libere os questionários.',
+                    style: daText(context, t, size: 14, color: t.tx2)),
+                const SizedBox(height: 16),
+                button,
+              ],
+            ),
     );
   }
 }

@@ -96,7 +96,10 @@ class PatientContextHeader extends ConsumerWidget implements AppHeaderSource {
     final situation = patientSituation(patient,
         pendingInviteEmails: pendingInviteEmails);
     final psychologist = patient.responsiblePsychologistName?.trim() ?? '';
-    const size = AppHeaderPerson.avatarSize;
+    // Avatar em círculo, como o anel em volta (o anel continua de
+    // avatarSize + 14 = 68): 4 px menor que avatarSize deixa a mesma folga
+    // de ~3,4 px até a borda interna do anel em toda a volta.
+    const size = AppHeaderPerson.avatarSize - 4;
     return AppHeaderPerson(
       name: patient.fullName,
       avatar: UserAvatar.parts(
@@ -107,7 +110,6 @@ class PatientContextHeader extends ConsumerWidget implements AppHeaderSource {
         photoUrl: patient.photoUrl,
         avatarConfig: patient.avatarConfig,
         size: size,
-        borderRadius: BorderRadius.circular(size * 0.32),
       ),
       progress: completion?.fraction,
       badge: completion == null ? null : '${completion.percent}',

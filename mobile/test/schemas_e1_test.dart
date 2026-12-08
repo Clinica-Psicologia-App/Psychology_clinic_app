@@ -282,9 +282,9 @@ void main() {
       await _pump(t, _entry);
       // Concluído (q1), em andamento (q2), enviado (q3), não enviado (q4).
       expect(find.byKey(const Key('schemas_result_YSQ_S3')), findsOneWidget);
-      expect(_t('Ver resultado deste questionário'), findsOneWidget);
+      expect(_t('Ver resultado'), findsOneWidget);
       expect(find.byKey(const Key('schemas_continue_YAMI')), findsOneWidget);
-      expect(_t('Continuar com a paciente agora'), findsOneWidget);
+      expect(_t('Continuar junto agora'), findsOneWidget);
       expect(find.byKey(const Key('schemas_now_YPI')), findsOneWidget);
       expect(find.byKey(const Key('schemas_unsend_YPI')), findsOneWidget);
       expect(find.byKey(const Key('schemas_send_YPI')), findsNothing);
@@ -292,9 +292,9 @@ void main() {
       expect(find.byKey(const Key('schemas_now_YRAI')), findsOneWidget);
       expect(_t('Aplicar / Preencher'), findsNothing);
       for (final s in [
-        'Concluído',
-        'Em andamento',
-        'Enviado',
+        'Concluído em sábado, 28 de novembro de 2026',
+        'Em andamento. Começado e ainda não terminado; não está enviado à paciente.',
+        'Enviado à paciente',
         'Ainda não enviado'
       ]) {
         expect(_t(s), findsOneWidget, reason: s);

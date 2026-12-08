@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/theme/app_breakpoints.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/app_motion.dart';
@@ -100,22 +101,32 @@ class SchemasEntryView extends ConsumerWidget {
           title: 'Questionários',
           subtitle: 'O que a paciente respondeu e o que falta.',
           children: [
-            for (final q in items)
-              _QuestionnaireRow(
-                role: role,
-                patientId: patientId,
-                questionnaire: q,
-                status: statusMap[q.id],
-                released: released.contains(q.id),
-                completedAt: data?.history
-                    .where((h) =>
-                        h.questionnaireCode.trim().toUpperCase() ==
-                            q.code.trim().toUpperCase() &&
-                        h.completedAt != null)
-                    .map((h) => h.completedAt!)
-                    .fold<DateTime?>(
-                        null, (a, b) => a == null || b.isAfter(a) ? b : a),
-              ),
+            for (final g in _QuestionnaireGroupKind.values)
+              if (items.any((q) =>
+                  _groupOf(statusMap[q.id], released.contains(q.id)) == g))
+                _QuestionnaireGroup(
+                  kind: g,
+                  rows: [
+                    for (final q in items)
+                      if (_groupOf(statusMap[q.id], released.contains(q.id)) ==
+                          g)
+                        _QuestionnaireRow(
+                          role: role,
+                          patientId: patientId,
+                          questionnaire: q,
+                          status: statusMap[q.id],
+                          released: released.contains(q.id),
+                          completedAt: data?.history
+                              .where((h) =>
+                                  h.questionnaireCode.trim().toUpperCase() ==
+                                      q.code.trim().toUpperCase() &&
+                                  h.completedAt != null)
+                              .map((h) => h.completedAt!)
+                              .fold<DateTime?>(null,
+                                  (a, b) => a == null || b.isAfter(a) ? b : a),
+                        ),
+                  ],
+                ),
           ],
         );
 
@@ -419,27 +430,37 @@ class _QuestionnaireRow extends StatelessWidget {
     final theme = Theme.of(context);
     final done = status == QuestionnairePatientStatus.completed;
     final draft = status == QuestionnairePatientStatus.draft;
+    final wide = AppBreakpoints.isWide(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    const orange = Color(0xFF9A5B00);
 
-    final (chipText, chipColor, chipBg) = done
+    // Linha de estado (ícone + frase); "Enviado em <data>" fica para quando
+    // a data do envio estiver disponível.
+    final (statusIcon, statusColor, statusText) = done
         ? (
-            'Concluído',
-            AppColors.onSuccessContainer,
-            AppColors.successContainer
+            Icons.check_circle_outline_rounded,
+            AppColors.success,
+            completedAt == null
+                ? 'Concluído'
+                : 'Concluído em ${MaterialLocalizations.of(context).formatFullDate(completedAt!.toLocal())}'
           )
         : draft
-            ? ('Em andamento', const Color(0xFF9A5B00), const Color(0xFFFDF0CC))
+            ? (
+                Icons.edit_outlined,
+                orange,
+                // Sem envio ativo (revogado ou começado na sessão): não
+                // promete que a paciente responde pelo app.
+                released
+                    ? 'Em andamento. A paciente começou e ainda não terminou.'
+                    : 'Em andamento. Começado e ainda não terminado; não está enviado à paciente.'
+              )
             : released
-                ? (
-                    'Enviado',
-                    theme.colorScheme.primary,
-                    theme.colorScheme.primary.withValues(alpha: 0.12)
-                  )
-                : (
-                    'Ainda não enviado',
-                    theme.colorScheme.onSurfaceVariant,
-                    theme.colorScheme.surfaceContainerHighest
-                  );
+                ? (Icons.send_outlined, orange, 'Enviado à paciente')
+                : (Icons.mail_outline_rounded, muted, 'Ainda não enviado');
 
+    final size = Size(wide ? 0 : double.infinity, 48);
+    final primary = FilledButton.styleFrom(minimumSize: size);
+    final secondary = OutlinedButton.styleFrom(minimumSize: size);
     final buttons = <Widget>[
       if (done)
         OutlinedButton.icon(
@@ -449,89 +470,206 @@ class _QuestionnaireRow extends StatelessWidget {
             extra: questionnaire.code,
           ),
           icon: const Icon(Icons.insights_rounded, size: 18),
-          label: const Text('Ver resultado deste questionário'),
-          style:
-              OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          label: const Text('Ver resultado'),
+          style: secondary,
         )
       else if (draft)
-        OutlinedButton.icon(
+        FilledButton.icon(
           key: Key('schemas_continue_${questionnaire.code}'),
           onPressed: () => _answerNow(context),
           icon: const Icon(Icons.groups_2_outlined, size: 18),
-          label: const Text('Continuar com a paciente agora'),
-          style:
-              OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          label: const Text('Continuar junto agora'),
+          style: primary,
         )
-      else ...[
-        if (!released)
-          FilledButton.icon(
-            key: Key('schemas_send_${questionnaire.code}'),
-            onPressed: () => _toggleSend(context),
-            icon: const Icon(Icons.send_outlined, size: 18),
-            label: const Text('Enviar para a paciente responder'),
-            style:
-                FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+      else if (released) ...[
+        FilledButton.icon(
+          key: Key('schemas_now_${questionnaire.code}'),
+          onPressed: () => _answerNow(context),
+          icon: const Icon(Icons.groups_2_outlined, size: 18),
+          label: const Text('Responder junto agora'),
+          style: primary,
+        ),
+        TextButton(
+          key: Key('schemas_unsend_${questionnaire.code}'),
+          onPressed: () => _toggleSend(context),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            foregroundColor: muted,
+            textStyle: theme.textTheme.bodyMedium?.copyWith(
+                decoration: TextDecoration.underline,
+                fontWeight: FontWeight.w500),
           ),
+          child: const Text('Cancelar envio'),
+        ),
+      ] else ...[
+        FilledButton.icon(
+          key: Key('schemas_send_${questionnaire.code}'),
+          onPressed: () => _toggleSend(context),
+          icon: const Icon(Icons.send_outlined, size: 18),
+          label: const Text('Enviar à paciente'),
+          style: primary,
+        ),
         OutlinedButton.icon(
           key: Key('schemas_now_${questionnaire.code}'),
           onPressed: () => _answerNow(context),
           icon: const Icon(Icons.groups_2_outlined, size: 18),
-          label: const Text('Responder com a paciente agora'),
-          style:
-              OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          label: const Text('Responder junto agora'),
+          style: secondary,
         ),
-        if (released)
-          TextButton(
-            key: Key('schemas_unsend_${questionnaire.code}'),
-            onPressed: () => _toggleSend(context),
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            child: const Text('Cancelar o envio'),
-          ),
       ],
     ];
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 6, bottom: 10),
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(questionnaire.name,
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(fontWeight: FontWeight.w800, height: 1.3)),
+        const SizedBox(height: 4),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(statusIcon, size: 15, color: statusColor),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(statusText,
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: muted, height: 1.35)),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final actions = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, b) in buttons.indexed) ...[
+          if (i > 0) const SizedBox(height: 6),
+          b,
+        ],
+      ],
+    );
+
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: wide
+          // Largo: botões ao lado do nome.
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: info),
+                const SizedBox(width: 12),
+                SizedBox(width: 210, child: actions),
+              ],
+            )
+          // Celular: botões embaixo do nome, em largura total.
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [info, const SizedBox(height: 10), actions],
+            ),
+    );
+  }
+}
+
+// ── Blocos por estado ───────────────────────────────────────────────────────
+enum _QuestionnaireGroupKind { answered, waiting, notSent }
+
+/// Mesmo critério de estado de antes: concluído, em andamento, enviado ou
+/// ainda não enviado (os dois do meio aguardam a paciente).
+_QuestionnaireGroupKind _groupOf(
+        QuestionnairePatientStatus? status, bool released) =>
+    switch (status) {
+      QuestionnairePatientStatus.completed => _QuestionnaireGroupKind.answered,
+      QuestionnairePatientStatus.draft => _QuestionnaireGroupKind.waiting,
+      null => released
+          ? _QuestionnaireGroupKind.waiting
+          : _QuestionnaireGroupKind.notSent,
+    };
+
+class _QuestionnaireGroup extends StatelessWidget {
+  const _QuestionnaireGroup({required this.kind, required this.rows});
+
+  final _QuestionnaireGroupKind kind;
+  final List<Widget> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final (key, icon, color, title, text) = switch (kind) {
+      _QuestionnaireGroupKind.answered => (
+          'respondidos',
+          Icons.check_circle_outline_rounded,
+          AppColors.success,
+          'Respondidos',
+          'Abra o resultado de cada um.'
+        ),
+      _QuestionnaireGroupKind.waiting => (
+          'aguardando',
+          Icons.schedule_rounded,
+          AppColors.warning,
+          'Aguardando a paciente',
+          'Enviados à paciente ou começados. Se preferir, respondam juntas na sessão.'
+        ),
+      _QuestionnaireGroupKind.notSent => (
+          'nao_enviados',
+          Icons.mail_outline_rounded,
+          theme.colorScheme.onSurfaceVariant,
+          'Ainda não enviados',
+          'Envie para ela responder no app ou respondam juntas agora.'
+        ),
+    };
+    return Container(
+      key: Key('questionarios_bloco_$key'),
+      margin: const EdgeInsets.only(top: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(14),
+        border: Border(left: BorderSide(color: color, width: 4)),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(questionnaire.name,
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(fontWeight: FontWeight.w800, height: 1.3)),
-              ),
+              Icon(icon, size: 20, color: color),
               const SizedBox(width: 8),
+              Expanded(
+                child: Text(title,
+                    style: theme.textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w800)),
+              ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                constraints: const BoxConstraints(minWidth: 26),
+                height: 26,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
                 decoration: BoxDecoration(
-                    color: chipBg, borderRadius: BorderRadius.circular(99)),
-                child: Text(chipText,
+                  color: color,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text('${rows.length}',
                     style: theme.textTheme.labelMedium?.copyWith(
-                        color: chipColor, fontWeight: FontWeight.w800)),
+                        color: Colors.white, fontWeight: FontWeight.w800)),
               ),
             ],
           ),
-          if (done && completedAt != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                'Concluído em ${MaterialLocalizations.of(context).formatFullDate(completedAt!.toLocal())}',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
-            )
-          else if (draft)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text('A paciente começou e ainda não terminou.',
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-            ),
-          const SizedBox(height: 8),
-          for (final b in buttons) ...[b, const SizedBox(height: 6)],
+          const SizedBox(height: 4),
+          Text(text,
+              style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant, height: 1.35)),
+          ...rows,
         ],
       ),
     );

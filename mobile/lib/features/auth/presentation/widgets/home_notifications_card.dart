@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_animations.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
 import '../../../patients/domain/psychologist_alert.dart';
 import '../../../patients/presentation/widgets/home_tones.dart';
 
@@ -199,7 +200,7 @@ class _HomeNotificationsCardState extends State<HomeNotificationsCard>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+              padding: const EdgeInsets.fromLTRB(16, AppSpacing.md, 8, 0),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
                 // Sem largura para os dois, "Ver todas" desce, à direita.

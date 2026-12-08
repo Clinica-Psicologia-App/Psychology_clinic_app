@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:terapia_esquema/core/theme/app_theme.dart';
 import 'package:terapia_esquema/features/patient_library/domain/library_content.dart';
+import 'package:terapia_esquema/features/patient_library/presentation/widgets/library_poster.dart';
 import 'package:terapia_esquema/features/patient_library/presentation/widgets/patient_library_view.dart';
 
 const _baseline =
@@ -186,8 +187,31 @@ void main() {
     final p10 = t.getRect(find.text('Obra 10'));
     expect(p10.top, greaterThan(p1.bottom - 20),
         reason: '"Obra 10" deve estar em linha abaixo de "Obra 1" (Wrap quebrou)');
+    // Último pôster (card) dentro da área de conteúdo (sem overflow horizontal).
+    // Área de conteúdo: pad=48 de cada lado → right ≤ 1440-48 = 1392.
+    final card10at1440 = t.getRect(find
+        .ancestor(
+            of: find.text('Obra 10'), matching: find.byType(LibraryPoster))
+        .last);
+    expect(card10at1440.right, lessThanOrEqualTo(1440 - 48 + 1),
+        reason:
+            'card "Obra 10" não pode ultrapassar a borda direita do conteúdo em 1440');
     // As duas prateleiras aparecem
     expect(find.text('Indicados para você'), findsOneWidget);
     expect(find.text('Para refletir'), findsOneWidget);
+  });
+
+  testWidgets('1024 com 10 itens: último pôster dentro da área visível',
+      (t) async {
+    // pad=48 → área de conteúdo: right ≤ 1024-48 = 976
+    await _abre(t, const Size(1024, 900), content: _fakeContent10);
+    final card10at1024 = t.getRect(find
+        .ancestor(
+            of: find.text('Obra 10'), matching: find.byType(LibraryPoster))
+        .last);
+    expect(card10at1024.right, lessThanOrEqualTo(1024 - 48 + 1),
+        reason:
+            'card "Obra 10" não pode ultrapassar a borda direita do conteúdo em 1024');
+    expect(t.takeException(), isNull);
   });
 }

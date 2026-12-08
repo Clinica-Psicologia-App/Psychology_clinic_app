@@ -662,6 +662,8 @@ class _EditState extends ConsumerState<_EditForm> {
   final _current = ValueNotifier<String?>(null);
 
   void _trackScroll() {
+    // Índice lateral só existe >= 1024 px: abaixo disso não há o que calcular.
+    if (!mounted || !AppBreakpoints.isWide(context)) return;
     String? found;
     for (final id in _sectionTitles.keys) {
       final ro = _sectionKeys[id]?.currentContext?.findRenderObject();

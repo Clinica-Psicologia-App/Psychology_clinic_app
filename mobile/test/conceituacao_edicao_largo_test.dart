@@ -186,6 +186,32 @@ void main() {
     expect(ultimo.properties.selected, isTrue);
   });
 
+  testWidgets(
+      '1280: rolar sem trocar de seção não reconstrói o índice; trocar atualiza o destaque',
+      (t) async {
+    await _abre(t, const Size(1280, 900));
+    Finder sel(String id) => find.descendant(
+        of: find.byKey(Key('indice_$id')), matching: find.byType(Semantics));
+    bool marcada(String id) =>
+        t.widget<Semantics>(sel(id).first).properties.selected == true;
+    final item = find.byKey(const Key('indice_Cabeçalho do formulário'), skipOffstage: false);
+    final lista = find.byKey(const Key('conceituacao_formulario'));
+    expect(marcada('Cabeçalho do formulário'), isTrue);
+    final antes = t.widget(item);
+    // Rolagem curta: continua na seção 1 → o índice não é reconstruído.
+    await t.drag(lista, const Offset(0, -20));
+    await t.pumpAndSettle();
+    expect(marcada('Cabeçalho do formulário'), isTrue);
+    expect(identical(t.widget(item), antes), isTrue,
+        reason: 'índice reconstruído sem troca de seção');
+    // Troca de seção: o destaque muda.
+    await t.tap(find.byKey(const Key('indice_9.4')));
+    await t.pumpAndSettle();
+    expect(marcada('9.4'), isTrue);
+    expect(marcada('Cabeçalho do formulário'), isFalse);
+    expect(identical(t.widget(item), antes), isFalse);
+  });
+
   testWidgets('1280: Salvar usa o mesmo caminho e grava o formulário',
       (t) async {
     final repo = _Repo();

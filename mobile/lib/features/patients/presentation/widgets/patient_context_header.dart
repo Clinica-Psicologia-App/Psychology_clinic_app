@@ -113,17 +113,25 @@ class PatientContextHeader extends ConsumerWidget implements AppHeaderSource {
       badge: completion == null ? null : '${completion.percent}',
       progressLabel:
           completion == null ? null : completionPercentLabel(completion),
-      chips: [
-        if (isDemoPatient(patient.id)) const AppHeaderChip('Exemplo'),
-        if (!patient.isActive) const AppHeaderChip('Paciente inativo'),
-        // Inativa já aparece acima; os outros três vêm da situação.
-        if (situation != SituacaoPaciente.inativa)
-          AppHeaderChip(
-            situation.label,
-            positive: situation == SituacaoPaciente.appAtivo,
-          ),
-        if (psychologist.isNotEmpty) AppHeaderChip(psychologist),
-      ],
+      chips: role == ProfileRole.patient
+          // A própria paciente vê só a psicóloga (nada de situação nem
+          // "Paciente inativo"); sem nome, nenhum chip.
+          ? [
+              if (isDemoPatient(patient.id)) const AppHeaderChip('Exemplo'),
+              if (psychologist.isNotEmpty)
+                AppHeaderChip('Sua psicóloga: $psychologist'),
+            ]
+          : [
+              if (isDemoPatient(patient.id)) const AppHeaderChip('Exemplo'),
+              if (!patient.isActive) const AppHeaderChip('Paciente inativo'),
+              // Inativa já aparece acima; os outros três vêm da situação.
+              if (situation != SituacaoPaciente.inativa)
+                AppHeaderChip(
+                  situation.label,
+                  positive: situation == SituacaoPaciente.appAtivo,
+                ),
+              if (psychologist.isNotEmpty) AppHeaderChip(psychologist),
+            ],
     );
   }
 
@@ -320,6 +328,24 @@ class _CompactPatientHeader extends StatelessWidget {
                       height: 1.1,
                     ),
                   ),
+                  if (role == ProfileRole.patient)
+                    // Quem vê é a própria paciente: só a psicóloga, sem o
+                    // estado ("Paciente ativo"); sem nome, a linha some.
+                    if ((patient.responsiblePsychologistName ?? '')
+                        .trim()
+                        .isNotEmpty)
+                      Text(
+                        'Sua psicóloga: '
+                        '${patient.responsiblePsychologistName!.trim()}',
+                        key: const Key('header_sua_psicologa'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            theme.textTheme.bodySmall?.copyWith(color: white),
+                      )
+                    else
+                      const SizedBox.shrink()
+                  else
                   Text(
                     (patient.responsiblePsychologistName ?? '').trim().isEmpty
                         ? (patient.isActive
@@ -432,7 +458,8 @@ class _Trail extends StatelessWidget {
 
     Widget link(String label, String route, Key key) {
       if (!enabled) {
-        return Text(label, style: base, maxLines: 1);
+        return Text(label,
+            style: base, maxLines: 1, overflow: TextOverflow.ellipsis);
       }
       return InkWell(
         key: key,
@@ -440,7 +467,8 @@ class _Trail extends StatelessWidget {
         borderRadius: BorderRadius.circular(4),
         child: Text(label,
             style: base?.copyWith(decoration: TextDecoration.underline),
-            maxLines: 1),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis),
       );
     }
 
@@ -454,8 +482,11 @@ class _Trail extends StatelessWidget {
       key: const Key('patient_header_trail'),
       mainAxisSize: MainAxisSize.min,
       children: [
-        link('Pacientes', PatientRoutes.list(role),
-            const Key('trail_pacientes')),
+        // Tudo que é texto encolhe com reticências; só os ícones são fixos.
+        Flexible(
+          child: link('Pacientes', PatientRoutes.list(role),
+              const Key('trail_pacientes')),
+        ),
         if ((patientName ?? '').isNotEmpty) ...[
           sep,
           Flexible(

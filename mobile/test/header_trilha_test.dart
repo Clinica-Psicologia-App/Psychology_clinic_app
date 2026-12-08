@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:terapia_esquema/features/demo/demo_mode.dart';
@@ -18,6 +19,7 @@ import 'package:terapia_esquema/features/mental_map/domain/mental_map_data.dart'
 import 'package:terapia_esquema/features/mental_map/presentation/case_conceptualization_page.dart';
 import 'package:terapia_esquema/features/mental_map/providers/case_conceptualization_providers.dart';
 import 'package:terapia_esquema/features/mental_map/providers/mental_map_providers.dart';
+import 'package:terapia_esquema/features/patients/domain/patient.dart';
 import 'package:terapia_esquema/features/patients/presentation/widgets/patient_context_header.dart';
 import 'package:terapia_esquema/features/personality_assessment/providers/personality_assessment_providers.dart';
 import 'package:terapia_esquema/features/patients/providers/patients_providers.dart';
@@ -223,6 +225,183 @@ void main() {
     await t.tap(find.text('Referência'));
     await t.pumpAndSettle();
     expect(log, ['atualizar', 'referencia']);
+  });
+
+  testWidgets(
+      '1024: nome e título longos + 4 ações: sem estouro, reticências e ações tocáveis',
+      (t) async {
+    const nomeLongo = 'Maria Aparecida Fictícia de Albuquerque e Nascimento '
+        'Sobrinha Ximenes Bittencourt Exemplo';
+    const tituloLongo = 'Resultados dos questionários aplicados e liberados '
+        'para a paciente neste ciclo';
+    final log = <String>[];
+    SharedPreferences.setMockInitialValues({
+      'coach_seen_tour_home_psicologo': true,
+    });
+    final erros = <FlutterErrorDetails>[];
+    final original = FlutterError.onError;
+    FlutterError.onError = erros.add;
+    addTearDown(() => FlutterError.onError = original);
+    t.view.physicalSize = const Size(1024, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(psiApp(
+      psiRouter('/psychologist/patients/$_id',
+          ficha: (_, s) => Scaffold(
+                body: PatientContextHeader(
+                  patientId: _id,
+                  pageTitle: tituloLongo,
+                  role: _psi,
+                  actions: [
+                    for (final a in ['Atualizar', 'Exportar PDF', 'Editar'])
+                      PatientHeaderActionBtn(
+                          label: a,
+                          icon: Icons.edit_outlined,
+                          onTap: () => log.add(a)),
+                    PatientHeaderActionBtn(
+                        label: 'Apresentar',
+                        icon: Icons.slideshow,
+                        inMenu: true,
+                        onTap: () => log.add('Apresentar')),
+                  ],
+                ),
+              )),
+      completion: {_id: psiCompletion['p3']!},
+      overrides: [
+        demoModeProvider.overrideWith(_On.new),
+        patientDetailProvider.overrideWith((ref, id) async =>
+            const Patient(id: _id, fullName: nomeLongo, isActive: true)),
+      ],
+    ));
+    for (var i = 0; i < 25; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    FlutterError.onError = original;
+    for (final e in erros) {
+      expect(e.exceptionAsString(),
+          contains('ListTile background color or ink splashes may be invisible'),
+          reason: 'erro inesperado: ${e.exceptionAsString()}');
+    }
+    expect(t.takeException(), isNull);
+    // Nome e título cortados com reticências (1 linha), sem estouro.
+    for (final f in [find.text(nomeLongo), find.byKey(const Key('trail_tela'))]) {
+      expect(f, findsWidgets);
+      expect(t.renderObject<RenderParagraph>(f.first).didExceedMaxLines, isTrue,
+          reason: 'deveria truncar com reticências');
+    }
+    // Ações dentro da tela e tocáveis.
+    final tela = const Rect.fromLTWH(0, 0, 1024, 900);
+    for (final a in ['Atualizar', 'Exportar PDF', 'Editar']) {
+      final k = find.byKey(Key('header_action_$a'));
+      expect(k, findsOneWidget);
+      final r = t.getRect(k);
+      expect(tela.contains(r.topLeft) && tela.contains(r.bottomRight), isTrue,
+          reason: '$a fora da tela: $r');
+      await t.tap(k);
+      await t.pump();
+    }
+    expect(log, ['Atualizar', 'Exportar PDF', 'Editar']);
+    await t.tap(find.byKey(const Key('patient_header_menu')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Apresentar'));
+    await t.pumpAndSettle();
+    expect(log.last, 'Apresentar');
+  });
+
+  Future<void> abreComPsicologa(
+      WidgetTester t, ProfileRole papel, String? psicologa) async {
+    SharedPreferences.setMockInitialValues({
+      'coach_seen_tour_home_psicologo': true,
+    });
+    t.view.physicalSize = const Size(1280, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(psiApp(
+      psiRouter('/psychologist/patients/$_id',
+          ficha: (_, s) => Scaffold(
+                body: PatientContextHeader(
+                    patientId: _id, pageTitle: 'Tela', role: papel),
+              )),
+      completion: {_id: psiCompletion['p3']!},
+      overrides: [
+        patientDetailProvider.overrideWith((ref, id) async => Patient(
+            id: _id,
+            fullName: 'Marina Exemplo',
+            isActive: true,
+            responsiblePsychologistName: psicologa)),
+      ],
+    ));
+    for (var i = 0; i < 25; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  testWidgets('1280: paciente vê "Sua psicóloga: X" e não vê "Paciente ativo"',
+      (t) async {
+    await abreComPsicologa(t, ProfileRole.patient, 'Dra. Helena Exemplo');
+    expect(find.text('Sua psicóloga: Dra. Helena Exemplo'), findsOneWidget);
+    expect(find.textContaining('Paciente ativo'), findsNothing);
+  });
+
+  testWidgets('1280: paciente sem psicóloga: a linha some', (t) async {
+    await abreComPsicologa(t, ProfileRole.patient, null);
+    expect(find.byKey(const Key('header_sua_psicologa')), findsNothing);
+    expect(find.textContaining('Sua psicóloga'), findsNothing);
+    expect(find.textContaining('Paciente ativo'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('1280: psicóloga vê "Paciente ativo · X" como hoje', (t) async {
+    await abreComPsicologa(t, _psi, 'Dra. Helena Exemplo');
+    expect(find.text('Paciente ativo · Dra. Helena Exemplo'), findsOneWidget);
+    expect(find.textContaining('Sua psicóloga'), findsNothing);
+  });
+
+  testWidgets('1280: psicóloga sem nome vê só "Paciente ativo"', (t) async {
+    await abreComPsicologa(t, _psi, null);
+    expect(find.text('Paciente ativo'), findsOneWidget);
+  });
+
+  Future<void> abreCelular(WidgetTester t, ProfileRole papel) async {
+    SharedPreferences.setMockInitialValues({
+      'coach_seen_tour_home_psicologo': true,
+    });
+    t.view.physicalSize = const Size(412, 915);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(psiApp(
+      psiRouter('/psychologist/patients/$_id',
+          ficha: (_, s) => Scaffold(
+                body: PatientContextHeader(
+                    patientId: _id, pageTitle: 'Tela', role: papel),
+              )),
+      completion: {_id: psiCompletion['p3']!},
+      overrides: [
+        patientDetailProvider.overrideWith((ref, id) async => const Patient(
+            id: _id,
+            fullName: 'Marina Exemplo',
+            isActive: false,
+            responsiblePsychologistName: 'Dra. Helena Exemplo')),
+      ],
+    ));
+    for (var i = 0; i < 25; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  testWidgets('412: paciente vê só o chip "Sua psicóloga: X"', (t) async {
+    await abreCelular(t, ProfileRole.patient);
+    expect(find.text('Sua psicóloga: Dra. Helena Exemplo'), findsOneWidget);
+    expect(find.text('Paciente inativo'), findsNothing);
+    expect(find.text('Inativa'), findsNothing);
+    expect(find.text('Dra. Helena Exemplo'), findsNothing);
+  });
+
+  testWidgets('412: psicóloga vê os chips de hoje', (t) async {
+    await abreCelular(t, _psi);
+    expect(find.text('Paciente inativo'), findsOneWidget);
+    expect(find.text('Dra. Helena Exemplo'), findsOneWidget);
+    expect(find.textContaining('Sua psicóloga'), findsNothing);
   });
 
   testWidgets('412: as ações continuam no cabeçalho do celular', (t) async {

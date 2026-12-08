@@ -107,7 +107,7 @@ void main() {
       File(_baseline).writeAsStringSync(atual);
       return;
     }
-    expect(atual, File(_baseline).readAsStringSync());
+    expect(atual, File(_baseline).readAsStringSync().replaceAll('\r\n', '\n'));
   });
 
   for (final largura in const [1024.0, 1280.0, 1440.0]) {

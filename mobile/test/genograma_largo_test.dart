@@ -57,7 +57,7 @@ Future<void> _abre(WidgetTester t, Size size, {bool vazio = false}) async {
       demoModeProvider.overrideWith(_On.new),
       if (vazio)
         staffGenogramProvider.overrideWith((ref, ctx) async =>
-            GenogramData(people: const [], relationships: const [])),
+            const GenogramData(people: [], relationships: [])),
     ],
   ));
   for (var i = 0; i < 25; i++) {

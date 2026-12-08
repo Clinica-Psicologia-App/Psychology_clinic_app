@@ -24,9 +24,13 @@ import 'package:terapia_esquema/features/patients/providers/patients_providers.d
 
 const _pid = 'pat';
 
+/// "Hoje" FIXO dos testes (quarta, 02/12/2026, 12:00): nada depende do dia
+/// real da semana.
+final _agora = DateTime(2026, 12, 2, 12);
+
 PatientCheckIn _ci(String id, int back,
     {int mood = 5, String? notes, List<String> emotions = const []}) {
-  final n = DateTime.now();
+  final n = _agora;
   final at = DateTime(n.year, n.month, n.day - back, 9, 30);
   return PatientCheckIn(
     id: id,
@@ -132,7 +136,10 @@ Future<void> _pump(
       patientCheckInsRepositoryProvider.overrideWithValue(_repo),
       myPatientCheckInsProvider.overrideWith(() => _MyNotifier(data)),
       todayCheckInProvider.overrideWith(
-          (ref) async => data.where((c) => c.isToday).firstOrNull),
+          (ref) async => data
+              .where((c) => DateUtils.isSameDay(c.checkedInAt, _agora))
+              .firstOrNull),
+      checkInClockProvider.overrideWithValue(() => _agora),
       myPatientIdProvider.overrideWith((ref) async => _pid),
       patientDetailProvider(_pid).overrideWith((ref) async =>
           const Patient(id: _pid, fullName: 'Marina Exemplo')),
@@ -225,10 +232,10 @@ void main() {
 
     testWidgets('toque num dia da semana abre a página daquele dia', (t) async {
       await _pump(t, _diary, size: const Size(412, 2000));
-      final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      final yesterday = _agora.subtract(const Duration(days: 1));
       // Se ontem cair em outra semana (hoje é segunda), a lista de anteriores
       // cobre o caso; aqui só interessa quando está na mesma semana.
-      if (yesterday.weekday < DateTime.now().weekday) {
+      if (yesterday.weekday < _agora.weekday) {
         await _tap(t, find.text('${yesterday.day}').first);
         expect(find.text('Editar a página de hoje'), findsNothing);
         expect(find.text('Dia leve (fictício).'), findsNothing);

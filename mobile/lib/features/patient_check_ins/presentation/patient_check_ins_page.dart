@@ -48,6 +48,7 @@ class PatientCheckInsPage extends ConsumerWidget {
         },
         child: _PatientDiary(
           items: items,
+          clock: ref.watch(checkInClockProvider),
           onWriteToday: () => _openCreate(context, ref),
           onEditToday: (c) => _edit(context, ref, c),
           onOpen: (c) async {
@@ -109,12 +110,16 @@ class PatientCheckInsPage extends ConsumerWidget {
 class _PatientDiary extends StatefulWidget {
   const _PatientDiary({
     required this.items,
+    required this.clock,
     required this.onWriteToday,
     required this.onEditToday,
     required this.onOpen,
   });
 
   final List<PatientCheckIn> items;
+
+  /// "Hoje" (checkInClockProvider; DateTime.now fora dos testes).
+  final DateTime Function() clock;
   final VoidCallback onWriteToday;
   final void Function(PatientCheckIn) onEditToday;
   final void Function(PatientCheckIn) onOpen;
@@ -127,7 +132,7 @@ class _PatientDiaryState extends State<_PatientDiary> {
   int _offset = 0;
   DateTime? _selected;
 
-  DateTime get _today => dayOf(DateTime.now());
+  DateTime get _today => dayOf(widget.clock());
 
   DateTime get _weekStart {
     final base = weekStartOf(_today);
@@ -167,7 +172,7 @@ class _PatientDiaryState extends State<_PatientDiary> {
     }
 
     final since = _today.subtract(const Duration(days: 13));
-    final stats = buildDiaryStats(widget.items);
+    final stats = buildDiaryStats(widget.items, now: widget.clock());
     final cover = CheckInDiaryCover(
       stats: stats,
       days: [
@@ -197,6 +202,8 @@ class _PatientDiaryState extends State<_PatientDiary> {
       day: selected,
       checkIn: _checkInOn(selected),
       isToday: selected == _today,
+      canEditToday:
+          _checkInOn(selected)?.isEditableAt(widget.clock()) ?? false,
       onOpen: () {
         final c = _checkInOn(selected!);
         if (c != null) widget.onOpen(c);
@@ -386,9 +393,11 @@ class _StaffPatientCheckInsPageState
       );
 
   Widget _body(BuildContext context, List<PatientCheckIn> items) {
+    final clock = ref.read(checkInClockProvider);
     if (_tab == 1) {
       final list = _CheckInsList(
         items: items,
+        clock: clock,
         header: _tabs(),
         onTap: _openDay,
       );
@@ -402,7 +411,7 @@ class _StaffPatientCheckInsPageState
             )
           : list;
     }
-    final evolution = buildEvolution(items, _range);
+    final evolution = buildEvolution(items, _range, today: clock());
     int? selected;
     if (_day != null) {
       final i = evolution.days.indexWhere((d) => d == _day);
@@ -551,11 +560,15 @@ class _StaffPatientCheckInsPageState
 class _CheckInsList extends StatelessWidget {
   const _CheckInsList({
     required this.items,
+    required this.clock,
     required this.onTap,
     this.header,
   });
 
   final List<PatientCheckIn> items;
+
+  /// "Hoje" (checkInClockProvider; DateTime.now fora dos testes).
+  final DateTime Function() clock;
   final void Function(PatientCheckIn checkIn) onTap;
 
   /// Acima do caderno (abas da visão da psicóloga).
@@ -564,7 +577,8 @@ class _CheckInsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = MaterialLocalizations.of(context);
-    final hasToday = items.any((c) => c.isToday);
+    final now = clock();
+    final hasToday = items.any((c) => c.isTodayAt(now));
 
     final blocks = <Widget>[
       if (header != null) ...[header!, const SizedBox(height: AppSpacing.md)],
@@ -601,7 +615,7 @@ class _CheckInsList extends StatelessWidget {
       blocks.add(
         CheckInDiaryEntry(
           checkIn: c,
-          isToday: c.isToday,
+          isToday: c.isTodayAt(now),
           // O fio para no fim de cada capítulo, senão atravessa o divisor.
           isLast: nextIsNewMonth,
           showScores: true,

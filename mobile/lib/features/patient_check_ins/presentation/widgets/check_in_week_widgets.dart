@@ -249,6 +249,7 @@ class CheckInDayPage extends StatelessWidget {
     required this.day,
     required this.checkIn,
     required this.isToday,
+    required this.canEditToday,
     required this.onOpen,
     required this.onEditToday,
     required this.onWriteToday,
@@ -257,6 +258,9 @@ class CheckInDayPage extends StatelessWidget {
   final DateTime day;
   final PatientCheckIn? checkIn;
   final bool isToday;
+
+  /// Vem da página (relógio injetável): a página do dia ainda é editável.
+  final bool canEditToday;
   final VoidCallback onOpen;
   final VoidCallback onEditToday;
   final VoidCallback onWriteToday;
@@ -378,7 +382,7 @@ class CheckInDayPage extends StatelessWidget {
                           color: theme.colorScheme.onSurfaceVariant)),
                 ),
               ],
-              if (isToday && c.isEditableToday) ...[
+              if (isToday && canEditToday) ...[
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: onEditToday,

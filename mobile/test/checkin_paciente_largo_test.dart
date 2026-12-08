@@ -1,7 +1,7 @@
 // T4 item 17 · Check-in da paciente (Meu diário) — só >= 1024 muda. Em 412 a
 // árvore da página fica idêntica à linha de base
 // (test/fixtures/checkin_paciente_412_arvore.txt.gz). Dados FICTÍCIOS.
-// As datas dependem do dia em que o teste roda: na árvore, textos com dígitos
+// "Hoje" é fixo (_agora, via checkInClockProvider). Na árvore, textos com dígitos
 // ou curtos (dias da semana, meses) entram só como tipo; as páginas de teste
 // ficam hoje e 15+ dias atrás para a estrutura não mudar com o dia da semana.
 import 'dart:convert';
@@ -24,10 +24,14 @@ import 'package:terapia_esquema/features/patients/domain/patient.dart';
 import 'package:terapia_esquema/features/patients/providers/patients_providers.dart';
 
 const _pid = 'pat';
+
+/// "Hoje" FIXO dos testes (quarta, 02/12/2026, 12:00): nada depende do dia
+/// real da semana.
+final _agora = DateTime(2026, 12, 2, 12);
 const _baseline = 'test/fixtures/checkin_paciente_412_arvore.txt.gz';
 
 PatientCheckIn _ci(String id, int back, {int mood = 5, String? notes}) {
-  final n = DateTime.now();
+  final n = _agora;
   final at = DateTime(n.year, n.month, n.day - back, 9, 30);
   return PatientCheckIn(
     id: id,
@@ -121,7 +125,10 @@ Future<void> _abre(WidgetTester t, Size size,
     overrides: [
       myPatientCheckInsProvider.overrideWith(() => _MyNotifier(data)),
       todayCheckInProvider.overrideWith(
-          (ref) async => data.where((c) => c.isToday).firstOrNull),
+          (ref) async => data
+              .where((c) => DateUtils.isSameDay(c.checkedInAt, _agora))
+              .firstOrNull),
+      checkInClockProvider.overrideWithValue(() => _agora),
       myPatientIdProvider.overrideWith((ref) async => _pid),
       patientDetailProvider(_pid).overrideWith(
           (ref) async => const Patient(id: _pid, fullName: 'Marina Exemplo')),

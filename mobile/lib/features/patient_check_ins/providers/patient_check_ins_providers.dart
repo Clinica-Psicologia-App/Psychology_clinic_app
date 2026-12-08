@@ -68,3 +68,8 @@ final patientCheckInDetailProvider =
     FutureProvider.family<PatientCheckIn?, String>((ref, id) {
   return ref.read(patientCheckInsRepositoryProvider).getById(id);
 });
+
+/// Relógio do diário da paciente ("hoje"). Padrão: [DateTime.now]; os
+/// testes sobrescrevem com uma data fixa para não depender do dia real.
+final checkInClockProvider =
+    Provider<DateTime Function()>((ref) => DateTime.now);

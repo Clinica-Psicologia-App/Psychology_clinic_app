@@ -39,15 +39,20 @@ class PatientCheckIn {
   final DateTime createdAt;
   final DateTime updatedAt;
 
-  bool get isToday {
-    final now = DateTime.now();
+  bool get isToday => isTodayAt(DateTime.now());
+
+  bool get isEditableToday => isEditableAt(DateTime.now());
+
+  /// Igual a [isToday], mas com o "agora" dado (relógio injetável da tela).
+  bool isTodayAt(DateTime now) {
     final local = checkedInAt.toLocal();
     return local.year == now.year &&
         local.month == now.month &&
         local.day == now.day;
   }
 
-  bool get isEditableToday => isToday;
+  /// Igual a [isEditableToday], mas com o "agora" dado.
+  bool isEditableAt(DateTime now) => isTodayAt(now);
 
   String get summaryLine {
     final parts = <String>[];

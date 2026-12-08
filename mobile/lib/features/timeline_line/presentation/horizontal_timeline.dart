@@ -249,7 +249,7 @@ class _HorizontalTimelineState extends State<HorizontalTimeline> {
             final base = [for (final m in widget.marks) metrics.width(m)];
             final sum = base.fold<double>(0, (a, b) => a + b);
             final free = box.maxWidth - 28 - (n > 1 ? (n - 1) * 8.0 : 0);
-            final fits = sum > 0 && free > sum;
+            final fits = sum > 0 && free >= sum - 0.5;
             return Column(
               children: [
                 scroller(fits ? free / sum : 1),

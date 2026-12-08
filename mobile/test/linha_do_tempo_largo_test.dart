@@ -229,6 +229,22 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets(
+      '1174: sem setas quando free == sum (tolerância de arredondamento)',
+      (t) async {
+    // Largura calculada: sum=1106 (n=6 marcos, slim=true, k=1.0); free=W-28-40.
+    // Em 1174px: free=1106==sum → com `free > sum` apareceriam setas (bug).
+    // Com `free >= sum - 0.5` não aparecem (correção aplicada).
+    await _abre(t, const Size(1174, 900));
+    expect(find.text('Anterior'), findsNothing,
+        reason: 'sem setas quando free == sum exato');
+    expect(find.textContaining('Arraste'), findsNothing,
+        reason: '"Arraste" não deve aparecer quando free == sum');
+    expect(find.textContaining('Toque num marco para registrar'), findsOneWidget,
+        reason: 'dica simplificada visível');
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('412: a linha continua do tamanho de sempre e rola', (t) async {
     await _abre(t, const Size(412, 1000));
     final scroll = t.getRect(find.byKey(const ValueKey('timeline-scroll')));

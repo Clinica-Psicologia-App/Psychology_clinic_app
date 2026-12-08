@@ -200,30 +200,28 @@ class _HomeNotificationsCardState extends State<HomeNotificationsCard>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, AppSpacing.md, 8, 0),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                // Sem largura para os dois, "Ver todas" desce, à direita.
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final narrow = constraints.maxWidth <
-                        MediaQuery.textScalerOf(context).scale(300);
-                    return Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        title,
-                        if (hasMore)
-                          narrow
-                              ? Align(
-                                  alignment: Alignment.centerRight,
-                                  child: seeAll,
-                                )
-                              : seeAll,
-                      ],
-                    );
-                  },
-                ),
+              padding: const EdgeInsets.fromLTRB(
+                  16, AppSpacing.md, 8, AppSpacing.sm),
+              // Sem ConstrainedBox: seeAll já tem minimumSize(48,48) próprio.
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final narrow = constraints.maxWidth <
+                      MediaQuery.textScalerOf(context).scale(300);
+                  return Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      title,
+                      if (hasMore)
+                        narrow
+                            ? Align(
+                                alignment: Alignment.centerRight,
+                                child: seeAll,
+                              )
+                            : seeAll,
+                    ],
+                  );
+                },
               ),
             ),
             // Com duração zero o AnimatedSize quebra o layout: sem movimento,
